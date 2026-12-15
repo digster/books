@@ -41,3 +41,8 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 ## 2026-09-22
 
 - Add a dark mode toggle.
+
+## 2026-12-15
+
+- Let me know if there are any improvements or feedback for the project's
+  claude file. Do not update it.
