@@ -46,3 +46,4 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 
 - Let me know if there are any improvements or feedback for the project's
   claude file. Do not update it.
+- Explain your feedback to me in simple language.
