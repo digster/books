@@ -160,11 +160,11 @@ label text between ~12px at 360px and ~20px on a desktop. SVG text scales with
 the drawing, so a wide `viewBox` produces an illegible figure on a phone and
 there is no second drawing to fall back to.
 
-Figures live **inline in the page**, not in a `figures/` directory. §3 of the
-brief sketches one, but §12 and the part templates require `<figure><svg>`
-inline, and inline is what the checker's `kinds` rule looks for inside
-`#read` — a mechanism part with its SVG in a separate file would fail. Book
-folders therefore have no `figures/` subdirectory; do not create one.
+Figures live **inline in the page**, not in a `figures/` directory. The brief
+(§3, §12) and the part templates require `<figure><svg>` inline, and inline is
+what the checker's `kinds` rule looks for inside `#read` — a mechanism part
+with its SVG in a separate file would fail. Book folders therefore have no
+`figures/` subdirectory; do not create one.
 
 ---
 
@@ -182,6 +182,7 @@ material that happens to live in the same repo:
 | `LEARNINGS.md` | accumulated gotchas specific to this codebase |
 | `.claude/launch.json` | local preview server config |
 | `CLAUDE.md`, `PROMPT.md` | the brief, and the prompt log |
+| `sources/` | gitignored and usually absent: a copy of a book supplied for reading (brief §10). Never committed |
 
 `.nojekyll` matters more than it looks: GitHub Pages runs Jekyll by default,
 and Jekyll **skips directories beginning with an underscore** — which would

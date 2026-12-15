@@ -2,11 +2,11 @@
 
 Running log of the prompts that shaped this repository.
 
-> **Note on this file.** §3 of the brief lists `PROMPT.md` as the brief
-> itself. The brief is checked in as **[CLAUDE.md](CLAUDE.md)**, which is the
-> authoritative copy — duplicating it here would only create drift, so this
-> file is the prompt log instead. See README for the two deviations from the
-> brief's stated layout and the reasoning behind each.
+> **Note on this file.** This is the prompt log. The brief itself is checked
+> in as **[CLAUDE.md](CLAUDE.md)**, which is the authoritative copy —
+> duplicating it here would only create drift. An early draft of the brief
+> listed `PROMPT.md` as the brief; its layout section (§3) was corrected on
+> 2026-12-15.
 
 ---
 
@@ -47,3 +47,4 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 - Let me know if there are any improvements or feedback for the project's
   claude file. Do not update it.
 - Explain your feedback to me in simple language.
+- Work on the whole feedback and update the file.

@@ -193,3 +193,28 @@ are classic, and the checker fails `theme.js` loaded as a module.
 The switch is declared `display: inline-flex` but computes as `flex`, because
 it is a child of the flex header. An assertion on the exact value failed
 while the page was correct. Assert on what matters (`!= "none"`).
+
+## A number in the brief that nothing measures is not being met
+
+The brief asked for `#read` to be 85% or more of every part. The first book's
+ten parts measure 76–82%, and nobody knew, because the figure was estimated
+and never counted. The same book's parts all landed between 2,509 and 3,149
+words against a floor of about 2,500 — the part on the preface and
+introduction is longer than the part on chapters 9 and 10 — so the floor had
+quietly become the target.
+
+**Rule:** count, don't estimate. Measure each part's length and `#read` share
+before calling it done (brief §13 step 11), and compare part lengths with the
+lengths of the chapters they cover.
+
+## A calibration example is read as a source
+
+The brief's ✓ example for a claim part walked Tanzania through four numbered
+"joints" that were not Scott's own four elements: it split his first in two
+and merged his last two. Its seed-library note then called them "the four
+joints". An agent writing that book from the brief would have reproduced the
+brief's list over the book's.
+
+**Rule:** where the book has its own list, the page uses it, and anything in
+the brief's examples or seed notes is a lead to establish from sources, never
+a source (brief §7 *General*, §8, §15).
