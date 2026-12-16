@@ -72,13 +72,37 @@ in-page anchor existing · nothing loading from the network · exactly one
 `<h1>` per page · heading order never skipping a level · an `id` on every
 heading · `lang`, charset, viewport, skip link and landmarks · footnote
 `ref → note → return` round-trips · all six sections present and non-empty on
-part pages · each `data-kind` carrying that kind's required apparatus ·
-`meta.json` valid, complete, and consistent with the files beside it ·
-`theme.js` loaded synchronously in every `<head>`, exactly one theme switch in
-every header, the two copies of the dark tokens identical, and no script
-reaching for the network.
+part pages · each `data-kind` carrying that kind's required apparatus,
+including a `.contrast` block on claim parts and a `div.tradeoff` on terrain
+parts · each part's `#read` at 85% or more of its six sections, and every
+eyebrow's minutes matching its measured words at 175 a minute · `meta.json`
+complete (with `edition`, `sourcing`, `related`, and `parts_planned` for a
+draft), its words matching the book folder as measured, its slugs naming real
+books and `related` running both ways · each book index carrying
+`section#sourcing` and a coverage table that agrees with `chapters_covered`,
+with no chapter `pending` once the book is complete · each shelf card agreeing
+with its `meta.json` · `theme.js` loaded synchronously in every `<head>`,
+exactly one theme switch in every header, the two copies of the dark tokens
+identical, and no script reaching for the network.
 
-Run `python3 tools/check.py --only links` to run one check.
+Run `python3 tools/check.py --only links` to run one check, and
+`python3 tools/check.py --measure` to print every book page's words, `#read`
+share and minutes — the numbers the eyebrows, `meta.json` and the shelf must
+carry.
+
+### The checker's own tests
+
+A checker that has only ever passed proves nothing, so `tools/test_check.py`
+breaks one thing at a time in a scratch copy of the tree — 29 mutations across
+every check — and asserts that the right check fails for the right reason. Its
+first test runs the checker on an undamaged copy, so a red tree is reported
+before anything else. Standard library only:
+
+```bash
+uv run tools/test_check.py
+```
+
+Run it after any change to `tools/check.py`.
 
 ### Browser tests for the theme switch
 
@@ -98,6 +122,13 @@ install the browser once first:
 
 ```bash
 uvx --from playwright==1.56.0 playwright install chromium
+```
+
+Where a Chromium is already installed and the pinned Playwright cannot find
+its own build — as in a managed cloud session — point the tests at it instead:
+
+```bash
+UNDERSTUDY_CHROMIUM=/path/to/chrome uv run tools/test_theme.py
 ```
 
 What neither of them checks is everything that matters most —
@@ -126,6 +157,7 @@ _template/
   meta.json            the per-book metadata schema
 books/                 one folder per book
 tools/check.py         the structural checker (dev only, never served)
+tools/test_check.py    mutation tests for the checker (dev only, never served)
 tools/test_theme.py    browser tests for the theme switch (dev only, never served)
 ```
 

@@ -218,3 +218,45 @@ brief's list over the book's.
 **Rule:** where the book has its own list, the page uses it, and anything in
 the brief's examples or seed notes is a lead to establish from sources, never
 a source (brief §7 *General*, §8, §15).
+
+## A mutation test can miss its target and still fail
+
+The first committed run of `tools/test_check.py` failed three of its own
+tests while the checker was correct. Two mutations replaced the first
+`class="disp disp-full"` in the book index, which sits in the prose above the
+coverage table, so the table never changed; the third broke a footnote return
+link but looked for a message the checker never prints. A test that asserts
+only "the checker failed" would have passed the footnote case for the wrong
+reason.
+
+**Rule:** scope each mutation to the element it means to break, and assert on
+the check's own message, not merely on a non-zero exit.
+
+## Where a topic sits needs a source too
+
+Binocular rivalry was carried in Part 4 (chapter 3) for nearly four months. Nothing
+on the page was false; it was in the wrong chapter's part, and the brief
+forbids silent reordering. Michael Rescorla's review put Clark's treatment at
+pp. 33–37, inside chapter 1, and that page number was the only evidence.
+
+**Rule:** when a review gives page numbers, check each topic's part against
+the book's page ranges (Part I from p. 11, Part II from p. 109, Part III from
+p. 241 for this book).
+
+## What can be fetched from here
+
+In this cloud environment, fetching a publisher or catalogue page through a
+headless browser, or with a browser's User-Agent after a plain request was
+refused, is blocked as circumventing access control. Plain requests to public
+APIs work: PubMed E-utilities (three requests a second; sleep between
+calls), the Google Books volumes API, figshare's article API (authors'
+accepted manuscripts), and NDPR. Paywalled reviews stay paywalled.
+
+**Rule:** use public APIs and search, never a disguised client; record a
+source that could not be reached rather than working around it.
+
+## The pinned Playwright and the installed Chromium disagree
+
+`tools/test_theme.py` pins `playwright==1.56.0`, which looks for its own
+browser build; a managed session ships a different one. Set
+`UNDERSTUDY_CHROMIUM` to the installed browser instead of installing another.

@@ -48,3 +48,9 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
   claude file. Do not update it.
 - Explain your feedback to me in simple language.
 - Work on the whole feedback and update the file.
+
+## 2026-12-16
+
+- Align repo to brief. (Bring the templates, the checker and the published
+  book into line with the revised CLAUDE.md.)
+- continue (after a worker restart mid-task)

@@ -15,8 +15,8 @@
     "mechanism": 4,
     "terrain": 2
   },
-  "words": 34569,
-  "reading_minutes": 198,
+  "words": 39625,
+  "reading_minutes": 226,
   "chapters_covered": {
     "full": 11,
     "condensed": 1,
@@ -29,5 +29,5 @@
   "related": [],
   "status": "complete",
   "published": "2026-08-27",
-  "updated": "2026-08-27"
+  "updated": "2026-12-16"
 }

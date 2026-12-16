@@ -146,7 +146,8 @@ class CheckerMutations(unittest.TestCase):
                     if 'class="fn-back"' in p.read_text(encoding="utf-8"))
         self.replace(part, r'class="fn-back" href="#[^"]+"',
                      'class="fn-back" href="#nowhere"', regex=True)
-        self.assertFires("footnotes", "nowhere")
+        # The checker reports the return link it expected and did not find.
+        self.assertFires("footnotes", "has no return link")
 
     def test_parts_missing_section(self) -> None:
         self.replace(first_part(self.tree), '<section id="voice"', '<section id="voyce"')
@@ -221,14 +222,18 @@ class CheckerMutations(unittest.TestCase):
         self.replace(f"{BOOK}/index.html", '<section id="sourcing"', '<section id="sources"')
         self.assertFires("coverage", "sourcing")
 
+    # The index's prose also shows a "full" badge, so these two mutations
+    # must land inside table.coverage, or they test nothing.
+    IN_TABLE = r'(<table class="coverage".*?)class="disp disp-full"'
+
     def test_coverage_count_drift(self) -> None:
-        self.replace(f"{BOOK}/index.html", 'class="disp disp-full"',
-                     'class="disp disp-condensed"')
+        self.replace(f"{BOOK}/index.html", self.IN_TABLE,
+                     r'\1class="disp disp-condensed"', regex=True)
         self.assertFires("coverage", "chapters_covered")
 
     def test_coverage_pending_in_complete_book(self) -> None:
-        self.replace(f"{BOOK}/index.html", 'class="disp disp-full"',
-                     'class="disp disp-pending"')
+        self.replace(f"{BOOK}/index.html", self.IN_TABLE,
+                     r'\1class="disp disp-pending"', regex=True)
         self.assertFires("coverage", "pending")
 
     def test_shelf_words_drift(self) -> None:

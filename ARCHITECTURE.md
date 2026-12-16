@@ -22,9 +22,9 @@ contain:
 
 | Kind | Decomposition | Concrete run | Accounting | Perturbation test |
 |---|---|---|---|---|
-| `claim` | `ol.joints` | `.case-walk` | `table.support` | contrast |
+| `claim` | `ol.joints` | `.case-walk`, and `.case-walk.contrast` | `table.support` | contrast |
 | `mechanism` | `ol.ratchet` | `.trace` | `table.costs` + a figure | variation |
-| `terrain` | `ol.axes` | `table.placements` | trade-off across axes | placement |
+| `terrain` | `ol.axes` | `table.placements` | `div.tradeoff` | placement |
 
 This is enforced mechanically: `tools/check.py` reads `data-kind` and fails the
 build if the corresponding markup is absent from `#read`. It is the only
@@ -177,6 +177,7 @@ material that happens to live in the same repo:
 | Path | Role |
 |---|---|
 | `tools/check.py` | structural checker; never runs at serve time |
+| `tools/test_check.py` | mutation tests for the checker (standard library, via `uv`) |
 | `tools/test_theme.py` | browser tests for the theme switch (Playwright, via `uv`) |
 | `memory/` | dated work summaries |
 | `LEARNINGS.md` | accumulated gotchas specific to this codebase |
@@ -194,7 +195,7 @@ make `_template/` vanish from a deployed site.
 
 Two layers, and the split is deliberate.
 
-**Mechanical — `tools/check.py`.** Ten checks, standard library only. These
+**Mechanical — `tools/check.py`.** Thirteen checks, standard library only. These
 are the failures that are boring to re-verify by hand on every page of every
 book, and the class of error hand-checking reliably misses: broken relative
 links, dangling anchors, absolute paths, a heading level skipped, a footnote
@@ -212,11 +213,22 @@ the tests first passed against a broken copy and had to be rewritten, because
 they checked something that is fine anyway once the page has finished
 loading. Run it after touching `theme.js`, the dark tokens, or the header.
 
-The checker has its own negative test: break one thing per check in a scratch
-copy of the tree and confirm each fires. This is not ceremony — it caught two
-real bugs in the checker itself, first a false negative (a substring match
-that accepted prose mentioning "joints" as a joint map) and then a false
-positive (a regex anchoring error). A green run against a correct tree cannot
+Since 2026-12-16 the checker also **measures** what the brief only used to
+ask for: each part's `#read` share, every eyebrow's minutes, the book's words
+in `meta.json`, and the figures on the shelf. Words are the text inside
+`<main>`, tags and SVG stripped, at 175 a minute; the same functions
+(`reading_words`, `minutes_for`, `section_html`) produce every number, so the
+pages, `meta.json` and the shelf cannot drift apart without the checker
+saying so. `--measure` prints them.
+
+The checker has its own negative test, committed as `tools/test_check.py`: it
+copies the tree, breaks one thing per check, and confirms each fires for the
+right reason. This is not ceremony. Run by hand, it caught two real bugs in
+the checker itself — a false negative (a substring match that accepted prose
+mentioning "joints" as a joint map) and a false positive (a regex anchoring
+error). Committed, its first green-tree run found three of its own mutations
+aimed at the wrong target, which is why every test asserts the failure's
+message and not merely that something failed. A green run against a correct tree cannot
 distinguish a working checker from a broken one.
 
 **Editorial — by reading.** Everything that actually matters is here, and none

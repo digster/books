@@ -21,11 +21,16 @@ environment and nothing is added to the repository:
 First time on a new machine, install the browser Playwright drives:
 
     uvx --from playwright==1.56.0 playwright install chromium
+
+Or point the tests at a Chromium the machine already has:
+
+    UNDERSTUDY_CHROMIUM=/path/to/chrome uv run tools/test_theme.py
 """
 
 from __future__ import annotations
 
 import functools
+import os
 import threading
 import unittest
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -100,7 +105,11 @@ class ThemeSwitch(unittest.TestCase):
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}/"
         cls.pw = sync_playwright().start()
-        cls.browser = cls.pw.chromium.launch()
+        # UNDERSTUDY_CHROMIUM points at a Chromium already on the machine,
+        # for environments whose browser build does not match the pinned
+        # Playwright and where downloading one is not wanted.
+        cls.browser = cls.pw.chromium.launch(
+            executable_path=os.environ.get("UNDERSTUDY_CHROMIUM") or None)
 
     @classmethod
     def tearDownClass(cls) -> None:
