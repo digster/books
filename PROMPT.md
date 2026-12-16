@@ -54,3 +54,4 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 - Align repo to brief. (Bring the templates, the checker and the published
   book into line with the revised CLAUDE.md.)
 - continue (after a worker restart mid-task)
+- Plan to add the book - seeing like a state. Don't start the work yet.
