@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part" data-kind="mechanism">
       <p class="eyebrow">
-        <span>Part 5 of 10</span><span>mechanism</span><span>covers chapter 4</span><span>~15 min</span>
+        <span>Part 5 of 10</span><span>mechanism</span><span>covers chapter 4</span><span>~18 min</span>
       </p>
 
       <h1 id="h-title">Action as inference, and the collapse of the sandwich</h1>
@@ -47,6 +47,8 @@
             <li><a href="#h-ratchet">The ratchet</a></li>
             <li><a href="#h-figure">The shape of it</a></li>
             <li><a href="#h-trace">The trace: a reach, step by step</a></li>
+            <li><a href="#h-ofc">The rival: optimal feedback control</a></li>
+            <li><a href="#h-efference">What happens to the efference copy</a></li>
             <li><a href="#h-tickle">Why you cannot tickle yourself</a></li>
             <li><a href="#h-costs">The cost sheet</a></li>
           </ol>
@@ -196,7 +198,14 @@
               a confident prediction become the same thing described twice.
               Reward is not a separate currency being maximised; it is one of
               the influences that shapes which expectations get installed and
-              how strongly they are weighted.</dd>
+              how strongly they are weighted. Michael Rescorla's review
+              locates the position at p.&nbsp;125 and pp.&nbsp;129–130, and
+              is precise about where it stops: Clark does not take the
+              eliminativist line that some of Karl Friston's writing
+              suggests, on which there are no goals at all, only
+              expectations. He takes the reductive one. There are goals, and
+              having one is a matter of having certain expectations about how
+              you will act.</dd>
 
               <dt class="cost">What it costs</dt>
               <dd class="cost">A great deal, and Clark is candid that this is
@@ -270,7 +279,8 @@
         <div class="trace">
           <h3 id="h-trace" data-label="The trace">A reach, step by step</h3>
 
-          <p>One complete run with real values. The elbow starts at
+          <p>One complete run, with values that are this page's rather than
+          the book's. The elbow starts at
           <span class="val">20°</span> and the intention installs a
           proprioceptive prediction of <span class="val">45°</span>. The
           reflex loop reduces the mismatch by a fixed proportion of itself on
@@ -331,6 +341,87 @@
           nothing left for the middle to do.</p>
         </div>
 
+        <h3 id="h-ofc">The rival: optimal feedback control</h3>
+
+        <p>The command model has a modern defence, and Clark sets it out and
+        credits it (pp.&nbsp;117–120, as Rescorla's review locates the
+        discussion). It is optimal feedback control, proposed by Emanuel
+        Todorov and Michael Jordan in 2002, and it starts from the problem the
+        Soviet physiologist Nikolai Bernstein made central to the field: the
+        body has far more degrees of freedom than any task constrains, so the
+        motor system must somehow choose among indefinitely many ways of doing
+        the same thing. Bernstein also noticed the clue. Repeat a task many
+        times and the variation from trial to trial is not spread evenly. It
+        is large along the dimensions that do not matter to the task and
+        small along the ones that do.</p>
+
+        <p>Optimal feedback control explains both. The controller is given a
+        cost function that rewards reaching the goal and penalises effort,
+        and it chooses, moment by moment, the commands that minimise expected
+        cost given its current best estimate of the body's state. Todorov and
+        Jordan showed that the optimal strategy under uncertainty is to let
+        variability run in the task-irrelevant dimensions and to correct only
+        the deviations that interfere with the goal; correcting the others
+        would spend effort for nothing. The controller does not enforce a
+        trajectory at all. Bernstein's asymmetry falls out of the
+        mathematics, and so, on their account, do motor synergies and
+        goal-directed corrections. Rescorla calls it the most compelling
+        answer to Bernstein's problem, and it keeps both things active
+        inference proposes to remove: the motor command and the cost
+        function.</p>
+
+        <p>Clark's preference for active inference rests on a trade that he
+        names openly. Friston's version replaces the cost function with prior
+        beliefs about desired trajectories — the organism expects to move a
+        certain way, and the reflex machinery makes the expectation true — and
+        Clark accepts that this <q>shifts much of the burden onto the
+        acquisition of those prior 'beliefs'</q> (p.&nbsp;132, as quoted by
+        Rescorla). The bet, as he puts it there, is that the trade is worth
+        making, because predictive processing describes a biologically
+        plausible architecture well suited to installing and tuning the
+        generative models that would supply those priors. The question of
+        where the right trajectories come from is not answered; it is moved
+        into learning.</p>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Rescorla's review presses exactly here. Optimal feedback control
+          explains how a goal becomes a particular trajectory; active
+          inference, he argues, assumes a prior over trajectories and so
+          presupposes the solution to Bernstein's problem rather than
+          supplying it. It also has no evident account of Bernstein's
+          asymmetry, since a system that cancels all proprioceptive
+          prediction error should correct task-irrelevant deviations as
+          readily as relevant ones — and Clark, Rescorla notes, does not take
+          the asymmetry up.</p>
+        </aside>
+
+        <h3 id="h-efference">What happens to the efference copy</h3>
+
+        <p>The tradition active inference most directly replaces is older than
+        optimal control. In 1950 Erich von Holst and Horst Mittelstaedt
+        proposed the <em>reafference principle</em>, and Roger Sperry,
+        independently, the <em>corollary discharge</em>: when the brain issues
+        a motor command it also sends a copy to sensory areas, so that the
+        sensory consequences of its own movement can be anticipated and
+        cancelled, leaving only what the world did. It is why the scene does
+        not lurch when you move your eyes, but does when you nudge an eyeball
+        with a finger. Daniel Wolpert, Zoubin Ghahramani and Michael Jordan
+        gave the idea its modern computational form in 1995, with evidence
+        that people estimating where a hand had moved in the dark were
+        running an internal forward model of their own movement. The tickle
+        and force-escalation results below were first framed in this
+        forward-model tradition.</p>
+
+        <p>Clark's move is to treat the copy as redundant. If the descending
+        signal already is a prediction of the movement's proprioceptive
+        consequences, there is no separate command for a copy to be taken of.
+        The one prediction does both jobs: it drives the reflexes that bring
+        the movement about, and it anticipates the sensation the movement will
+        cause. Forward models, on this reading, are not a rival theory but a
+        special case of the general scheme — the case in which predictions
+        happen to be computed from commands.</p>
+
         <h3 id="h-tickle">Why you cannot tickle yourself</h3>
 
         <p>Turn 3 predicted that the sensory consequences of your own actions
@@ -366,18 +457,13 @@
         <aside class="note">
           <p class="note-label">Note</p>
           <p>Sensory attenuation is real and replicated, but the inference
-          from it to active inference specifically is weaker than this
-          chapter's narrative suggests. The result was originally framed
-          within <em>forward-model</em> motor control — a scheme in which an
-          efference copy of the motor command is used to predict and subtract
-          the expected sensory feedback. That account long predates predictive
-          processing, makes the same prediction here, and is not obviously
-          the same theory: it retains genuine motor commands, which active
-          inference explicitly denies. Clark treats forward models as a
-          special case absorbed by the more general framework. That is a
-          defensible reading and it is a reading, not a finding — and readers
-          of the primary literature should know that many motor-control
-          researchers have not adopted it.</p>
+          from it to active inference specifically is weaker than the
+          chapter's narrative suggests. The forward-model account above long
+          predates predictive processing, makes the same prediction here, and
+          retains genuine motor commands, which active inference denies.
+          Clark's reading of it as a special case is defensible, and it is a
+          reading, not a finding; many motor-control researchers have not
+          adopted it.</p>
         </aside>
 
         <h3 id="h-costs">The cost sheet</h3>
@@ -402,13 +488,12 @@
       <section id="voice">
         <h2 id="h-voice">Voice</h2>
         <p>This is where Clark stops sounding like a reporter and starts
-        sounding like an advocate. Chapter 4 has the book's highest density of
-        rhetorical questions and of sentences that begin by conceding a
-        difficulty and end by absorbing it. The register is confident and
-        slightly propulsive, and the metaphors turn kinetic — flow, grip,
-        engagement. It is genuinely exciting writing, and the excitement is
-        doing argumentative work: the reader is carried past the desire
-        problem faster than its difficulty warrants.</p>
+        sounding like an advocate. The register is confident and slightly
+        propulsive, the metaphors turn kinetic — flow, grip, engagement — and
+        a difficulty is often conceded at the start of a sentence and absorbed
+        by its end. The excitement does argumentative work: the reader is
+        carried past the desire problem faster than its difficulty
+        warrants.</p>
       </section>
 
       <section id="ledger">
@@ -426,23 +511,19 @@
         offers it as an elegant simplification and defends it with
         plausibility arguments; there is no evidence in the chapter that
         discriminates it from a view on which value is a genuinely separate
-        quantity. A reader who feels that something has been conjured away
-        here rather than explained is not being uncharitable.</p>
+        quantity.</p>
       </section>
 
       <section id="notes">
         <h2 id="h-notes">Notes</h2>
-        <p>The force-escalation study is worth pausing on because it is the
-        rare case where this framework makes contact with something outside
-        the laboratory. Its interpretation is genuinely striking: in a
-        tit-for-tat exchange, escalation does not require malice, bad faith,
-        or even misperception of the other party's intent. It requires only
-        that each side perceives its own contribution accurately as it is
-        represented internally, which is to say attenuated. Both parties are
-        honest and both are wrong in the same direction. Whether this
-        generalises beyond finger-pressing to conflicts of consequence is
-        entirely unestablished, and the paper does not claim otherwise; the
-        temptation to over-read it is strong and should be resisted.</p>
+        <p>The force-escalation study is the rare case where this framework
+        touches something outside the laboratory, and its interpretation is
+        striking: escalation needs no malice or misread intent, only that each
+        side perceives its own contribution as it is represented internally —
+        attenuated. Both parties are honest and both are wrong in the same
+        direction. Whether this generalises beyond finger-pressing to
+        conflicts of consequence is entirely unestablished, and the paper does
+        not claim otherwise.</p>
       </section>
 
       <section id="carry">
@@ -451,7 +532,7 @@
         by believing, with precision attenuation as the switch that decides
         which. The reach trace, which is the concrete thing to recall when
         later chapters say "action" and mean this. The collapse of the
-        cognitive sandwich, which is what the rest of the book builds on. And
+        cognitive sandwich. And
         one unresolved debt — the status of desire — which
         <a href="09-lazy-brains-and-dark-rooms.html">Part&nbsp;9</a> has to
         answer when the dark room arrives.

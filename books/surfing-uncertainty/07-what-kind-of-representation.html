@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part" data-kind="claim">
       <p class="eyebrow">
-        <span>Part 7 of 10</span><span>claim</span><span>covers chapter 6</span><span>~16 min</span>
+        <span>Part 7 of 10</span><span>claim</span><span>covers chapter 6</span><span>~19 min</span>
       </p>
 
       <h1 id="h-title">What kind of representation is this?</h1>
@@ -48,6 +48,8 @@
             <li><a href="#h-joints">The joint map</a></li>
             <li><a href="#h-walk">The case walked: catching a fly ball</a></li>
             <li><a href="#h-contrast">The contrast: Hohwy's secluded brain</a></li>
+            <li><a href="#h-learning">Learning the priors: nativism and empirical Bayes</a></li>
+            <li><a href="#h-affordances">Affordances, and choosing among them</a></li>
             <li><a href="#h-support">The support ledger</a></li>
           </ol>
         </nav>
@@ -70,14 +72,18 @@
         model, and it makes the body one more source of sensory data to be
         explained. Jakob Hohwy, whose 2013 book <i>The Predictive Mind</i> is
         the other major philosophical treatment of this framework, reads it
-        exactly that way and regards the consequence as welcome. Clark's
-        chapter 6 exists to argue that the reading is wrong, and it is the
-        most purely philosophical chapter in the book.</p>
+        exactly that way and regards the consequence as welcome. Much of
+        Clark's chapter 6 argues that the reading is wrong, and it is the
+        most purely philosophical chapter in the book. It also takes up two
+        further questions that this part covers after the contrast: where the
+        model's priors come from, and how a model built for action chooses
+        among the actions on offer.</p>
 
         <h3 id="h-joints">The joint map</h3>
 
-        <p>Clark's defence has four conditions and a conclusion. The
-        conclusion is that PP's internal states are
+        <p>Clark does not set his defence out as numbered conditions. The
+        four below are this page's decomposition of it, together with the
+        conclusion they support: that PP's internal states are
         <em>action-oriented</em> representations, and that a system built
         around them is embodied in the sense that matters.</p>
 
@@ -114,7 +120,12 @@
             structure of the world as such. Clark leans here on a result from
             cybernetics that is old and underused: Roger Conant and Ross
             Ashby's 1970 theorem that every good regulator of a system must
-            be a model of that system. The point runs both ways. A controller
+            be a model of that system. The theorem is narrower than its
+            slogan: given its assumptions about optimality and about what the
+            regulator can know, the best regulator is necessarily a model of
+            the system it regulates — which does not mean a rich model, or
+            one that resembles the system in any intuitive sense; a
+            thermostat satisfies it. The point runs both ways. A controller
             must model, so representation is not optional — and a controller
             models only what it must control, so the model is shaped by the
             regulatory task rather than by the world's own joints.</p>
@@ -134,8 +145,8 @@
           </li>
         </ol>
 
-        <p class="joint-verdict"><strong>The joints are conjunctive, and
-        joint&nbsp;4 is carrying the argument — specifically its
+        <p class="joint-verdict"><strong>On this page's reading, the joints
+        are conjunctive, and joint&nbsp;4 is carrying the argument — specifically its
         <em>constitutive</em> reading.</strong> Joints 1 to 3 are
         substantially agreed on by everyone in this debate, including Clark's
         opponents. Everything turns on whether the body-world loop is part of
@@ -151,7 +162,8 @@
           <h3 id="h-walk" data-label="The case walked">Catching a fly ball</h3>
 
           <p>The canonical test case for the whole dispute, and one with a
-          real answer. A baseball outfielder runs to where a fly ball will
+          real answer; walking it through these joints is this page's
+          construction. A baseball outfielder runs to where a fly ball will
           land, and gets there. How?</p>
 
           <ol>
@@ -220,7 +232,9 @@
           <h3 id="h-contrast" data-label="The contrast">Hohwy's secluded brain, which grants 1 to 3</h3>
 
           <p>Jakob Hohwy takes the same formalism and reaches the opposite
-          conclusion, and he is not making a mistake — he is refusing joint 4.
+          conclusion. Placing him on these joints is this page's way of
+          locating the disagreement: he is not making a mistake — he is
+          refusing joint 4.
           His argument turns on what he calls the <b>evidentiary
           boundary</b>. The brain's only access to anything is through its
           sensory states. Everything on the far side of those states — the
@@ -250,19 +264,74 @@
           fly-ball case is genuinely awkward for the secluded reading: an
           account on which the running is merely a cause of sensory input has
           to explain why the relevant variable is one that exists only while
-          the running is happening. Clark pressed exactly this line in a
-          paper the year after this book, arguing that the evidentiary
-          boundary is real but mobile — that it shifts to enclose tools and
-          bodily structures as they become transparently reliable — which
-          preserves the boundary while denying it marks the edge of the
-          mind.</p>
+          the running is happening. Clark pressed this line in a paper
+          published the year after the book, <i>Busting Out</i>
+          (<i>Noûs</i>, 2017), rejecting the inference from predictive brains
+          to skull-bound minds. He grants the boundary — prediction error is
+          minimised for what arrives at the sensory surfaces — but argues that
+          it is neither unique nor immutable: well-fitted tools and
+          technologies may alter, temporarily or permanently, where it is best
+          placed, so that predictive brains can be apt participants in larger
+          cognitive circuits.</p>
         </div>
+
+        <h3 id="h-learning">Learning the priors: nativism and empirical Bayes</h3>
+
+        <p>Every part so far has leaned on priors — expectations the model
+        brings to the data — without asking where they come from. The old
+        answers are the nativist's and the empiricist's: built in, or learned
+        from experience by general-purpose machinery that, critics have long
+        argued, could not learn anything so abstract from data so sparse.
+        Andrew Buskell's review reports that chapter 6 takes up that dispute,
+        and that Clark's lever is that a predictive hierarchy is an
+        <em>empirical Bayes</em> architecture.</p>
+
+        <p>The phrase names a specific move. In ordinary Bayesian inference
+        the prior is given, and only the hypothesis is learned. In a
+        hierarchical model the prior at each level is itself a quantity
+        estimated at the level above, from the data: the system learns not
+        only what this object is but what objects of this kind tend to be
+        like, and not only that but what kinds tend to be like. That is the
+        architecture Joshua Tenenbaum, Charles Kemp, Thomas Griffiths and Noah
+        Goodman surveyed in 2011 under the title <i>How to Grow a Mind</i>:
+        probabilistic inference over hierarchies of structured
+        representations, in which higher-level, more abstract principles
+        constrain the structure below, as their answer to how learners draw
+        strong conclusions from sparse data. The bearing on nativism is
+        direct. Much of what looked as though it had to be built in, because
+        no learner could get it from the evidence, may be learnable after all
+        — provided the learner is a hierarchy that learns its own priors.
+        On this page's reading, what would then remain innate is the shape
+        of the hierarchy and its highest expectations, which are the hyperpriors of
+        <a href="02-the-prediction-machine.html">Part&nbsp;2</a>.</p>
+
+        <h3 id="h-affordances">Affordances, and choosing among them</h3>
+
+        <p>The second question, again in Buskell's summary of the chapter, is
+        the nature and selection of affordances — James Gibson's term for the
+        possibilities for action an environment offers to a particular
+        creature: a handle is graspable, a ledge is climbable, for an animal
+        with the right body. An action-oriented model is in the business of
+        representing these rather than neutral descriptions of objects, and
+        that raises a question the replica picture never faced. A scene
+        offers many affordances at once, and only one can be taken.</p>
+
+        <p>The closest neuroscience is Paul Cisek's affordance competition
+        hypothesis, published in 2007, which argues from neurophysiology
+        against the serial view — first build a representation, then decide,
+        then plan. On Cisek's account the brain specifies several potential
+        actions in parallel, the dorsal visual stream supplying them; they
+        compete within fronto-parietal cortex while further information
+        biases the competition, with prefrontal regions and the basal ganglia
+        among the biasing influences, until a single response wins. Read
+        through this book's machinery, that is one more competition among
+        hypotheses — now hypotheses about what to do — settled by the same
+        precision-weighted evidence that settles what is seen.</p>
 
         <aside class="note">
           <p class="note-label">Note</p>
-          <p>There is a reasonable suspicion, which several reviewers have
-          voiced, that this chapter's conclusion was fixed before the argument
-          started. Clark has been the leading advocate of embodied and
+          <p>A reader may reasonably suspect that this chapter's conclusion
+          was fixed before the argument started. Clark has been the leading advocate of embodied and
           extended cognition for two decades, and it would be remarkable if
           the framework he adopted turned out to refute his own position — so
           the finding that predictive processing is "highly
@@ -362,24 +431,16 @@
         claim and it is not argued for so much as exhibited, by selecting
         cases where the constitutive reading is most natural. Hohwy's
         alternative is presented fairly and then declined rather than
-        defeated. Clark is more entitled to his conclusion than his critics
-        allow and less entitled than the chapter's confident close
-        suggests.</p>
+        defeated.</p>
       </section>
 
       <section id="notes">
         <h2 id="h-notes">Notes</h2>
-        <p>The Conant and Ashby theorem is worth knowing about independently,
-        because it is routinely misquoted in both directions. It states that
-        the best regulator of a system is <em>necessarily</em> a model of that
-        system, given certain assumptions about optimality and about the
-        regulator's information. It does not state that every regulator
-        contains a rich model, nor that the model must resemble the system in
-        any intuitive sense — a thermostat satisfies it. Used carefully, as
-        Clark uses it, it blocks the claim that a genuinely embodied system
-        can be model-free. Used carelessly, as it often is elsewhere, it
-        becomes a licence to attribute detailed internal world-models to any
-        system that behaves adaptively.</p>
+        <p>The Conant and Ashby theorem is routinely misquoted in both
+        directions. Used carefully, as Clark uses it, it blocks the claim that
+        a genuinely embodied system can be model-free. Used carelessly, as it
+        often is elsewhere, it becomes a licence to attribute detailed
+        internal world-models to any system that behaves adaptively.</p>
       </section>
 
       <section id="carry">

@@ -61,7 +61,8 @@
               <tr>
                 <th scope="row"><a href="part-claim.html">claim</a></th>
                 <td><code>ol.joints</code> — the joint map</td>
-                <td><code>.case-walk</code> — the case walked</td>
+                <td><code>.case-walk</code> — the case walked, and
+                <code>.case-walk.contrast</code> — the contrast</td>
                 <td><code>table.support</code> — the support ledger</td>
                 <td><span class="placement">contrast</span></td>
               </tr>
@@ -76,7 +77,7 @@
                 <th scope="row"><a href="part-terrain.html">terrain</a></th>
                 <td><code>ol.axes</code> — the axes</td>
                 <td><code>table.placements</code> — items placed</td>
-                <td>the trade-off across axes</td>
+                <td><code>div.tradeoff</code> — the trade-off across axes</td>
                 <td><span class="placement">placement</span></td>
               </tr>
             </tbody>
@@ -87,6 +88,16 @@
         <code>data-kind</code> and satisfy the requirements of any kind
         genuinely present — a mechanism part that also lays out a small
         landscape needs axes as well as a ratchet.</p>
+
+        <p>Every sentence in <code>#read</code> is in one of three registers
+        (brief §7). <strong>Transmission</strong> — what the book says — is
+        the default and is unmarked. <strong>Apparatus</strong> — the site's
+        analysis of how the material is built: a numbering the book does not
+        use, the load-bearing joint, a contrast the book never draws, the
+        axes of a terrain — stays in <code>#read</code> but says whose it is
+        where it begins. <strong>Evaluation</strong> goes in an
+        <code>aside.note</code>, the notes section, or the afterword. Where
+        the book has its own list or sequence, the page uses it.</p>
 
         <div class="case-walk">
           <h3 id="h-copying" data-label="How to use one">Copying a template</h3>
@@ -104,19 +115,22 @@
             conclusions rather than reach them.</li>
             <li>Point the pager at the real neighbours, and update the
             previous part's <code>rel="next"</code> to match.</li>
-            <li>Run <span class="val">uv run tools/check.py</span>.</li>
+            <li>Run <span class="val">uv run tools/check.py</span>. Its
+            <span class="val">--measure</span> option prints each part's
+            words, <code>#read</code> share and minutes, which the eyebrow
+            and <code>meta.json</code> must match.</li>
           </ol>
         </div>
 
         <aside class="note">
           <p class="note-label">Note</p>
-          <p>The brief lists a single <code>part.html</code> holding all
-          three variants. Three part titles in one file would mean three
-          <code>&lt;h1&gt;</code>s, which the same brief forbids — or
-          demoting every section heading a level, which would stop the real
-          CSS selectors from being exercised at all. Splitting into three
-          files keeps both rules intact and makes each variant a working
-          page rather than a fragment.</p>
+          <p>One file per kind, rather than one file holding all three.
+          Three part titles in one file would mean three
+          <code>&lt;h1&gt;</code>s, which the brief forbids — or demoting
+          every section heading a level, which would stop the real CSS
+          selectors from being exercised at all. Separate files keep both
+          rules intact and make each variant a working page rather than a
+          fragment.</p>
         </aside>
       </section>
 

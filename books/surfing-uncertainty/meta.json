@@ -3,6 +3,7 @@
   "title": "Surfing Uncertainty",
   "author": "Andy Clark",
   "year": 2016,
+  "edition": "Oxford University Press, 2016 (hardback, xviii + 401 pp.)",
   "domains": [
     "Cognitive science",
     "Philosophy of mind",
@@ -14,17 +15,19 @@
     "mechanism": 4,
     "terrain": 2
   },
-  "words": 34569,
-  "reading_minutes": 198,
+  "words": 39625,
+  "reading_minutes": 226,
   "chapters_covered": {
     "full": 11,
     "condensed": 1,
     "folded": 2,
     "read_it": 0
   },
+  "sourcing": "secondary",
   "book_still_required": "Mostly not. The machinery, cases and evidence all transmit. What does not is the cumulative force of Part II — Clark's argument is inductive, and watching one mechanism absorb domain after domain across two hundred pages is an effect ten efficient parts cannot reproduce.",
   "prerequisites": [],
+  "related": [],
   "status": "complete",
   "published": "2026-08-27",
-  "updated": "2026-08-27"
+  "updated": "2026-12-16"
 }

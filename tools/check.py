@@ -14,11 +14,17 @@ Standard library only. Run with:
     uv run tools/check.py
     python3 tools/check.py -v            # per-file detail
     python3 tools/check.py --only links  # one check
+    python3 tools/check.py --measure     # every book page's length and read share
+
+Lengths are measured the way the brief (§11) defines them, so that the
+numbers in meta.json, on the shelf and in each eyebrow can be checked rather
+than trusted: see reading_words() and the "lengths" check.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import logging
 import re
@@ -40,14 +46,34 @@ REQUIRED_SECTIONS = ["where", "read", "voice", "ledger", "notes", "carry"]
 KIND_REQUIREMENTS = {
     "claim": [(("class", "joints"), "the joint map"),
               (("class", "case-walk"), "a case walked"),
+              # The brief's §14 asks for a contrast case: the book's, one the
+              # page owns, or a stated absence. All three live in the same
+              # `.contrast` block, so the block itself is what is required.
+              (("class", "contrast"), "a contrast case"),
               (("class", "support"), "the support ledger")],
     "mechanism": [(("class", "ratchet"), "the ratchet"),
                   (("class", "trace"), "the trace"),
                   (("class", "costs"), "the cost sheet"),
                   (("tag", "svg"), "a figure")],
     "terrain": [(("class", "axes"), "the axes"),
-                (("class", "placements"), "items placed")],
+                (("class", "placements"), "items placed"),
+                (("class", "tradeoff"), "the trade-off across axes")],
 }
+
+# The six sections, and the share of them `read` must hold (brief §6).
+READ_SHARE_MIN = 0.85
+
+# Reading speed behind every minute figure on the site (brief §11).
+WORDS_PER_MINUTE = 175
+
+# The four dispositions of brief §5, as their CSS classes, mapped to the
+# meta.json `chapters_covered` keys. `pending` is a state, not a disposition:
+# it may appear only while a book is a draft, and has no meta.json key.
+DISPOSITIONS = {"disp-full": "full", "disp-condensed": "condensed",
+                "disp-folded": "folded", "disp-readit": "read_it"}
+
+SOURCING_VALUES = {"text", "secondary", "mixed"}
+STATUS_VALUES = {"draft", "complete"}
 
 
 def has_markup(scope: str, kind_of: str, name: str) -> bool:
@@ -111,10 +137,98 @@ def css_declarations(block: str) -> dict[str, str]:
 
 
 META_REQUIRED = [
-    "slug", "title", "author", "year", "domains", "parts", "kinds", "words",
-    "reading_minutes", "chapters_covered", "book_still_required",
-    "prerequisites", "status", "published", "updated",
+    "slug", "title", "author", "year", "edition", "domains", "parts", "kinds",
+    "words", "reading_minutes", "chapters_covered", "sourcing",
+    "book_still_required", "prerequisites", "related", "status",
+    "published", "updated",
 ]
+
+
+# --------------------------------------------------------------------------
+# measuring
+# --------------------------------------------------------------------------
+
+def visible_text(fragment: str) -> str:
+    """Text a reader reads in an HTML fragment.
+
+    Comments, scripts, styles and SVG are dropped: a figure's labels are read
+    against the drawing, not at reading speed, so they do not count as words.
+    Entities are decoded, so `&nbsp;` separates words the way a space does.
+    """
+    fragment = re.sub(r"<!--.*?-->", " ", fragment, flags=re.S)
+    fragment = re.sub(r"<(script|style|svg)\b.*?</\1\s*>", " ", fragment,
+                      flags=re.S | re.I)
+    fragment = re.sub(r"<[^>]+>", " ", fragment)
+    return html.unescape(fragment)
+
+
+def count_words(fragment: str) -> int:
+    return len(visible_text(fragment).split())
+
+
+def reading_words(page_html: str) -> int:
+    """Words on a page, as brief §11 defines them: the text inside <main>.
+
+    The header, footer and <head> are site chrome, read once rather than
+    per page, so they are left out.
+    """
+    m = re.search(r"<main\b[^>]*>(.*?)</main>", page_html, re.S)
+    return count_words(m.group(1) if m else page_html)
+
+
+def minutes_for(words: int) -> int:
+    """Reading time to the nearest minute, rounding halves up.
+
+    Python's round() rounds halves to even, which would make 196.5 minutes
+    read as 196 and 197.5 as 198 -- an inconsistency a reader could notice.
+    """
+    return int(words / WORDS_PER_MINUTE + 0.5)
+
+
+def section_html(page_html: str, sid: str) -> str | None:
+    """Inner HTML of <section id="sid">, matched to its own closing tag.
+
+    Counts nesting, so a section that ever contains another section is not
+    cut short at the inner one's </section> -- which a non-greedy regex would
+    do silently, under-counting exactly the longest sections.
+    """
+    start = re.search(rf'<section\b[^>]*\bid="{re.escape(sid)}"[^>]*>', page_html)
+    if not start:
+        return None
+    depth = 1
+    for m in re.finditer(r"<(/?)section\b[^>]*>", page_html[start.end():]):
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            return page_html[start.end():start.end() + m.start()]
+    return None
+
+
+def eyebrow_numbers(page_html: str) -> dict[str, int]:
+    """The minutes (and, on a book index, the words) a page's eyebrow claims."""
+    m = re.search(r'<p class="eyebrow">(.*?)</p>', page_html, re.S)
+    if not m:
+        return {}
+    text = visible_text(m.group(1))
+    found = {}
+    if (mm := re.search(r"~\s*([\d,]+)\s*min", text)):
+        found["minutes"] = int(mm.group(1).replace(",", ""))
+    if (mw := re.search(r"~\s*([\d,]+)\s*words", text)):
+        found["words"] = int(mw.group(1).replace(",", ""))
+    return found
+
+
+def is_book_page(path: Path) -> bool:
+    """Pages of a real book: the measured checks apply only to these.
+
+    Template pages hold placeholder prose, so measuring them would test
+    nothing but the placeholders.
+    """
+    parts = path.relative_to(ROOT).parts
+    return len(parts) == 3 and parts[0] == "books"
+
+
+def book_dirs() -> list[Path]:
+    return sorted(p.parent for p in (ROOT / "books").glob("*/meta.json"))
 
 
 class Page(HTMLParser):
@@ -401,16 +515,16 @@ def check_parts(rep: Report, pages: dict[Path, Page], raw: dict[Path, str]) -> N
 
         for sid in REQUIRED_SECTIONS:
             if sid in page.section_ids:
-                m = re.search(rf'<section id="{sid}"[^>]*>(.*?)</section>', text, re.S)
-                if m and not re.sub(r"<[^>]+>|\s", "", m.group(1)):
+                inner = section_html(text, sid)
+                if inner is not None and not count_words(inner):
                     rep.fail("parts", f"{name} section #{sid} is empty")
 
         for kind in page.kinds:
             if kind not in KIND_REQUIREMENTS:
                 rep.fail("kinds", f"{name} declares unknown data-kind '{kind}'")
                 continue
-            read = re.search(r'<section id="read".*?</section>', text, re.S)
-            scope = read.group(0) if read else text
+            read = section_html(text, "read")
+            scope = read if read is not None else text
             for (kind_of, needle), human in KIND_REQUIREMENTS[kind]:
                 if not has_markup(scope, kind_of, needle):
                     rep.fail("kinds", f"{name} is data-kind='{kind}' but has no {human}")
@@ -517,6 +631,49 @@ def check_meta(rep: Report) -> None:
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(data.get(field, ""))):
                 rep.fail("meta", f"{name} {field} is not YYYY-MM-DD")
 
+        # Sourcing and status are closed vocabularies (brief §12).
+        if data["sourcing"] not in SOURCING_VALUES:
+            rep.fail("meta", f"{name} sourcing '{data['sourcing']}' is not one of "
+                             + ", ".join(sorted(SOURCING_VALUES)))
+        if data["status"] not in STATUS_VALUES:
+            rep.fail("meta", f"{name} status '{data['status']}' is not one of "
+                             + ", ".join(sorted(STATUS_VALUES)))
+        if not str(data["edition"]).strip():
+            rep.fail("meta", f"{name} edition is empty")
+
+        # A draft counts the parts that exist and says how many are planned.
+        planned = data.get("parts_planned")
+        if data["status"] == "draft":
+            if not isinstance(planned, int) or planned < data["parts"]:
+                rep.fail("meta", f"{name} is a draft, so it needs parts_planned "
+                                 f">= parts ({data['parts']}); got {planned!r}")
+        elif planned is not None and planned != data["parts"]:
+            rep.fail("meta", f"{name} is complete but parts_planned ({planned}) "
+                             f"differs from parts ({data['parts']})")
+
+        # Minutes follow from words, everywhere (brief §11).
+        if data["reading_minutes"] != minutes_for(int(data["words"])):
+            rep.fail("meta", f"{name} reading_minutes is {data['reading_minutes']}, "
+                             f"but {data['words']} words at {WORDS_PER_MINUTE} wpm "
+                             f"is {minutes_for(int(data['words']))}")
+
+        # Shelf slugs: every one must name a real book, and related is mutual.
+        for field in ("prerequisites", "related"):
+            value = data[field]
+            if not isinstance(value, list):
+                rep.fail("meta", f"{name} {field} must be a list of slugs")
+                continue
+            for slug in value:
+                other = ROOT / "books" / str(slug) / "meta.json"
+                if not other.exists():
+                    rep.fail("meta", f"{name} {field} names '{slug}', "
+                                     "which is not a book on the shelf")
+                elif field == "related":
+                    back = (load_meta(other) or {}).get("related", [])
+                    if data.get("slug") not in back:
+                        rep.fail("meta", f"{name} relates to '{slug}', but "
+                                         f"books/{slug}/meta.json does not relate back")
+
         # A book folder must have real parts, not just a meta file.
         if meta_path.parent.name != "_template":
             n = len(list(meta_path.parent.glob("[0-9][0-9]-*.html")))
@@ -524,9 +681,192 @@ def check_meta(rep: Report) -> None:
                 rep.fail("meta", f"{name} says {data['parts']} parts "
                                  f"but {n} part file(s) exist")
 
+            # Words are measured over every page in the folder (brief §11).
+            pages = sorted(meta_path.parent.glob("*.html"))
+            measured = sum(reading_words(p.read_text(encoding="utf-8")) for p in pages)
+            if data["words"] != measured:
+                rep.fail("meta", f"{name} says {data['words']} words, but its "
+                                 f"{len(pages)} pages measure {measured} "
+                                 f"(~{minutes_for(measured)} min)")
 
-CHECKS = ["nojekyll", "links", "network", "structure", "a11y",
-          "footnotes", "parts", "kinds", "theme", "meta"]
+            # The book index's eyebrow repeats both figures.
+            index = meta_path.parent / "index.html"
+            if index.exists():
+                claimed = eyebrow_numbers(index.read_text(encoding="utf-8"))
+                for key, meta_key in (("words", "words"), ("minutes", "reading_minutes")):
+                    if key in claimed and claimed[key] != data[meta_key]:
+                        rep.fail("meta", f"{rel(index)} eyebrow says ~{claimed[key]} "
+                                         f"{key}; meta.json says {data[meta_key]}")
+
+
+def part_measures(text: str) -> dict[str, int]:
+    """Words in each of a part's six sections, plus the whole page."""
+    out = {sid: count_words(section_html(text, sid) or "") for sid in REQUIRED_SECTIONS}
+    out["page"] = reading_words(text)
+    return out
+
+
+def check_lengths(rep: Report, raw: dict[Path, str]) -> None:
+    """Measured lengths: each part's read share, and every eyebrow's minutes.
+
+    Brief §6 asks for `read` to be 85% or more of a part, and §11 fixes how
+    words and minutes are counted. Both were estimated for the first book and
+    both were wrong (LEARNINGS.md), so they are measured here.
+    """
+    for path, text in raw.items():
+        if not is_book_page(path):
+            continue
+        name = rel(path)
+        is_part = 'class="part"' in text and "data-kind" in text
+        if is_part:
+            m = part_measures(text)
+            six = sum(m[s] for s in REQUIRED_SECTIONS)
+            share = m["read"] / six if six else 0.0
+            LOG.debug("%s: %d words, read %d of %d (%.1f%%)",
+                      name, m["page"], m["read"], six, 100 * share)
+            if share < READ_SHARE_MIN:
+                need = int(READ_SHARE_MIN / (1 - READ_SHARE_MIN) * (six - m["read"])) + 1
+                rep.fail("lengths", f"{name} read is {100 * share:.1f}% of the six "
+                                    f"sections (needs {100 * READ_SHARE_MIN:.0f}%: "
+                                    f"read {m['read']} words, needs ~{need})")
+            else:
+                rep.tally("lengths")
+
+        claimed = eyebrow_numbers(text).get("minutes")
+        if claimed is not None and path.name != "index.html":
+            actual = minutes_for(reading_words(text))
+            if claimed != actual:
+                rep.fail("lengths", f"{name} eyebrow says ~{claimed} min; "
+                                    f"{reading_words(text)} words is ~{actual} min")
+            else:
+                rep.tally("lengths")
+        elif is_part and claimed is None:
+            rep.fail("lengths", f"{name} eyebrow gives no reading time")
+
+
+def print_measures(raw: dict[Path, str]) -> None:
+    """--measure: the numbers §13 step 11 asks for, one book page per row."""
+    print(f"\n  {'page':<52} {'words':>6} {'read':>6} {'share':>6} {'min':>4}")
+    for path in sorted(p for p in raw if is_book_page(p)):
+        text = raw[path]
+        words = reading_words(text)
+        if 'class="part"' in text and "data-kind" in text:
+            m = part_measures(text)
+            six = sum(m[s] for s in REQUIRED_SECTIONS)
+            share = f"{100 * m['read'] / six:.1f}%" if six else "-"
+            read = str(m["read"])
+        else:
+            share = read = ""
+        print(f"  {rel(path):<52} {words:>6} {read:>6} {share:>6} {minutes_for(words):>4}")
+    for d in book_dirs():
+        total = sum(reading_words(raw[p]) for p in raw if p.parent == d)
+        print(f"  {rel(d) + '/ (all pages)':<52} {total:>6} {'':>6} {'':>6} {minutes_for(total):>4}")
+
+
+def coverage_counts(index_html: str) -> dict[str, int] | None:
+    """Dispositions in a book index's coverage table, keyed as in meta.json."""
+    m = re.search(r'<table class="coverage".*?</table>', index_html, re.S)
+    if not m:
+        return None
+    found = re.findall(r'class="disp (disp-[a-z]+)"', m.group(0))
+    counts = {key: 0 for key in DISPOSITIONS.values()}
+    counts["pending"] = 0
+    for cls in found:
+        key = DISPOSITIONS.get(cls) or ("pending" if cls == "disp-pending" else cls)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def load_meta(path: Path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def check_coverage(rep: Report, raw: dict[Path, str]) -> None:
+    """Each book index: a sourcing section, and a coverage table that agrees
+    with meta.json, with no chapter left `pending` once the book is complete."""
+    for d in book_dirs():
+        index = d / "index.html"
+        name = rel(index)
+        data = load_meta(d / "meta.json")
+        if index not in raw or data is None:
+            rep.fail("coverage", f"{rel(d)} needs both index.html and a valid meta.json")
+            continue
+        text = raw[index]
+        if section_html(text, "sourcing") is None:
+            rep.fail("coverage", f"{name} has no <section id=\"sourcing\"> "
+                                 "saying how the readthrough was sourced")
+        counts = coverage_counts(text)
+        if counts is None:
+            rep.fail("coverage", f"{name} has no table.coverage")
+            continue
+        unknown = [k for k in counts if k not in DISPOSITIONS.values() and k != "pending"]
+        if unknown:
+            rep.fail("coverage", f"{name} uses unknown disposition(s): {', '.join(unknown)}")
+        if counts["pending"] and data.get("status") == "complete":
+            rep.fail("coverage", f"{name} has {counts['pending']} chapter(s) still "
+                                 "pending, but meta.json says the book is complete")
+        claimed = data.get("chapters_covered", {})
+        drift = [f"{k} {counts.get(k, 0)} vs {claimed.get(k, 0)}"
+                 for k in DISPOSITIONS.values() if counts.get(k, 0) != claimed.get(k, 0)]
+        if drift:
+            rep.fail("coverage", f"{name} coverage table disagrees with meta.json "
+                                 f"chapters_covered (table vs meta): {'; '.join(drift)}")
+        else:
+            rep.tally("coverage")
+
+
+def shelf_card(index_html: str, slug: str) -> str | None:
+    """The shelf's <article class="book-card"> for one book, outside comments."""
+    live = re.sub(r"<!--.*?-->", "", index_html, flags=re.S)
+    for m in re.finditer(r'<article class="book-card[^"]*">.*?</article>', live, re.S):
+        if f'id="h-book-{slug}"' in m.group(0):
+            return m.group(0)
+    return None
+
+
+def check_shelf(rep: Report, raw: dict[Path, str]) -> None:
+    """The shelf is regenerated by hand, so check it against each meta.json."""
+    shelf = raw.get(ROOT / "index.html")
+    if shelf is None:
+        rep.fail("shelf", "index.html is missing")
+        return
+    for d in book_dirs():
+        data = load_meta(d / "meta.json")
+        if data is None:
+            continue
+        slug = data.get("slug", d.name)
+        card = shelf_card(shelf, slug)
+        if card is None:
+            rep.fail("shelf", f"index.html has no book-card with id=\"h-book-{slug}\"")
+            continue
+        problems = []
+        figures = {
+            "words": (r"<b>([\d,]+)</b>\s*words", data.get("words")),
+            "minutes": (r"~<b>([\d,]+)</b>\s*min", data.get("reading_minutes")),
+            "parts": (r"<b>(\d+)</b>\s*(?:of\s*<b>\d+</b>\s*)?parts", data.get("parts")),
+        }
+        for label, (pattern, expected) in figures.items():
+            m = re.search(pattern, card)
+            got = int(m.group(1).replace(",", "")) if m else None
+            if got != expected:
+                problems.append(f"{label} {got} vs meta {expected}")
+        if 'class="sourcing"' not in card:
+            problems.append("no .sourcing line")
+        if data.get("status") == "draft" and "status-draft" not in card:
+            problems.append("draft not marked status-draft")
+        if data.get("status") == "complete" and "status-draft" in card:
+            problems.append("complete book still marked as a draft")
+        if problems:
+            rep.fail("shelf", f"index.html card for {slug}: {'; '.join(problems)}")
+        else:
+            rep.tally("shelf")
+
+
+CHECKS = ["nojekyll", "links", "network", "structure", "a11y", "footnotes",
+          "parts", "kinds", "lengths", "theme", "meta", "coverage", "shelf"]
 
 
 def main() -> int:
@@ -534,6 +874,8 @@ def main() -> int:
     ap.add_argument("-v", "--verbose", action="store_true", help="per-file detail")
     ap.add_argument("-q", "--quiet", action="store_true", help="failures only")
     ap.add_argument("--only", choices=CHECKS, help="run a single check")
+    ap.add_argument("--measure", action="store_true",
+                    help="print each book page's words, read share and minutes, then exit")
     args = ap.parse_args()
 
     level = logging.DEBUG if args.verbose else logging.ERROR if args.quiet else logging.WARNING
@@ -554,6 +896,10 @@ def main() -> int:
         pages[f] = p
         LOG.debug("parsed %s (%d headings, %d links)", rel(f), len(p.headings), len(p.links))
 
+    if args.measure:
+        print_measures(raw)
+        return 0
+
     rep = Report()
     run = (lambda n: args.only in (None, n))
 
@@ -564,8 +910,11 @@ def main() -> int:
     if run("a11y"):      check_a11y(rep, pages)
     if run("footnotes"): check_footnotes(rep, pages)
     if run("parts") or run("kinds"): check_parts(rep, pages, raw)
+    if run("lengths"):   check_lengths(rep, raw)
     if run("theme"):     check_theme(rep, pages)
     if run("meta"):      check_meta(rep)
+    if run("coverage"):  check_coverage(rep, raw)
+    if run("shelf"):     check_shelf(rep, raw)
 
     print(f"\n  {len(files)} pages checked\n")
     failed = {c for c, _ in rep.failures}

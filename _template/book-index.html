@@ -21,7 +21,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Author</span><span>Year</span><span>n parts</span><span>~23,800 words</span><span>~108 min</span>
+        <span>Author</span><span>Year</span><span>n parts</span><span>~23,800 words</span><span>~136 min</span>
       </p>
 
       <h1 id="h-title">Book Title</h1>
@@ -37,6 +37,20 @@
         four parts in.</p>
         <p>Also: which edition these pages follow, since chapter numbering
         and sometimes content differ between them.</p>
+      </section>
+
+      <!-- Required on every book index, and checked: tools/check.py fails a
+           book whose index has no section#sourcing. Brief §10 ranks the
+           sources; meta.json's `sourcing` must agree with what this says. -->
+      <section id="sourcing">
+        <h2 id="h-sourcing">How this was sourced</h2>
+        <p>What the readthrough was written from, in a short paragraph: the
+        text itself, the author's other writing on the same ground, or
+        reviews and commentary by people who read the book. Name the main
+        sources. Say which particulars rest on a single secondary source, and
+        anything that could not be checked against the text. A reader
+        deciding how far to trust these pages is owed this before the arc,
+        not after it.</p>
       </section>
 
       <section id="arc">
@@ -116,8 +130,18 @@
                   <span class="why">Splitting it from the mechanism it
                   motivates hurt comprehension, so it opens Part 2.</span></td>
               </tr>
+              <!-- While a book is a draft, a chapter whose part is not
+                   written yet is `pending`. It is a state, not a disposition,
+                   and the checker fails a complete book with one left. -->
               <tr>
                 <th scope="row">4</th>
+                <td>Chapter title</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 4
+                  <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">5</th>
                 <td>Chapter title</td>
                 <td><span class="disp disp-readit">read&nbsp;it</span></td>
                 <td>—
@@ -159,6 +183,13 @@
             <span class="title">The part's title</span>
             <span class="sub"><span class="kind">terrain</span> · covers chapter 5 · ~19 min</span>
           </a>
+          <!-- A planned part in a draft: named, not linked, because nothing
+               may link to a page that does not exist yet. -->
+          <div class="part-entry planned">
+            <span class="num">Part 4</span>
+            <span class="title">The part's planned title</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 4 · not yet written</span>
+          </div>
         </div>
 
         <p>Then the two pages that close a book:
@@ -182,6 +213,16 @@
         <p>And point at the book. Every book index links to where it can be
         bought or borrowed; where a book is distributed free by its authors,
         link there and say so.</p>
+      </section>
+
+      <!-- Only once there is something to list. Each correction is dated and
+           says what changed, and meta.json's `updated` moves with it. -->
+      <section id="corrections">
+        <h2 id="h-corrections">Corrections</h2>
+        <ul class="corrections">
+          <li><time datetime="2026-08-25">2026-08-25</time> — Part 2: what
+          was wrong, what it now says, and the source that settled it.</li>
+        </ul>
       </section>
     </article>
   </main>
