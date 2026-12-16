@@ -4,13 +4,26 @@
   "author": "James C. Scott",
   "year": 1998,
   "edition": "Yale University Press, 1998 (Yale Agrarian Studies; xiv + 445 pp.); the 2020 Veritas Paperbacks reissue keeps its pagination",
-  "domains": ["Political economy", "Development", "History"],
-  "parts": 0,
+  "domains": [
+    "Political economy",
+    "Development",
+    "History"
+  ],
+  "parts": 1,
   "parts_planned": 11,
-  "kinds": { "claim": 0, "mechanism": 0, "terrain": 0 },
-  "words": 2439,
-  "reading_minutes": 14,
-  "chapters_covered": { "full": 0, "condensed": 0, "folded": 0, "read_it": 0 },
+  "kinds": {
+    "claim": 0,
+    "mechanism": 1,
+    "terrain": 0
+  },
+  "words": 7265,
+  "reading_minutes": 42,
+  "chapters_covered": {
+    "full": 1,
+    "condensed": 0,
+    "folded": 0,
+    "read_it": 0
+  },
   "sourcing": "mixed",
   "book_still_required": "Provisional, until every part exists: the pages are planned to carry the argument and the cases, but not the book's 36 illustrations, with which Scott argues, nor the endnotes, which could not be read.",
   "prerequisites": [],
