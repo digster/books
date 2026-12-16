@@ -31,9 +31,7 @@
         hierarchy in which descending predictions are subtracted from
         ascending signals and only the residual travels forward, and left one
         debt unpaid twice over: a residual is worthless until the system
-        decides how far to trust it. This part pays that debt. It is the most
-        important page in this readthrough, because Parts 4, 5, 8 and 9 are
-        all applications of the single parameter introduced here, and none of
+        decides how far to trust it. This part pays that debt. Parts 4, 5, 8 and 9 are all applications of the single parameter introduced here, and none of
         them re-derives it.</p>
       </section>
 
@@ -47,11 +45,17 @@
             <li><a href="#h-figure">The shape of it</a></li>
             <li><a href="#h-trace">The trace: a ridge, seen and felt</a></li>
             <li><a href="#h-bing">Hearing Bing</a></li>
+            <li><a href="#h-attention">Attention, recast</a></li>
             <li><a href="#h-costs">The cost sheet</a></li>
           </ol>
         </nav>
 
         <h3 id="h-ratchet">The ratchet</h3>
+
+        <p>As in <a href="02-the-prediction-machine.html">Part&nbsp;2</a>,
+        the escalation is this page's arrangement of the chapter, not Clark's
+        order of exposition: the turns are the chapter's ideas, set out in
+        the order in which each forces the next.</p>
 
         <ol class="ratchet">
           <li>
@@ -126,7 +130,10 @@
               higher level can predict, from the fact that it is foggy, that
               visual error signals should be discounted for the next while.
               Precision-weighting is not a fixed gain but a
-              <em>controlled</em> one.</dd>
+              <em>controlled</em> one. Clark makes this the standing
+              condition rather than a special mode: we are, in his words,
+              <q>constantly engaged in attempts to predict precision</q>
+              (p.&nbsp;58, as quoted in Andrew Buskell's review).</dd>
 
               <dt class="cost">What it costs</dt>
               <dd class="cost">Name it precisely, because it is the most
@@ -199,7 +206,11 @@
               nothing is ever explained away: every ordinary variation demands
               a model revision, the world stops being predictable, and it
               becomes, in a phrase that has stuck to this literature,
-              <em>too real</em>.</dd>
+              <em>too real</em>. The phrase is Elizabeth Pellicano and David
+              Burr's, from a 2012 paper proposing that autistic perception
+              reflects attenuated priors — <q>hypo-priors</q> — so that the
+              world is perceived more accurately and less smoothed by prior
+              experience.</dd>
 
               <dt>The fix</dt>
               <dd>There is no fix, because this is not a bug to be
@@ -291,9 +302,11 @@
           visual and haptic estimates of an object's size in the way a
           statistician would — weighting each by its reliability — and that
           degrading vision with added noise shifts the weighting towards touch
-          by exactly the predicted amount.</p>
+          by close to the predicted amount.</p>
 
-          <p>Take a raised ridge whose height a person both looks at and
+          <p>The values below are this page's, chosen to keep the arithmetic
+          clean, rather than the experiment's own. Take a raised ridge whose
+          height a person both looks at and
           grips. Vision reports <span class="val">57.0 mm</span>; touch
           reports <span class="val">53.0 mm</span>. They disagree, as real
           senses do. The question the machine has to answer is not which one
@@ -369,6 +382,18 @@
         quantities. Everything else in the appendix is the general
         formulation of the same move.</p>
 
+        <p>One piece of vocabulary will save confusion later. In this
+        literature "precision" is always the inverse of variance, but authors
+        differ on <em>what</em> the precision is attached to. Precision on
+        prediction error, precision on the prior, and precision on the
+        likelihood are three different quantities that behave differently,
+        and papers frequently move between them without warning. Clark is
+        generally talking about precision on prediction error. When
+        <a href="08-when-precision-goes-wrong.html">Part&nbsp;8</a> reports
+        competing accounts of autism that sound contradictory, the
+        contradiction is often this ambiguity rather than a real
+        disagreement.</p>
+
         <h3 id="h-bing">Hearing Bing</h3>
 
         <p>The trace shows precision working. Clark's memorable case shows it
@@ -403,6 +428,57 @@
         from perception by any internal mark. It distinguishes them only by
         whether the winning hypothesis happened to be true.</p>
 
+        <h3 id="h-attention">Attention, recast</h3>
+
+        <p>The third turn of the ratchet says that the attention literature's
+        classic findings become facts about one parameter. That claim is only
+        as good as the findings, and it is worth having the two main ones in
+        full, along with the simulation that first showed the parameter
+        producing them. All three predate the book; Clark's chapter assumes
+        them.</p>
+
+        <p><strong>Biased competition.</strong> In 1985 Jeffrey Moran and
+        Robert Desimone recorded from single cells in area V4 and inferior
+        temporal cortex of monkeys trained to attend to one location in the
+        visual field and ignore another. When both locations fell inside one
+        cell's receptive field, the cell's response to the unattended
+        stimulus was dramatically reduced, as though the receptive field had
+        contracted around the attended one. Cells in primary visual cortex
+        were unaffected. A decade later Desimone and John Duncan generalised
+        the result into the biased-competition account: stimuli that share a
+        receptive field compete for the cell's response, and attention is a
+        bias on that competition rather than a separate spotlight sweeping
+        across the scene. On the precision reading, what competes is two
+        hypotheses about what the receptive field contains, and the bias is
+        precision. Errors from the attended location are weighted up, so the
+        hypothesis that explains them wins the cell.</p>
+
+        <p><strong>Signal enhancement.</strong> The other classic effect is
+        gain. Attending to a stimulus increases the response of the neurons
+        that encode it and improves its detection, without changing what
+        those neurons are tuned to. A gain change is what a precision change
+        looks like written in firing rates, which is why the identification
+        fits this family of findings so naturally — and why, as the note
+        below says, it has more trouble with effects that do not look like
+        gain.</p>
+
+        <p><strong>The simulation.</strong> The formal version of the
+        proposal, which Clark draws on, was published in 2010 by Harriet
+        Feldman and Karl Friston. Their model is precision-weighted
+        predictive coding with one addition: the precision of the sensory
+        error may depend on the states being inferred, including where the
+        system expects a target to be. They ran it through the Posner cueing
+        paradigm, the standard laboratory test of spatial attention, in which
+        a cue indicates where a target will probably appear and the question
+        is what the cue does to the response. The simulated psychophysics and
+        electrophysiology showed attentional biasing, competition for
+        attentional resources, attentional capture and a speed–accuracy
+        trade-off. When attended and unattended stimuli were presented
+        together, biased competition emerged without having been built in.
+        Nothing attention-specific had been added to the model. The cue
+        raised the expected precision at one location, and the ordinary
+        update did the rest.</p>
+
         <aside class="note">
           <p class="note-label">Note</p>
           <p>The identification of attention with precision is the book's
@@ -415,10 +491,9 @@
           serial character of visual search, where the question is not how
           strongly a signal counts but which things get bound to which. Clark
           treats these as absorbable; several attention researchers do not.
-          Note also that Clark is not the originator here — the formal
-          proposal that attention is precision optimisation was made by
-          Harriet Feldman and Karl Friston in 2010, and Clark's contribution
-          is to make it carry philosophical weight.</p>
+          Note also that the proposal is Feldman and Friston's before it is
+          Clark's; his contribution is to make it carry philosophical
+          weight.</p>
         </aside>
 
         <h3 id="h-costs">The cost sheet</h3>
@@ -444,9 +519,7 @@
         <h2 id="h-voice">Voice</h2>
         <p>Chapter 2 is where Clark's prose comes alive, and the chapter title
         tells you how he is thinking about it: adjusting the volume, a
-        physical knob on a physical device. He reaches for the everyday
-        registration of the idea — the cocktail party, the noisy line, the
-        expected knock — before the formal one, and the section headings are
+        physical knob on a physical device. He reaches for the everyday registration of the idea before the formal one, and the section headings are
         playful in a way the rest of the book is not. It is also where he
         first uses a move that recurs constantly afterwards: introduce a
         phenomenon everyone already has a name for, then show it falling out
@@ -459,18 +532,15 @@
         <p><b>Established, and quantitatively:</b> that human sensory
         integration follows precision-weighted combination closely enough to
         be predicted numerically, and that manipulating a channel's noise
-        shifts its influence by the predicted amount. Of everything in this
-        book, the cue-combination evidence is the strongest — it is precise,
-        replicated, and it makes a risky quantitative prediction rather than
+        shifts its influence by the predicted amount. It is precise, replicated, and makes a risky quantitative prediction rather than
         accommodating a qualitative pattern.</p>
         <p><b>Asserted, and doing far more work than the evidence
         licenses:</b> that the <em>same</em> quantity that governs cue
         combination in psychophysics is the quantity implemented by neuromodulatory
         gain control in cortex, and that it is identical to attention. Each
         step is plausible; the chain is long, and the later chapters lean on
-        the chain rather than on its individual links. Clark states the
-        identification with a confidence the empirical case does not supply.
-        Where he says the framework <em>explains</em> attention, what has
+        the chain rather than on its individual links. Where he says the
+        framework <em>explains</em> attention, what has
         actually been shown is that a well-evidenced psychophysical
         principle and a well-evidenced neural phenomenon can be described in
         the same vocabulary.</p>
@@ -489,17 +559,7 @@
         fantasy proneness predicts susceptibility, comes from a correlational
         design on a student sample and should not be read as establishing a
         mechanism.</p>
-        <p>A note on vocabulary that will save confusion later. In this
-        literature "precision" is always the inverse of variance, but authors
-        differ on <em>what</em> the precision is attached to. Precision on
-        prediction error, precision on the prior, and precision on the
-        likelihood are three different quantities that behave differently, and
-        papers frequently move between them without warning. Clark is
-        generally talking about precision on prediction error. When
-        <a href="08-when-precision-goes-wrong.html">Part&nbsp;8</a> reports
-        competing accounts of autism that sound contradictory, the
-        contradiction is often this ambiguity rather than a real
-        disagreement.</p>
+
       </section>
 
       <section id="carry">

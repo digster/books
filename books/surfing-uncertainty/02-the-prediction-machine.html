@@ -47,6 +47,8 @@
             <li><a href="#h-figure">The shape of it</a></li>
             <li><a href="#h-trace">The trace: a bar that ends</a></li>
             <li><a href="#h-code">The smallest version that shows it</a></li>
+            <li><a href="#h-rivalry">Rivalry: a percept caught being a hypothesis</a></li>
+            <li><a href="#h-bayes">One way to be Bayesian, not the only one</a></li>
             <li><a href="#h-free-energy">Where free energy comes in</a></li>
             <li><a href="#h-costs">The cost sheet</a></li>
           </ol>
@@ -306,7 +308,8 @@
           obligatory.</p>
 
           <ol>
-            <li>Fix the parameters. The level-2 estimate is
+            <li>Fix the parameters — this page's, chosen so that the
+            arithmetic stays visible. The level-2 estimate is
             <span class="val">r₂ = 0.90</span>, encoding a confident
             hypothesis that an oriented bar runs continuously through this
             patch of the visual field. The generative weight linking level 2
@@ -398,6 +401,94 @@ settle(drive=<span class="n">0.10</span>, r=<span class="n">0.90</span>, U=<span
           suggestive and genuinely indirect, and the gap between those is
           where most of the working disagreement in this field lives.</p>
         </aside>
+
+        <h3 id="h-rivalry">Rivalry: a percept caught being a hypothesis</h3>
+
+        <p>The chapter's showcase application is binocular rivalry, which
+        Clark works through at pp.&nbsp;33–37 using a model published by
+        Jakob Hohwy, Andreas Roepstorff and Karl Friston in 2008. Present a
+        different image to each eye — stripes of one orientation to the left
+        eye, of the other to the right — and hold them there. What people
+        report is not a blend, not a plaid, and not a stable superimposition.
+        It is <em>alternation</em>: one image for a few seconds, then the
+        other, then the first again, indefinitely, with brief patchy
+        transitions. Rivalry has been studied since the nineteenth century,
+        and it is awkward for any account on which perception assembles what
+        arrives. Both signals arrive continuously and equally, and nothing in
+        the data says to discard half of it, periodically, for ever.</p>
+
+        <p>The 2008 account explains the alternation with two conditions,
+        and both are already in the machine above. <strong>First, no single
+        hypothesis is both likely and probable.</strong> The hypothesis that
+        would explain all of the data — one surface that is somehow both
+        images at the same place — has a high likelihood, since it accounts
+        for both eyes' input, but a very low prior, because the world almost
+        never puts two different surfaces in one location. Each single-image
+        hypothesis has the opposite profile: a high prior, and a likelihood
+        that is only middling, because it leaves one eye's input unaccounted
+        for. <strong>Second, dominance leaves a residual.</strong> When one
+        hypothesis wins, its own eye's input is explained away and stops
+        ascending. The other eye's input is not. It remains what the paper
+        calls an <q>unexplained but explainable prediction error</q>, and it
+        keeps arriving. That standing error is what keeps the system unstable:
+        the rival hypothesis, which would explain it, is never driven out, and
+        in time it displaces the winner — at which point the first eye's input
+        becomes the unexplained residual, and the cycle runs the other
+        way.</p>
+
+        <p>Nothing new has been added to get this. The descending prediction
+        comes from whichever hypothesis currently dominates; the residual is
+        computed exactly as in the endstopping trace; and the switch is the
+        hypothesis-level update doing what it always does with a residual.
+        The difference from endstopping is only that here there is no settling
+        point, because no hypothesis the system is willing to entertain drives
+        the error to zero. On this account what is experienced at any moment
+        is the winning hypothesis, not the data and not a blend of it — which
+        is why the machine predicts rivalry rather than a fused image.
+        <a href="04-the-imaginarium.html">Part&nbsp;4</a> builds imagination
+        on exactly that point.</p>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Michael Rescorla's review of the book argues that the 2008 model
+          is <q>arguably much less rigorous and explanatorily powerful</q>
+          than a Bayesian rival that uses no prediction error at all: Samuel
+          Gershman, Edward Vul and Joshua Tenenbaum's 2012 model, in which the
+          visual system approximates the posterior by drawing samples and
+          wanders between its peaks, and which its authors use to explain the
+          timing of switches, patchy percepts, fusion and travelling waves.
+          Rivalry is good evidence that perception selects among hypotheses.
+          It does not by itself favour PP's way of doing the selecting.</p>
+        </aside>
+
+        <h3 id="h-bayes">One way to be Bayesian, not the only one</h3>
+
+        <p>Clark is careful here (pp.&nbsp;27–28), and again in the closing
+        chapter (pp.&nbsp;298–299) and the first appendix
+        (pp.&nbsp;302–303), to keep apart two claims that are
+        often run together — a distinction Rescorla's review credits him
+        with, while arguing that the book's practice does not always keep to
+        it. The first is the <em>Bayesian brain</em> hypothesis: perception
+        combines prior expectations with the evidence roughly as Bayes' rule
+        prescribes, arriving at a posterior over the possible causes of the
+        input. That is a claim about <em>what</em> is computed, and Bayesian
+        models in perceptual psychology support it across a wide range of
+        illusions and constancies. The second is predictive coding, which is a
+        claim about <em>how</em> the computation is approximated. Exact
+        Bayesian inference over a realistic scene is intractable, so any
+        brain that does it must approximate it, and predictive coding —
+        estimates nudged by residuals until they stop being surprised — is
+        one family of approximations among several. Sampling schemes, which
+        represent the posterior by drawing hypotheses from it, are another;
+        the rivalry model in the note above is one.</p>
+
+        <p>The consequence is easy to state and easy to forget. Evidence that
+        perception is Bayesian is not, by itself, evidence that it is
+        predictive coding. What bears on predictive coding specifically is
+        evidence about the traffic — that ascending signals are residuals,
+        that perfectly predicted input goes quiet — which is why the
+        endstopping result above matters more to the book's case than any
+        amount of successful Bayesian psychophysics.</p>
 
         <h3 id="h-free-energy">Where free energy comes in</h3>
 
@@ -491,14 +582,13 @@ settle(drive=<span class="n">0.10</span>, r=<span class="n">0.90</span>, U=<span
         other. Clark notes the affinity; it deserves more weight than he gives
         it, because it explains why the architecture keeps being independently
         rediscovered.</p>
-        <p>On the appendix: relegating the free-energy formalism was a
-        reasonable pedagogical choice but has an unfortunate side effect.
-        A great deal of the criticism aimed at this framework is aimed
-        specifically at the free-energy principle — at whether it is an
-        empirical claim at all, or a mathematical identity that could not be
-        false. A reader who takes the appendix as optional will not see why
-        anyone is angry. The <a href="afterword.html">afterword</a> takes this
-        up.</p>
+        <p>Relegating the free-energy formalism to an appendix was a
+        reasonable choice with one side effect. Much of the criticism of this
+        framework is aimed at the free-energy principle specifically — at
+        whether it is an empirical claim at all, or a mathematical identity
+        that could not be false — and a reader who skips the appendix will
+        not see why anyone is angry. The <a href="afterword.html">afterword</a>
+        takes this up.</p>
       </section>
 
       <section id="carry">
@@ -506,8 +596,7 @@ settle(drive=<span class="n">0.10</span>, r=<span class="n">0.90</span>, U=<span
         <p>The machine: descending predictions, ascending residuals, stacked
         levels, one error signal driving both perception and learning at
         different rates. The endstopping trace, which is the concrete thing to
-        recall when the architecture feels abstract. And one unpaid debt,
-        named twice now — the residual arriving at a level is meaningless
+        recall when the architecture feels abstract. And one unpaid debt: the residual arriving at a level is meaningless
         until the system decides how much to trust it. That decision is
         precision, it is the subject of
         <a href="03-precision-and-attention.html">Part&nbsp;3</a>, and it is
