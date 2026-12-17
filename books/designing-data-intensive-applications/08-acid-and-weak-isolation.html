@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 8 · ACID and the weak isolation levels — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The first half of chapter 7 of Designing Data-Intensive Applications: what ACID actually promises, and the weak isolation levels placed by the anomalies they permit, with the book's examples run on a small multi-version store.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 8 of 17</span><span>terrain</span><span>covers chapter 7 to p. 251</span><span>~25 min</span>
+      </p>
+
+      <h1 id="h-title">Transactions, and the isolation levels that let races through</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 5 to 7 spread a database over many nodes. This part, on the
+        first half of chapter 7, steps back to an abstraction that applies on
+        one node or many: the transaction. It asks what ACID actually
+        guarantees and then lays out the weak isolation levels by the race
+        conditions each one lets through. It uses Part 3's write-ahead log and
+        B-trees and Part 6's lost writes. <a href="index.html#h-parts">Part 9</a>
+        covers the three ways to get full serializability.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-why">Why transactions exist</a></li>
+            <li><a href="#h-acid">What ACID means, letter by letter</a></li>
+            <li><a href="#h-objects">Single objects, many objects, and retries</a></li>
+            <li><a href="#h-scheme">The book's own scheme: levels by the races they permit</a></li>
+            <li><a href="#h-axes">The axes</a></li>
+            <li><a href="#h-placed">Every level and safeguard on every axis</a></li>
+            <li><a href="#h-rc">Read committed</a></li>
+            <li><a href="#h-si">Snapshot isolation, and how MVCC provides it</a></li>
+            <li><a href="#h-run">A run: the book's anomalies on a multi-version store</a></li>
+            <li><a href="#h-lost">Lost updates, and five defences</a></li>
+            <li><a href="#h-skew">Write skew and phantoms</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-why">Why transactions exist</h3>
+
+        <p>The chapter's epigraph is from Google's Spanner paper: it is better
+        for application programmers to deal with performance problems from
+        overusing transactions than to keep coding around their absence. In
+        the harsh reality of data systems, the book says, many things go
+        wrong. Database software or hardware fails mid-write. The application
+        crashes halfway through. The network cuts the application off. Several
+        clients overwrite each other, one reads another's half-finished update,
+        and race conditions cause surprising bugs. A <b>transaction</b> groups
+        several reads and writes into one logical unit that either
+        <b>commits</b> entirely or <b>aborts</b> entirely, and then can safely be
+        retried. The application no longer handles partial failure. The book
+        insists transactions are not a law of nature. They were created to
+        simplify the programming model, and the database's resulting promises
+        are <b>safety guarantees</b>. Not every application needs them, and
+        weakening them can buy performance or availability. To decide, one has
+        to know exactly what they guarantee and what they cost.</p>
+
+        <p>Almost every relational database, and some nonrelational ones,
+        follows the style IBM's System R introduced in 1975, the first SQL
+        database. Transaction support in MySQL, PostgreSQL, Oracle and SQL
+        Server is, the book says, uncannily similar to it forty years on. NoSQL
+        databases of the late 2000s made transactions their main casualty,
+        dropping them or redefining the word as something weaker. A belief grew
+        that transactions were the antithesis of scalability, while vendors
+        told the opposite story, that they are essential for "serious
+        applications" with "valuable data". The book calls both views pure
+        hyperbole.</p>
+
+        <h3 id="h-acid">What ACID means, letter by letter</h3>
+
+        <p>Theo Härder and Andreas Reuter coined <b>ACID</b> in 1983 to give
+        fault tolerance in databases precise terms. In practice one database's
+        ACID is not another's, isolation especially, and the book says the
+        term has become mostly a marketing word. Systems that are not ACID are
+        sometimes called <b>BASE</b>: basically available, soft state, eventual
+        consistency. The book finds that even vaguer, its only sensible meaning
+        being "not ACID".</p>
+
+        <p><b>Atomicity</b> is not about concurrency here, unlike in multi-threaded
+        programming, where an atomic operation cannot be seen half-done. In ACID
+        it means that if a fault interrupts a transaction's writes, whether a
+        crash, a network cut, a full disk or a violated constraint, the
+        database discards the writes made so far. The application then knows
+        an aborted transaction changed nothing and can retry it without risk
+        of doing something twice. The book suggests <i>abortability</i> would
+        have been the better word.</p>
+
+        <p><b>Consistency</b> is the most overloaded word in the book. It means
+        replica consistency and eventual consistency in chapter 5, and
+        consistent hashing in chapter 6. In the CAP theorem it means
+        linearizability (chapter 9). In ACID it means the application's own
+        notion of a good state, with <b>invariants</b> such as credits and
+        debits balancing across all accounts. A transaction that starts valid
+        and preserves validity keeps the invariants true, but only the
+        application can define and preserve them. A database can check some
+        kinds, such as foreign keys and uniqueness, but in general it just stores
+        what it is given. So atomicity, isolation and durability belong to the
+        database and consistency to the application, and the book concludes
+        that the C does not really belong in ACID. A footnote reports Joe
+        Hellerstein's remark that it was tossed in to make the acronym
+        work.</p>
+
+        <p><b>Isolation</b> means concurrent transactions cannot step on each
+        other's toes. The book's Figure 7-1 has two clients incrementing a
+        counter, each reading, adding 1 and writing back. It should go from 42
+        to 44 and goes to 43. Textbooks formalize isolation as
+        <b>serializability</b>, where every transaction may pretend it is alone
+        and the result equals some serial order. In practice serializability
+        is rarely used because of its cost, and Oracle 11g does not implement it:
+        its level called "serializable" is snapshot isolation, which is
+        weaker.</p>
+
+        <p><b>Durability</b> means committed data is not forgotten despite
+        hardware faults or crashes. On one node that means nonvolatile storage
+        plus a write-ahead log. With replication it means copies on some number
+        of nodes, and the database must wait for them before reporting a
+        commit. Perfect durability does not exist, and the book's box lists
+        why. A dead machine's disk holds the data but cannot serve it. A
+        correlated fault, such as a power cut or a bug triggered on every node,
+        can lose everything held only in memory. Asynchronous replication loses
+        recent writes at failover. SSDs have been shown to break their
+        guarantees, even <code>fsync</code>, on sudden power loss. Disk
+        firmware has bugs, and storage engines and file systems interact in
+        ways that corrupt files after a crash. Data can rot undetected until
+        backups are rotten too. One study found 30% to 80% of SSDs developed at
+        least one bad block in their first four years. Magnetic disks have
+        fewer bad sectors but fail completely more often. An unpowered SSD can
+        start losing data within weeks, depending on temperature. So disks,
+        replicas and backups are risk reductions to combine, and any
+        theoretical guarantee deserves a grain of salt.</p>
+
+        <h3 id="h-objects">Single objects, many objects, and retries</h3>
+
+        <p>Atomicity and isolation matter most when a transaction touches
+        several objects. The book's email example keeps a separate count of a
+        user's unread messages, a denormalization, to avoid a slow
+        <code>COUNT(*)</code>. A new email means inserting it and incrementing
+        the counter. Without isolation, user 2 can see the new email listed and
+        an unread count of zero, a <b>dirty read</b> of the email. Without
+        atomicity, a failure after the insert leaves the two out of step.
+        Relational databases group a transaction's operations by the client's
+        TCP connection, everything between <code>BEGIN TRANSACTION</code> and
+        <code>COMMIT</code>. A footnote notes that if the connection drops after
+        the commit request, the client cannot tell whether it committed. Many
+        nonrelational stores have a multi-put that can succeed for some keys and
+        fail for others.</p>
+
+        <p>Even one object needs protection. If the network fails after 10 KB of
+        a 20 KB JSON document, or the power fails mid-overwrite, or a reader
+        catches the write half-done, the results would be incredibly confusing.
+        So storage engines almost universally make single-object writes atomic,
+        with a log, and isolated, with a per-object lock. Some add an atomic
+        increment and <b>compare-and-set</b>. These are useful, but the book
+        objects when they are marketed as "lightweight transactions" or even
+        ACID. A transaction groups several operations on several objects.</p>
+
+        <p>Multi-object transactions matter in three places. Foreign keys, and
+        graph edges, must stay valid. Denormalized copies in document databases
+        must stay in step. And every secondary index must change with its data,
+        or a record appears in one index and not another. All can be built
+        without transactions, the book says, but error handling gets harder and
+        concurrency bugs appear. The whole point of aborts is safe retries, yet
+        ORMs such as Rails's ActiveRecord and Django do not retry aborted
+        transactions. The error simply surfaces and the user's input is
+        lost. Retrying has its own traps, which the book lists. If the commit
+        succeeded but its acknowledgement was lost, a retry does it twice
+        without deduplication. Retrying under overload worsens it, so retries
+        should be limited and backed off exponentially. Only transient errors
+        are worth retrying, not a constraint violation. Side effects outside
+        the database, such as a sent email, are not undone, for which two-phase
+        commit can help. And a client that dies while retrying loses its data.
+        Leaderless stores work on a "best effort" basis instead: they do what
+        they can and do not undo what is done, leaving recovery to the
+        application.</p>
+
+        <h3 id="h-scheme">The book's own scheme: levels by the races they permit</h3>
+
+        <p>The book organizes isolation by example. Its summary characterizes the
+        levels by six race conditions. A <b>dirty read</b> sees another
+        transaction's uncommitted writes. A <b>dirty write</b> overwrites them.
+        <b>Read skew</b>, also called a nonrepeatable read, sees parts of the
+        database at different points in time. A <b>lost update</b> is two
+        read-modify-write cycles where one clobbers the other. <b>Write skew</b>
+        is a decision on a premise that a concurrent write makes false. A
+        <b>phantom</b> is a write that changes the result of another
+        transaction's search. Against them stand read committed, snapshot
+        isolation (sometimes called repeatable read) and serializable, with
+        read uncommitted in a footnote. Concurrency bugs from weak isolation, the
+        book stresses, have caused substantial losses of money, investigations
+        by financial auditors and corrupted customer data. The usual retort,
+        "Use an ACID database if you're handling financial data!", misses the
+        point, because many ACID databases use weak isolation by default.</p>
+
+        <h3 id="h-axes">The axes</h3>
+
+        <p>The axes below are this page's. The first is the book's own ordering
+        of anomalies, arranged as a ladder. The other two are questions the
+        book asks of each mechanism.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">How far up the ladder of anomalies it stops races</span>
+            <p>From <b>dirty writes only</b>, through dirty reads, read skew and
+            lost updates, to <b>write skew and phantoms</b>. Each rung is a
+            subtler race, and the book says only serializable isolation stops
+            them all.</p>
+          </li>
+          <li>
+            <span class="axis-name">Whether readers wait for writers</span>
+            <p>From <b>readers blocked</b>, where reads take locks and a long write
+            stalls them, to <b>readers never blocked</b>, where reads see a
+            committed version and take no locks.</p>
+          </li>
+          <li>
+            <span class="axis-name">Who must remember to use it</span>
+            <p>From <b>automatic</b>, where the database does it for every
+            transaction, to <b>the application</b>, which must add a lock, an
+            atomic operation or a constraint in the right place and not
+            forget.</p>
+          </li>
+        </ol>
+
+        <h3 id="h-placed">Every level and safeguard on every axis</h3>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>Isolation levels and lost-update safeguards, placed (the placement is this page's)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Level or safeguard</th>
+                <th scope="col">Stops races up to</th>
+                <th scope="col">Readers wait?</th>
+                <th scope="col">Who remembers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Read uncommitted</th><td>Dirty writes</td><td>No</td><td>Database</td></tr>
+              <tr><th scope="row">Read committed, by read locks (DB2; SQL Server with read_committed_snapshot off)</th><td>Dirty reads</td><td>Yes</td><td>Database</td></tr>
+              <tr><th scope="row">Read committed, by keeping old values (Oracle 11g, PostgreSQL, SQL Server 2012, MemSQL)</th><td>Dirty reads</td><td>No</td><td>Database</td></tr>
+              <tr><th scope="row">Snapshot isolation without lost-update detection (MySQL InnoDB "repeatable read")</th><td>Read skew</td><td>No</td><td>Database; the application for lost updates</td></tr>
+              <tr><th scope="row">Snapshot isolation with detection (PostgreSQL "repeatable read", Oracle "serializable", SQL Server "snapshot")</th><td>Lost updates</td><td>No</td><td>Database</td></tr>
+              <tr><th scope="row">Atomic write operations</th><td>Lost updates, for what they can express</td><td>Locks the object for the update</td><td>Application</td></tr>
+              <tr><th scope="row">Explicit locks (<code>SELECT … FOR UPDATE</code>)</th><td>Lost updates; write skew on existing rows</td><td>Locked rows, yes</td><td>Application</td></tr>
+              <tr><th scope="row">Compare-and-set</th><td>Lost updates, if it reads current data</td><td>No</td><td>Application</td></tr>
+              <tr><th scope="row">Materialized conflicts</th><td>Phantoms, for one designed case</td><td>Locked slots, yes</td><td>Application</td></tr>
+              <tr><th scope="row">Serializable (Part 9)</th><td>All</td><td>Depends on how</td><td>Database</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-rc">Read committed</h3>
+
+        <p>The most basic level makes two promises. There are <b>no dirty reads</b>:
+        a transaction's writes become visible to others only when it commits,
+        all at once. In the book's Figure 7-4, user 1 sets x to 3, and user 2 reads
+        x as 2 until user 1 commits. This prevents seeing half an update and
+        seeing writes that are later rolled back. There are <b>no dirty
+        writes</b>: a write to an object waits until the transaction holding an
+        uncommitted write to it commits or aborts. The book's illustration is
+        a used-car site where Alice and Bob buy the same car at once. Each sale
+        updates the listing and sends an invoice. With dirty writes the
+        listing can go to Bob and the invoice to Alice. Read committed does
+        not stop the counter race of Figure 7-1, because there the second write
+        comes after the first transaction commits. That is not a dirty write,
+        but it is still wrong.</p>
+
+        <p>It is the default in Oracle 11g, PostgreSQL, SQL Server 2012 and MemSQL,
+        among others. Dirty writes are prevented with row-level locks held until
+        commit, taken automatically. Dirty reads could be prevented by briefly
+        taking the same lock to read, but one long write would then stall many
+        readers and make a slowdown in one part of an application spread to
+        another. So most databases remember both the old committed value and
+        the new uncommitted one, and give readers the old value until the
+        commit. At the time of writing, a footnote says, only IBM DB2 and SQL
+        Server with <code>read_committed_snapshot</code> off used read locks.
+        Below read committed sits read uncommitted, which prevents dirty writes
+        but allows dirty reads.</p>
+
+        <h3 id="h-si">Snapshot isolation, and how MVCC provides it</h3>
+
+        <p>Read committed still allows <b>read skew</b>. Alice has $1,000 split
+        across two accounts of $500 each, and a transaction moves $100 from one to
+        the other. If she reads one balance before the transfer and the other
+        after it, she sees $500 and $400, a total of $900: $100 has vanished
+        into thin air. Each value she saw was committed when she read it, so
+        read committed allows this. A reload fixes it for Alice, but some tasks
+        cannot tolerate it. A <b>backup</b> taking hours while writes continue
+        records some data old and some new, and a restore makes the
+        inconsistency permanent. <b>Analytic queries and integrity checks</b>
+        scanning much of the database return nonsense. The book notes that skew
+        is overloaded too, having meant unbalanced load in chapter 6 and
+        meaning a timing anomaly here.</p>
+
+        <p><b>Snapshot isolation</b> gives each transaction a consistent snapshot:
+        everything committed when it started, and nothing later. PostgreSQL,
+        MySQL with InnoDB, Oracle and SQL Server support it. Writes still take
+        locks, but reads take none, and its key principle is that readers never
+        block writers and writers never block readers. It needs several
+        committed versions of each object side by side, because transactions
+        started at different times see different states. This is
+        <b>multi-version concurrency control</b> (MVCC). Read committed under MVCC
+        uses a fresh snapshot per query, and snapshot isolation one per
+        transaction.</p>
+
+        <p>The book describes PostgreSQL's design. Each transaction gets an
+        always-increasing transaction ID, or txid. Each row records which
+        transaction created it, <code>created_by</code>, and which deleted it,
+        <code>deleted_by</code>, initially empty. A delete only marks the row, and
+        garbage collection removes it once no transaction can see it. An update
+        is a delete plus a create. A footnote adds that txids are 32-bit, so they
+        overflow after about 4 billion transactions, and PostgreSQL's vacuum
+        handles it. The <b>visibility rules</b> follow. At its start, a transaction
+        lists all transactions then in progress, and ignores their writes even
+        if they later commit. It ignores aborted transactions' writes, and
+        writes by any transaction with a later txid. Everything else is
+        visible. Equivalently, a row is visible if its creator had committed
+        when the reader started, and it was either not deleted or its deleter
+        had not then committed.</p>
+
+        <p>Indexes in a multi-version database can point at every version and
+        filter out invisible ones, with garbage collection removing entries.
+        PostgreSQL avoids some index updates when versions share a page.
+        CouchDB, Datomic and LMDB take another route, with append-only,
+        copy-on-write B-trees. Every write creates a new root, and each root is a
+        consistent snapshot, so no filtering by txid is needed, though
+        compaction and garbage collection are. Then the names. Oracle calls
+        snapshot isolation serializable, and PostgreSQL and MySQL call it
+        repeatable read. The SQL standard follows System R's 1975 definitions,
+        written before snapshot isolation was invented, and defines a
+        repeatable read that snapshot isolation superficially meets, so vendors
+        can claim compliance. The standard's definitions are ambiguous and
+        imprecise. Implementations of repeatable read differ widely and mostly
+        fail the formal research definition, and IBM DB2 uses "repeatable read"
+        for serializability. The book concludes that nobody really knows what
+        repeatable read means.</p>
+
+        <div class="trace">
+          <h3 id="h-run" data-label="A run">The book's anomalies on a multi-version store</h3>
+          <p>The scenarios and values are the book's: Figures 7-1, 7-5, 7-6, 7-7
+          and 7-8. This page implemented the visibility rules above in a small
+          multi-version store and ran each scenario. Every outcome matches the
+          book.</p>
+          <ol>
+            <li><b>Setup.</b> Transaction 1 writes account 1 = $500 and account 2 =
+            $500 and commits. Alice's read is transaction 12. The transfer is
+            transaction 13, which sets account 2 to $400 and account 1 to $600 and
+            commits between Alice's two reads.</li>
+            <li><b>Read committed.</b> Alice reads account 1 before the transfer
+            ($500) and account 2 after it ($400): total
+            <span class="val">$900</span>.</li>
+            <li><b>Snapshot isolation.</b> Account 2 now has two rows: $500,
+            created by 1 and deleted by 13, and $400, created by 13. Transaction 13
+            has a later txid than Alice's 12, so its delete and its create are
+            both invisible to her. She reads $500 and $500:
+            <span class="val">$1,000</span>.</li>
+            <li><b>Lost update.</b> Two clients read 42, each add 1, and each write
+            43: the counter reaches <span class="val">43</span>. With an atomic
+            <code>UPDATE … SET value = value + 1</code> it reaches 44. With
+            lost-update detection, the second writer is aborted because the value
+            changed since its read, and its retry reaches 44.</li>
+            <li><b>Dirty write.</b> Interleave Alice's and Bob's purchases as
+            Alice's listing, Bob's listing, Bob's invoice, Alice's invoice. The car
+            is <span class="val">listed to Bob and invoiced to Alice</span>. Row
+            locks held to commit make one purchase wait for the other.</li>
+            <li><b>Write skew.</b> Alice and Bob, the only two doctors on call, each
+            go off call. Each transaction checks on a snapshot that at least two
+            are on call, sees 2, and updates its own row. Both commit, and
+            <span class="val">no one is on call</span>. With <code>SELECT … FOR
+            UPDATE</code> on the on-call rows, the second waits, then sees only one
+            doctor left and refuses. Bob stays on call.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-lost">Lost updates, and five defences</h3>
+
+        <p>The read-committed and snapshot levels concern what a read can see.
+        Concurrent writes raise more races, best known the <b>lost update</b>: a
+        read-modify-write cycle in which the later write clobbers the earlier.
+        It happens with counters and balances, with editing part of a JSON
+        document, and with two users saving whole wiki pages. The book gives five
+        defences.</p>
+
+        <p><b>Atomic write operations</b> are usually best where they fit.
+        <code>UPDATE counters SET value = value + 1 WHERE key = 'foo'</code> is
+        safe in most relational databases. MongoDB can modify part of a JSON
+        document atomically, and Redis can modify data structures such as
+        priority queues. They work by an exclusive lock on the object while it is
+        updated, which is sometimes called <b>cursor stability</b>, or by running all
+        such operations on one thread. Wiki edits, arbitrary text, do not fit.
+        ORMs make it easy to write an unsafe read-modify-write cycle instead.
+        <b>Explicit locking</b> covers logic the database cannot express. In the
+        book's multiplayer game, a move must obey the game's rules, so the
+        application locks the piece with <code>SELECT … FOR UPDATE</code>,
+        checks, then updates. The book's example locks a robot in game 222 and
+        moves it to c4. It is easy to forget a lock somewhere.</p>
+
+        <p><b>Automatic detection</b> lets cycles run in parallel and aborts one
+        that would lose an update. That is efficient alongside snapshot
+        isolation, and PostgreSQL's repeatable read, Oracle's serializable and
+        SQL Server's snapshot isolation do it. MySQL/InnoDB's repeatable read does
+        not, and some authors argue that it therefore does not provide snapshot
+        isolation at all. Detection needs nothing from the application, so it is
+        less error-prone. <b>Compare-and-set</b>, in databases without
+        transactions, updates only if the value is unchanged since it was read,
+        for instance setting a wiki page's content only where it still equals
+        the old content. If the database lets the condition read an old
+        snapshot, it may not be safe, so check before relying on it. In
+        <b>replicated</b> databases with several leaders or none, there is no
+        single current copy to lock or compare. The usual approach is Part 6's
+        siblings and merging. Commutative atomic operations, such as counter
+        increments and set additions, work well across replicas, which is the
+        idea behind Riak 2.0's datatypes. LWW, the default in many replicated
+        databases, loses updates.</p>
+
+        <h3 id="h-skew">Write skew and phantoms</h3>
+
+        <p>The on-call doctors run above are <b>write skew</b>. It is neither a
+        dirty write nor a lost update, because Alice and Bob update different
+        rows. It is a race all the same: run serially, the second doctor would
+        have been refused. Write skew generalizes the lost update. Two
+        transactions read the same objects and then update some of them,
+        possibly different ones; when they update the same one, it is a dirty
+        write or lost update. Most defences fail here. Atomic single-object
+        operations do not cover several objects. Lost-update detection does not
+        catch write skew in PostgreSQL's repeatable read, MySQL's repeatable read,
+        Oracle's serializable or SQL Server's snapshot isolation. Constraints
+        spanning several objects are rarely supported, though triggers or
+        materialized views can sometimes stand in. The second-best option, short
+        of serializability, is to lock the rows the decision depends on, as in
+        the run.</p>
+
+        <p>The book gives more cases. A meeting-room booking checks for
+        overlapping bookings of room 123 from noon to 1 p.m. and inserts one if
+        none exist. In a multiplayer game, two players move different pieces to
+        the same square. Two users claim the same username at once, which a
+        unique constraint fixes. And double-spending, where two concurrent
+        purchases each see enough money and together overdraw. All follow
+        one pattern. A <code>SELECT</code> checks a condition, the application
+        decides, and a write changes what that <code>SELECT</code> would now
+        return. The doctors' case can lock the rows it read. The others check
+        for the absence of rows, and <code>FOR UPDATE</code> has nothing to lock.
+        A write in one transaction that changes another's search result is a
+        <b>phantom</b>. Snapshot isolation hides phantoms from read-only queries,
+        but in read-write transactions they cause write skew. One last resort
+        is <b>materializing conflicts</b>: create rows to lock in advance, for
+        instance one per room per 15-minute slot for the next six months. That
+        turns the phantom into a lock on real rows. The book calls it hard,
+        error-prone and ugly, because concurrency control leaks into the data
+        model. Serializable isolation is much preferable.</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Climbing the ladder costs on the other two axes. Read locks stop dirty
+          reads at the price of readers waiting. MVCC removes that price, which
+          is why it won. Snapshot isolation climbs to read skew, and with
+          detection to lost updates, still with readers never blocked and
+          nothing for the application to remember. But it stops there. Above
+          lost updates every safeguard in the table moves to the application
+          column (explicit locks, compare-and-set, materialized conflicts) or
+          makes readers wait for locked rows, or both.</p>
+
+          <p>So the empty corner among these levels is <b>write skew and phantoms
+          stopped, readers never blocked, and nothing for the application to
+          remember</b>. It is empty here because preventing write skew means
+          knowing that a premise one transaction read has been changed by
+          another, and none of these mechanisms tracks what was read, only what
+          was written. That corner is exactly what Part 9's last algorithm,
+          serializable snapshot isolation, claims to fill, by tracking reads and
+          paying in aborts instead of waits.</p>
+
+          <p>What the axes add to the book's list is the reason the weak levels
+          persist. Each rung up the ladder has either cost readers waiting or
+          cost the application effort, and the cheap rungs were taken first. The
+          axes also place what the chapter does not name. A uniqueness
+          constraint, on this page's reading, sits at phantoms for one
+          condition (no two rows with this value), with readers unblocked and
+          the database remembering once declared. It is the one safeguard that
+          reaches the top rung without leaving the database's column, which is
+          why the book calls it the simple solution for usernames.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Demystifying and a little exasperated with labels. The chapter takes
+        apart ACID letter by letter, finds one letter misplaced and calls the
+        whole a marketing term. It treats "repeatable read" as a name nobody
+        can define. It is also patient. Every race gets a small, named scene:
+        Alice's $100 vanishing into thin air, Alice and Bob buying one car, two
+        doctors going off call. These make abstract anomalies memorable. Its
+        recurring move is to warn against trusting a tool's name ("ACID
+        compliant", "lightweight transactions") instead of knowing which races
+        it actually stops.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The anomalies are established by construction, and this page
+        reproduced each. The vendor details, which level is the default and
+        which product detects lost updates or write skew, come chiefly from
+        Bailis and colleagues' 2013 survey of defaults ("HAT, not CAP") and
+        from Kleppmann's own Hermitage tests of 2014, and they are dated. The durability
+        box rests on specific studies, of SSDs under power loss and of bad
+        blocks, that support its general caution without measuring any one
+        system. The claim that weak isolation has cost money and data is
+        supported by cited incidents, not counted.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's verdict that "nobody really knows what repeatable read
+        means" rests on the research it cites, chiefly Berenson and colleagues' 1995 critique of the SQL standard's isolation levels and Adya's
+        1999 thesis with its formal definitions. Those works show the standard's definitions
+        to be ambiguous. Kleppmann's own test suite, Hermitage, cited here for
+        how real databases behave, made the vendor differences checkable rather
+        than anecdotal. That is the kind of evidence this chapter's tables of
+        defaults rest on.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>ACID's real meanings: atomicity as abortability, consistency as the
+        application's invariants, isolation as protection from races, and
+        durability as risk reduction. The six races and the levels that stop
+        them. MVCC's created-by and deleted-by rows and its visibility rules.
+        Lost-update
+        defences. Write skew, phantoms and materialized conflicts. Next, Part 9
+        takes the top rung: serial execution, two-phase locking, and
+        serializable snapshot isolation.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="07-partitioning-and-sharding.html"><span class="dir">Previous</span><span class="lbl">Part 7 · Partitioning</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

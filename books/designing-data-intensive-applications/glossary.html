@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~26 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~29 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -55,6 +55,9 @@
           is Moseley and Marks's. Removing it need not remove any function.
           See <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-acid">ACID, and BASE</dt>
+          <dd>Atomicity, consistency, isolation, durability: coined by Härder and Reuter in 1983, now mostly a marketing term since implementations differ. BASE (basically available, soft state, eventual consistency) is vaguer still, meaning little more than not ACID. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
           <dt id="g-actor-model">Actor model</dt>
           <dd>Concurrency by actors that each keep private state and exchange asynchronous, possibly lost, messages instead of sharing threads. Distributed actor frameworks (Akka, Orleans, Erlang OTP) send the same messages between nodes. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
 
@@ -63,6 +66,9 @@
 
           <dt id="g-anti-entropy">Anti-entropy and read repair</dt>
           <dd>Two ways a leaderless store repairs stale replicas: a reader that sees an old version writes the newer one back (read repair), and a background process copies missing data between replicas in no particular order (anti-entropy). See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-atomicity">Atomicity</dt>
+          <dd>In ACID, not about concurrency: if a transaction cannot complete, all its writes are discarded, so it can safely be retried. The book suggests abortability would be the better word. In the book's glossary, as atomic. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
           <dt id="g-b-tree">B-tree</dt>
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
@@ -94,11 +100,17 @@
           <dt id="g-compaction">Compaction and merging</dt>
           <dd>Rewriting log segments to keep only each key's latest value, and combining several segments into one new file, in the background. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-cas">Compare-and-set</dt>
+          <dd>An update that takes effect only if the value is unchanged since it was read, guarding against lost updates in databases without transactions. Unsafe if its condition can read an old snapshot. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
+
           <dt id="g-concurrent">Concurrent, happens-before</dt>
           <dd>Operation A happens before B if B knows about, depends on or builds on A. Two operations are concurrent if neither happens before the other, whatever the clock says. Concurrent writes conflict; ordered ones simply overwrite. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
 
           <dt id="g-conflict-avoidance">Conflict avoidance</dt>
           <dd>Routing every write to a given record through the same leader, for instance a user's home datacentre, so that conflicts cannot arise, until the routing has to change. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-consistency-acid">Consistency (ACID)</dt>
+          <dd>The application's invariants holding, such as credits and debits balancing. A property of the application, not the database, which is why the book says the C does not really belong in ACID. One of at least four meanings of consistency in the book. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
           <dt id="g-consistent-hashing">Consistent hashing</dt>
           <dd>In Karger and colleagues' sense, spreading load over an internet-wide system of caches with randomly chosen boundaries. The book advises against the term for databases, where it is confusing and often misused, and says hash partitioning instead. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
@@ -140,8 +152,14 @@
           <dt id="g-denormalize">Denormalize</dt>
           <dd>To add deliberate duplication to normalized data, usually to speed up reads, at the cost of keeping the copies consistent. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-dirty-read-write">Dirty read and dirty write</dt>
+          <dd>Reading another transaction's uncommitted write, or overwriting it. Read committed prevents both; almost every system prevents dirty writes. See <a href="08-acid-and-weak-isolation.html#h-rc">Part&nbsp;8</a>.</dd>
+
           <dt id="g-document-model">Document model</dt>
           <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-durability">Durability</dt>
+          <dd>The promise that committed data is not forgotten: written to nonvolatile storage, and perhaps replicated, before the commit is reported. Never perfect, only risk reduction. In the book's glossary, as durable. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
           <dt id="g-dynamo-style">Dynamo-style</dt>
           <dd>Leaderless replication in the manner of Amazon's in-house Dynamo, as in Riak, Cassandra and Voldemort. Not to be confused with DynamoDB, which is single-leader. See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
@@ -231,6 +249,9 @@
           <dt id="g-index">Index</dt>
           <dd>A structure derived from the primary data that lets records be found by a field's value without a full scan. Every index speeds some reads and slows every write. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-isolation">Isolation</dt>
+          <dd>In ACID, the guarantee that concurrent transactions cannot interfere with each other. Formally serializability; in practice usually one of the weaker levels. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
           <dt id="g-join">Join</dt>
           <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
@@ -269,6 +290,9 @@
           <dt id="g-lsn">Log sequence number</dt>
           <dd>PostgreSQL's name for a position in the replication log; MySQL's is binlog coordinates. A new follower needs the position its snapshot corresponds to. See <a href="05-leaders-and-followers.html#h-turn-3">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-lost-update">Lost update</dt>
+          <dd>Two concurrent read-modify-write cycles in which the later write clobbers the earlier, as when two increments of 42 produce 43. Prevented by atomic operations, explicit locks, automatic detection or compare-and-set. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
+
           <dt id="g-lsm-tree">LSM-tree</dt>
           <dd>Log-Structured Merge-Tree: a cascade of SSTables merged in the background, fed by an in-memory memtable and protected by a log. The design of LevelDB, RocksDB, Cassandra and HBase. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
 
@@ -287,6 +311,9 @@
           <dt id="g-materialize">Materialize, materialized view</dt>
           <dd>To compute a result eagerly and store it, rather than on demand. A materialized view is a stored copy of a query's results that must be updated when the data changes. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-materializing-conflicts">Materializing conflicts</dt>
+          <dd>Creating rows purely to be locked, such as one per room per 15-minute slot, so that a phantom becomes a lock conflict. A last resort: hard, error-prone, and it leaks concurrency control into the data model. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
           <dt id="g-memtable">Memtable</dt>
           <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
 
@@ -298,6 +325,9 @@
 
           <dt id="g-multi-leader">Multi-leader replication</dt>
           <dd>Several nodes accept writes, each a follower of the others: a leader per datacentre, per offline device, or per editor. Also master–master or active/active. Conflicts must be resolved. See <a href="06-multi-leader-and-leaderless.html#h-multi">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-mvcc">Multi-version concurrency control (MVCC)</dt>
+          <dd>Keeping several committed versions of each object, tagged with the transactions that created and deleted them, so each transaction can read a consistent snapshot without locks. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
 
           <dt id="g-node">Node</dt>
           <dd>One instance of the database software on one machine, communicating with others over the network. In the book's glossary. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
@@ -327,6 +357,9 @@
           the tail. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-phantom">Phantom</dt>
+          <dd>A write in one transaction that changes the result of a search query in another. In read-write transactions, phantoms cause write skew that row locks cannot prevent, since the rows checked for do not yet exist. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
           <dt id="g-polyglot">Polyglot persistence</dt>
           <dd>The expectation that relational databases will continue alongside a variety of nonrelational stores, each used where it fits. See <a href="02-data-models-and-query-languages.html#h-scheme">Part&nbsp;2</a>.</dd>
 
@@ -338,6 +371,12 @@
 
           <dt id="g-quorum">Quorum</dt>
           <dd>With n replicas, writes confirmed by w and reads from r: if w + r > n the sets overlap, so some reply is current. A probability dial, not a guarantee, because of edge cases. In the book's glossary. See <a href="06-multi-leader-and-leaderless.html#h-quorums">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-read-committed">Read committed</dt>
+          <dd>The most basic isolation level: no dirty reads and no dirty writes. The default in Oracle 11g, PostgreSQL, SQL Server 2012 and MemSQL. Allows read skew and lost updates. See <a href="08-acid-and-weak-isolation.html#h-rc">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-read-skew">Read skew</dt>
+          <dd>Also nonrepeatable read: seeing parts of the database at different points in time, as when Alice's $1,000 appears as $900 mid-transfer. Prevented by snapshot isolation. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
 
           <dt id="g-read-your-writes">Read-after-write consistency</dt>
           <dd>Also read-your-writes: a user always sees the updates they made themselves, with no promise about other users'. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
@@ -353,6 +392,9 @@
 
           <dt id="g-rpc">Remote procedure call (RPC)</dt>
           <dd>Making a network request look like a local function call, called location transparency. The book calls the abstraction fundamentally flawed: requests are lost, time out, repeat on retry, vary in latency and must encode their arguments. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-repeatable-read">Repeatable read</dt>
+          <dd>An SQL-standard isolation level defined before snapshot isolation existed. PostgreSQL and MySQL use the name for snapshot isolation, and DB2 for serializability; the book concludes nobody really knows what it means. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
 
           <dt id="g-replication">Replication</dt>
           <dd>Keeping a copy of the same data on several nodes, for availability, latency and read throughput. Done by one of three schemes: single-leader, multi-leader, leaderless. In the book's glossary. See <a href="05-leaders-and-followers.html#h-chapter">Part&nbsp;5</a>.</dd>
@@ -428,6 +470,9 @@
           <dt id="g-hinted-handoff">Sloppy quorum and hinted handoff</dt>
           <dd>Accepting writes on reachable nodes outside a value's home nodes when the home nodes cannot be reached, then handing them home when the network heals. It assures durability, not a quorum. See <a href="06-multi-leader-and-leaderless.html#h-sloppy">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-snapshot-isolation">Snapshot isolation</dt>
+          <dd>Each transaction reads a consistent snapshot of everything committed when it started, via MVCC; readers never block writers and writers never block readers. Oracle calls it serializable, PostgreSQL and MySQL repeatable read. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
           <dt id="g-sparql">SPARQL</dt>
           <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
@@ -462,6 +507,9 @@
           <dt id="g-tombstone">Tombstone</dt>
           <dd>A special record appended to mark a key as deleted, telling compaction to discard its earlier values. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-transaction">Transaction</dt>
+          <dd>A group of reads and writes that commits or aborts as a unit, so the application need not handle partial failure. Not a law of nature but a programming model, with costs. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-why">Part&nbsp;8</a>.</dd>
+
           <dt id="g-triple-store">Triple-store</dt>
           <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
@@ -476,6 +524,9 @@
 
           <dt id="g-write-amplification">Write amplification</dt>
           <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-skew">Write skew</dt>
+          <dd>Two transactions read the same objects, each decides on what it read, and each updates different objects, so the premise of each decision no longer holds, as with two doctors both going off call. Only serializable isolation prevents it in general. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
 
           <dt id="g-wal">Write-ahead log (WAL)</dt>
           <dd>An append-only file to which every B-tree change is written before the tree is touched, replayed after a crash to restore a consistent tree. Also called a redo log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
