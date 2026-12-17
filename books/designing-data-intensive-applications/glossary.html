@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~44 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~48 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -79,6 +79,9 @@
           <dt id="g-b-tree">B-tree</dt>
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-backpressure">Backpressure</dt>
+          <dd>Blocking a producer that sends faster than consumers can process, also called flow control, as Unix pipes and TCP do; the alternatives are dropping messages or buffering them. See <a href="14-stream-processing.html#h-turn-1">Part&nbsp;14</a>.</dd>
+
           <dt id="g-compatibility">Backward and forward compatibility</dt>
           <dd>Backward: newer code can read data written by older code. Forward: older code can read data written by newer code, which means ignoring what it does not know. Rolling upgrades need both. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
@@ -124,6 +127,9 @@
           <dt id="g-cas">Compare-and-set</dt>
           <dd>An update that takes effect only if the value is unchanged since it was read, guarding against lost updates in databases without transactions. Unsafe if its condition can read an old snapshot. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-cep">Complex event processing (CEP)</dt>
+          <dd>Searching streams for patterns of events with stored queries that the data flows past, emitting a complex event on a match. Esper and TIBCO StreamBase are examples. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
           <dt id="g-concurrent">Concurrent, happens-before</dt>
           <dd>Operation A happens before B if B knows about, depends on or builds on A. Two operations are concurrent if neither happens before the other, whatever the clock says. Concurrent writes conflict; ordered ones simply overwrite. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
 
@@ -150,6 +156,9 @@
 
           <dt id="g-coordinator">Coordinator and participant</dt>
           <dd>In 2PC the coordinator, or transaction manager, runs the protocol and logs the outcome; often a library in the application process (Narayana, JOTM, BTM, MSDTC). The participants are the databases or brokers in the transaction. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-cqrs">CQRS</dt>
+          <dd>Command query responsibility segregation: separating the form in which data is written (an event log) from the forms in which it is read (several derived views). See <a href="14-stream-processing.html#h-turn-5">Part&nbsp;14</a>.</dd>
 
           <dt id="g-crdt">CRDT</dt>
           <dd>Conflict-free replicated datatype: sets, maps, ordered lists and counters that several replicas can edit concurrently and that merge automatically and sensibly, deletions included. Some are in Riak 2.0. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
@@ -200,6 +209,9 @@
           <dt id="g-document-model">Document model</dt>
           <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-dual-writes">Dual writes</dt>
+          <dd>An application writing the same change to several systems itself, such as a database and a search index: concurrent writes can arrive in different orders and leave them permanently inconsistent, and one write can fail alone. See <a href="14-stream-processing.html#h-turn-4">Part&nbsp;14</a>.</dd>
+
           <dt id="g-durability">Durability</dt>
           <dd>The promise that committed data is not forgotten: written to nonvolatile storage, and perhaps replicated, before the commit is reported. Never perfect, only risk reduction. In the book's glossary, as durable. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
@@ -217,6 +229,15 @@
 
           <dt id="g-epoch">Epoch number</dt>
           <dd>A number that rises with each leader election (ballot in Paxos, view in Viewstamped Replication, term in Raft). One leader per epoch; a leader decides only after a quorum that overlaps the electing quorum reports no higher epoch. See <a href="12-distributed-transactions-and-consensus.html#h-turn-5">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-event-sourcing">Event sourcing</dt>
+          <dd>Building an application on an append-only log of immutable events that record what users did; current state is derived by replaying it deterministically. Commands are validated before becoming events. Cannot be compacted like CDC logs. See <a href="14-stream-processing.html#h-turn-5">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-event-time">Event time and processing time</dt>
+          <dd>When an event happened, by its timestamp, against when a processor handles it, by the processor's clock. Windowing by processing time invents spikes when a processor catches up after delay. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-event">Event, producer, consumer, topic</dt>
+          <dd>An event is a small, immutable record of something that happened at a time. A producer (publisher) emits it once; any number of consumers (subscribers) may process it; related events form a topic or stream. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
 
           <dt id="g-eventual-consistency">Eventual consistency</dt>
           <dd>The property that followers catch up if writes stop. The word eventually is deliberately vague: there is no bound on the lag. Coined by Douglas Terry and colleagues, popularized by Werner Vogels. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
@@ -318,6 +339,9 @@
           <dt id="g-isolation">Isolation</dt>
           <dd>In ACID, the guarantee that concurrent transactions cannot interfere with each other. Formally serializability; in practice usually one of the weaker levels. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-jms-amqp">JMS/AMQP-style broker</dt>
+          <dd>A message broker that hands individual messages to consumers and deletes them once acknowledged: load balancing or fan-out, redelivery on failure (which reorders), no replay. RabbitMQ, ActiveMQ and IBM MQ are examples. See <a href="14-stream-processing.html#h-turn-2">Part&nbsp;14</a>.</dd>
+
           <dt id="g-join">Join</dt>
           <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
@@ -365,8 +389,14 @@
           <dt id="g-log">Log</dt>
           <dd>In the book's general sense, an append-only sequence of records, not necessarily readable by people. The structure under write-ahead logs, log-structured engines, replication and message brokers. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-log-compaction">Log compaction</dt>
+          <dd>Keeping only the latest record for each key in a log, and dropping keys after a tombstone, so the log holds the current contents in bounded space and a new consumer can rebuild state from offset 0. See <a href="14-stream-processing.html#h-turn-4">Part&nbsp;14</a>.</dd>
+
           <dt id="g-lsn">Log sequence number</dt>
           <dd>PostgreSQL's name for a position in the replication log; MySQL's is binlog coordinates. A new follower needs the position its snapshot corresponds to. See <a href="05-leaders-and-followers.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-log-broker">Log-based message broker</dt>
+          <dd>A broker that appends messages to partitioned logs on disk and lets consumers read sequentially, tracking progress by offset: ordered within a partition, replayable, parallel only up to the number of partitions. Kafka, Kinesis and DistributedLog are examples. See <a href="14-stream-processing.html#h-turn-3">Part&nbsp;14</a>.</dd>
 
           <dt id="g-logical-clock">Logical and physical clocks</dt>
           <dd>A logical clock is a counter that records only which event came before which; physical clocks, time-of-day and monotonic, measure real time. For ordering events across nodes, logical clocks are the safe choice. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
@@ -407,6 +437,9 @@
           <dt id="g-message-broker">Message broker</dt>
           <dd>An intermediary that stores messages briefly on their way between processes: it buffers, redelivers, hides addresses, fans out and decouples. Also called a message queue or message-oriented middleware. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-microbatching">Microbatching and checkpointing</dt>
+          <dd>Stream fault tolerance by cutting the stream into small batches (Spark Streaming, about a second) or by periodic snapshots of state triggered by barriers (Flink); neither covers side effects outside the framework. See <a href="14-stream-processing.html#h-turn-8">Part&nbsp;14</a>.</dd>
+
           <dt id="g-monotonic-reads">Monotonic reads</dt>
           <dd>The guarantee that a user who has seen newer data never then sees older data. Achieved by routing each user's reads to one replica, for example by a hash of the user ID. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
 
@@ -430,6 +463,9 @@
 
           <dt id="g-ntp">NTP, clock drift and slewing</dt>
           <dd>The Network Time Protocol sets a computer's clock from a group of servers. Quartz drifts (Google assumes 200 ppm, 17 seconds a day), and NTP's accuracy is limited by network delay. Slewing corrects a clock by running it up to 0.05% fast or slow instead of jumping it. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-offset">Offset, consumer offset</dt>
+          <dd>A message's sequence number within a log partition; a consumer's offset marks how far it has read, everything below processed. Like a replication log sequence number. See <a href="14-stream-processing.html#h-turn-3">Part&nbsp;14</a>.</dd>
 
           <dt id="g-oltp-olap">OLTP and OLAP</dt>
           <dd>Online transaction processing: few records per query, found by key, written by users. Online analytic processing: aggregates over very many records, for analysts. Different access patterns, and increasingly different engines. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
@@ -608,6 +644,9 @@
           <dt id="g-hinted-handoff">Sloppy quorum and hinted handoff</dt>
           <dd>Accepting writes on reachable nodes outside a value's home nodes when the home nodes cannot be reached, then handing them home when the network heals. It assures durability, not a quorum. See <a href="06-multi-leader-and-leaderless.html#h-sloppy">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-scd">Slowly changing dimension</dt>
+          <dd>In a warehouse, a dimension whose values change over time, such as a tax rate; giving each version its own ID makes joins deterministic at the cost of keeping every version. See <a href="14-stream-processing.html#h-turn-7">Part&nbsp;14</a>.</dd>
+
           <dt id="g-snapshot-isolation">Snapshot isolation</dt>
           <dd>Each transaction reads a consistent snapshot of everything committed when it started, via MVCC; readers never block writers and writers never block readers. Oracle calls it serializable, PostgreSQL and MySQL repeatable read. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
 
@@ -634,6 +673,15 @@
 
           <dt id="g-stored-procedure">Stored procedure</dt>
           <dd>Transaction logic submitted to the database whole, so it runs on the server without round trips to the client in the middle. Required by serial execution; VoltDB uses Java or Groovy, Datomic Java or Clojure, Redis Lua. In the book's glossary. See <a href="09-serializability.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-straggler">Straggler event</dt>
+          <dd>An event arriving after its window has been declared complete; ignored (and counted) or folded into a published correction. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-stream-processing">Stream processing</dt>
+          <dd>Processing unbounded data continuously, event by event, instead of in fixed batches; also called near-real-time or nearline processing. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-stream-joins">Stream-stream, stream-table, table-table join</dt>
+          <dd>Window join of related events; enrichment of events against a changelog-maintained table; and maintenance of a materialized view joining two changelogs. All keep state, and all depend on the order of events across streams. See <a href="14-stream-processing.html#h-turn-7">Part&nbsp;14</a>.</dd>
 
           <dt id="g-strict-serializability">Strict serializability</dt>
           <dd>Serializability and linearizability together, also called strong one-copy serializability (strong-1SR). Two-phase locking and actual serial execution usually provide it; serializable snapshot isolation does not. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
@@ -704,6 +752,9 @@
 
           <dt id="g-version-vector">Version vector</dt>
           <dd>One version counter per replica, per key, sent to clients on read and returned on write, so a database can tell overwrites from concurrent writes. Riak calls it the causal context. Not quite a vector clock. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-window">Window: tumbling, hopping, sliding, session</dt>
+          <dd>A time span for aggregation. Tumbling: fixed, non-overlapping. Hopping: fixed, overlapping. Sliding: events within an interval of each other. Session: a user's events until a period of inactivity. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
 
           <dt id="g-write-amplification">Write amplification</dt>
           <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>

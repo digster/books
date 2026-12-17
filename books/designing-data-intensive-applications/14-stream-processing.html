@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 14 · Stream processing — Designing Data-Intensive Applications</title>
+  <meta name="description" content="Chapter 11 of Designing Data-Intensive Applications: messaging systems and log-based brokers, change data capture and event sourcing, stream processors and their uses, event time and windows, stream joins, and exactly-once fault tolerance.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 14 of 17</span><span>mechanism</span><span>covers chapter 11</span><span>~37 min</span>
+      </p>
+
+      <h1 id="h-title">Data that never stops arriving: logs, change capture and stream processors</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="13-batch-processing.html">Part 13</a> processed bounded
+        inputs: a job read everything, then finished. This part, chapter 11,
+        drops that assumption. It builds on the replication logs of
+        <a href="05-leaders-and-followers.html">Part 5</a>, the total order
+        broadcast of <a href="11-linearizability-and-ordering.html">Part 11</a>,
+        the clocks of <a href="10-the-trouble-with-distributed-systems.html">Part
+        10</a> and the joins of Part 13.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-unbounded">Unbounded data, and what an event is</a></li>
+            <li><a href="#h-ratchet">The ratchet: from polling to exactly-once</a></li>
+            <li><a href="#h-figure">Figure: two events, four kinds of window</a></li>
+            <li><a href="#h-trace">The trace: eight runs</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+            <li><a href="#h-close">How the chapter closes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-unbounded">Unbounded data, and what an event is</h3>
+
+        <p>The epigraph is John Gall's law from <i>Systemantics</i> (1975):
+        complex systems that work evolve from simple ones that work, and
+        complex systems designed from scratch never do. The chapter starts from
+        the assumption Part 13 left standing. Batch jobs need bounded input,
+        since a sort cannot emit anything until it has seen the last record.
+        But most data never ends: users produced it yesterday, produce it today
+        and will tomorrow, and unless the business closes the dataset is never
+        complete. Batch systems cope by cutting it into fixed slices, a day or
+        an hour at a time, so changes show up in output a day or an hour late.
+        Shorter slices, down to a second, or no slices at all, processing each
+        event as it happens, is <b>stream processing</b>. "Stream" turns up in
+        many places, Unix standard input and output, lazy lists, Java's
+        <code>FileInputStream</code>, TCP connections, audio and video
+        delivery; here it means event streams as a way of managing data, the
+        unbounded counterpart of the last chapter's files.</p>
+
+        <p>A stream's record is an <b>event</b>: a small, self-contained,
+        immutable object describing something that happened at some time,
+        usually stamped by a time-of-day clock. It may be a user action, a page
+        view or a purchase, or a machine's, a temperature reading or a CPU
+        metric; each line of Part 13's web log was one. It can be encoded as
+        text, JSON or a binary format from Part 4, stored, or sent over a
+        network. A <b>producer</b>, or publisher, generates it once, and any
+        number of <b>consumers</b>, or subscribers, may process it, much as one
+        file feeds several batch jobs. Related events form a <b>topic</b> or
+        stream, as a file name groups related records.</p>
+
+        <h3 id="h-ratchet">The ratchet: from polling to exactly-once</h3>
+
+        <p>The order is the book's: transmitting streams, databases and
+        streams, then processing them. Casting it as eight turns of a ratchet
+        is this page's, and so is one consolidation: the book's survey of what
+        stream processing is used for sits inside turn 6, as the setting in
+        which the problem of time appears.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Stop polling: messaging systems</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A file or database between producers and consumers: producers
+              write events, consumers poll for new ones. That is what a daily
+              batch job does.</dd>
+              <dt>What breaks</dt>
+              <dd>Low latency. The more often consumers poll, the fewer polls
+              find anything new and the more the overhead grows; consumers
+              should be notified instead. Databases have done this badly. Their
+              triggers can react to a change, such as an inserted row, but are
+              limited and were something of an afterthought.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>messaging system</b>: producers send messages carrying
+              events, and the system pushes them to consumers. Unlike a Unix
+              pipe or a TCP connection, which link one sender to one receiver,
+              it lets many producers send to a topic and many consumers receive
+              from it, the publish/subscribe model. Systems differ widely, and
+              the book sorts them with two questions. What happens when
+              producers outpace consumers? The system can drop messages, buffer
+              them in a queue, or apply <b>backpressure</b> (flow control),
+              blocking the producer, as Unix pipes and TCP do with their small
+              fixed buffers; and if it buffers, does it crash when the queue
+              outgrows memory, or write to disk, and at what cost? And what
+              happens when nodes crash or go offline: are messages lost?
+              Durability takes disk writes or replication, and an application
+              that can afford occasional loss gets more throughput and lower
+              latency. Periodic sensor readings can lose a point, though many
+              dropped messages may quietly corrupt metrics; event counts cannot,
+              since every loss is a wrong count. The simplest systems connect
+              producers to consumers directly. UDP multicast carries stock market
+              feeds in finance, where latency matters, with application
+              protocols resending lost packets. ZeroMQ and nanomsg are brokerless
+              publish/subscribe libraries over TCP or IP multicast. StatsD and
+              Brubeck collect metrics over unreliable UDP, which makes their
+              counters approximate at best. Webhooks register one service's
+              callback URL with another, which calls it on every event.</dd>
+              <dt>What it costs</dt>
+              <dd>Fault tolerance. Direct messaging works where it was designed
+              to, but applications must expect loss, and the protocols assume
+              producers and consumers are always online: a consumer that is
+              offline misses messages, and a producer that crashes loses its
+              buffer of retries.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-2">Put a server in the middle: message brokers</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Direct messaging, fragile when either end goes away.</dd>
+              <dt>What breaks</dt>
+              <dd>Clients that connect, disconnect and crash.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>message broker</b>, or message queue: in effect a
+              database optimized for streams of messages, running as a server
+              that producers write to and consumers read from. Clients may come
+              and go, and durability becomes the broker's problem; some keep
+              messages in memory, others write them to disk. Faced with slow
+              consumers they usually queue without limit. Consumers become
+              asynchronous: a producer waits only for the broker to confirm it
+              has the message, and delivery follows, usually in well under a second, though later if a backlog has built up. Some brokers even take
+              part in two-phase commit via XA or JTA. The book sets them against
+              databases on four points. Databases keep data until it is deleted;
+              brokers delete a message once delivered, so they are not for
+              long-term storage. Brokers assume short queues, and if slow
+              consumers force them to buffer, spilling to disk, throughput can
+              drop. Databases offer indexes and search, brokers subscription to
+              topics matching a pattern, both ways of selecting data. And a
+              database query reflects one moment, so the client is not told when
+              its result goes stale, while a broker supports no arbitrary
+              queries but does tell clients when new data arrives. This is the
+              traditional view, set out in the JMS and AMQP standards and
+              implemented in RabbitMQ, ActiveMQ, HornetQ, Qpid, TIBCO Enterprise
+              Message Service, IBM MQ, Azure Service Bus and Google Cloud
+              Pub/Sub. With several consumers on one topic there are two
+              patterns, which can be combined. <b>Load balancing</b> gives each
+              message to one consumer, to share expensive work (several clients
+              on one AMQP queue; a JMS shared subscription). <b>Fan-out</b> gives
+              each message to every consumer, like several batch jobs reading
+              one file (JMS topic subscriptions; AMQP exchange bindings). Since
+              consumers can crash mid-message, brokers use
+              <b>acknowledgments</b>: a consumer tells the broker when it has
+              finished, and a message unacknowledged when its connection closes
+              or times out is delivered again to another consumer. If it had in
+              fact been processed and only the acknowledgment was lost, telling
+              the difference needs atomic commit.</dd>
+              <dt>What it costs</dt>
+              <dd>Order, and memory of the past. Load balancing plus
+              redelivery reorders messages. In Figure 11-2, m3 is in consumer 2's hands when it crashes, while consumer 1 works on m4; m3 goes back to
+              consumer 1, which processes m4, m3, m5. JMS and AMQP both require
+              brokers to try to preserve order, but this combination defeats
+              them; a separate queue per consumer avoids it, and it matters only
+              when messages depend causally on each other. More basically,
+              consuming is destructive. An acknowledged message is deleted, so
+              a consumer cannot be rerun for the same result, and a new consumer
+              sees only messages sent after it subscribed. That is the opposite
+              of batch processing's read-only inputs, and of files and databases,
+              which any new client can read back to the start.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-3">Keep the messages: log-based brokers</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Brokers built on a transient-messaging mindset, which delete
+              even what they wrote durably as soon as it is delivered, while
+              databases and filesystems assume writes are kept.</dd>
+              <dt>What breaks</dt>
+              <dd>Replay, experimentation and late joiners. Why not combine
+              durable storage with low-latency notification?</dd>
+              <dt>The fix</dt>
+              <dd>A <b>log-based message broker</b>. A log, as in Part 3's
+              storage engines and Part 5's replication, is a sequence of records on disk that only ever grows at the end. A producer appends a message; a
+              consumer reads sequentially and, at the end, waits to be told of
+              the next, much like <code>tail -f</code>. To exceed one disk's
+              throughput the log is partitioned, each partition an independent
+              log, possibly on its own machine, and a topic is a group of
+              partitions carrying one kind of message. Within a partition the
+              broker gives each message a monotonically increasing
+              <b>offset</b>, so messages are totally ordered there; across
+              partitions there is no order. Apache Kafka, Amazon Kinesis Streams
+              and Twitter's DistributedLog work this way; Google Cloud Pub/Sub
+              is built similarly but offers a JMS-style API. Though every message
+              goes to disk, partitioning across machines gives millions of
+              messages a second, and replication gives fault tolerance. Fan-out
+              is trivial, since reading does not delete. Load balancing assigns
+              whole partitions to the members of a consumer group, each reading
+              its partitions in order, single-threaded. A consumer's progress is
+              just its offset: everything below has been processed, nothing above
+              seen, so the broker records offsets periodically instead of
+              tracking each message, which cuts bookkeeping and allows batching
+              and pipelining. It is the log sequence number of Part 5, with the
+              broker as leader and the consumer as follower: a replacement
+              consumer resumes from the last recorded offset, reprocessing
+              anything handled after it. To bound disk use the log is split
+              into segments, old ones deleted or archived, which makes it a
+              ring buffer on disk. A consumer that falls behind past the oldest
+              segment misses messages, but the buffer is large. The book's
+              estimate: a typical large disk of 6 TB written sequentially at
+              150 MB/s fills in about 11 hours, so it holds 11 hours of messages
+              at full speed, whatever the number of disks, and since deployments
+              rarely use full write bandwidth, days or weeks in practice.
+              Throughput stays constant however much history is kept, since
+              everything is written to disk anyway, unlike brokers that slow
+              sharply once their queues spill. In the turn 1 taxonomy, this is
+              buffering with a large fixed buffer. Lag can be monitored and a
+              human can fix a slow consumer before it falls off the end, and a
+              slow or crashed consumer harms only itself, leaving nothing behind
+              but its offset; with traditional brokers, an abandoned queue
+              keeps accumulating messages and memory. Consuming is read-only, so
+              a consumer can be rerun from yesterday's offsets into a different
+              output, as often as you like, which makes log-based messaging as
+              friendly to experiment and recovery as Part 13's batch jobs.</dd>
+              <dt>What it costs</dt>
+              <dd>Coarse parallelism. The number of consumers sharing a topic is
+              at most its number of partitions, and one slow message holds up
+              everything behind it in its partition: head-of-line blocking, in Part 1's terms. (A footnote sketches workarounds, such as two consumers
+              each reading a whole partition and taking alternate offsets, but
+              recommends more partitions instead.) So the book's rule: for
+              expensive messages to be parallelized one by one, where order
+              matters little, JMS/AMQP brokers; for high throughput of quick
+              messages where order matters, logs.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-4">Make the database a stream: change data capture</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Logs that brokers borrowed from databases. The borrowing can
+              run the other way. A write to a database is itself an event, a
+              replication log is a stream of them, and Part 11's state machine
+              replication is the same idea: replicas that apply identical deterministic events in identical order end in identical states. And
+              no single system meets every need, so applications combine an OLTP
+              database, a cache, a full-text index and a warehouse, each holding
+              its own copy of the data in its own representation, all of which
+              must be kept in step.</dd>
+              <dt>What breaks</dt>
+              <dd>The usual ways of keeping them in step. Warehouses are fed by
+              ETL, a full dump transformed and bulk-loaded, which is batch
+              processing and slow. The faster alternative, <b>dual writes</b>,
+              has the application write each system itself: the database, then
+              the search index, then invalidate the cache. Figure 11-4 shows the
+              race: client 1 sets item X to A and client 2 to B, each writing the
+              database and then the index, interleaved so that the database sees
+              A then B, ending at B, while the index sees B then A, ending at A.
+              They now disagree permanently, with no error, and without
+              something like version vectors nobody notices. Worse, one write can
+              fail while the other succeeds, which is atomic commit again, and
+              expensive. The deeper trouble is that there is no single leader:
+              database and index each have their own, and neither follows the
+              other.</dd>
+              <dt>The fix</dt>
+              <dd>Make the database the leader and everything else its
+              followers. <b>Change data capture</b> (CDC) observes every change
+              written to a database and extracts it in a form other systems can
+              replicate, ideally as a stream as soon as it is written; applied
+              in the same order, the index will match the database. It was long
+              hard, because replication logs were an internal detail, not an
+              API. A log-based broker suits the transport, since it keeps order.
+              Triggers can feed a changelog table but are fragile and slow;
+              parsing the replication log is sturdier, though schema changes
+              complicate it. LinkedIn's Databus, Facebook's Wormhole and Yahoo!'s
+              Sherpa do it at scale; Bottled Water decodes PostgreSQL's
+              write-ahead log; Maxwell and Debezium parse MySQL's binlog;
+              Mongoriver reads MongoDB's oplog; GoldenGate serves Oracle. CDC is
+              usually asynchronous, so a slow consumer barely affects the source,
+              but every problem of replication lag applies. A new derived system
+              needs all the data, not just recent changes, so without the whole
+              log it must start from a consistent snapshot tied to a known log
+              position. Or the log can be compacted. <b>Log compaction</b>, as in
+              Part 3's storage engines, keeps only the latest record for each
+              key and drops a key entirely after a tombstone, so the log's size
+              depends on the database's current contents, not its history. If
+              every change carries a primary key and replaces the previous value,
+              a new consumer can read a compacted topic from offset 0 and get a
+              full copy without a new snapshot. Kafka supports this, which lets
+              a broker serve as durable storage. Databases began offering change
+              streams directly: RethinkDB lets queries subscribe to changes in
+              their results; Firebase and CouchDB sync data through a change feed
+              also open to applications; Meteor follows MongoDB's oplog to update
+              user interfaces; VoltDB exports a stream as a table transactions can
+              insert into but not query; and Kafka Connect links CDC tools for many
+              databases to Kafka.</dd>
+              <dt>What it costs</dt>
+              <dd>Asynchrony and its lag, the work of an initial snapshot or of
+              retaining a compacted log, and the fragility of reading a log never
+              meant to be public.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-5">Make the log the truth: event sourcing</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>CDC: the application mutates the database freely, and the log
+              is extracted underneath it, at a low level, in true write order,
+              without the application knowing.</dd>
+              <dt>What breaks</dt>
+              <dd>The log records the mechanics of state changes, not what
+              happened, and loses information the application might later
+              want.</dd>
+              <dt>The fix</dt>
+              <dd><b>Event sourcing</b>, from the domain-driven design community:
+              build the application itself on a log of immutable events, only ever appended to, that describe what happened in the application's own terms,
+              with updates and deletes discouraged or forbidden. The book's
+              example: "student cancelled their course enrollment" states one
+              action neutrally, where its side effects, a row deleted from
+              enrollments and a reason added to feedback, bake in assumptions
+              about later use; a new feature offering the freed place to whoever is next in line can simply hang off the existing event.
+              It resembles the chronicle data model and a star schema's fact
+              table; Event Store is built for it, but any database or log broker
+              will do. Users want current state, a cart's contents, not its
+              history, so the application derives state from the log by a
+              deterministic transformation that can be rerun. Unlike CDC, where
+              each event holds a record's whole new value and compaction can drop
+              older ones, events here express intent and do not supersede each
+              other, so the full history is needed and compaction does not work
+              the same way; snapshots of derived state are only an optimization.
+              The book distinguishes <b>commands</b> from <b>events</b>. A
+              request arrives as a command that may still fail, a username taken
+              or a seat already booked; once validated it becomes an event, a
+              durable, immutable fact. Cancelling later adds a new event; the
+              booking still happened. Consumers cannot reject an event, so
+              validation must happen synchronously before it, for instance in a
+              serializable transaction that validates and publishes together; or
+              the request can be split into a tentative reservation and a later
+              confirmation, as in Part 11's username log. Underneath is a general
+              point about state and immutability. Any changing state is what the events that changed it add up to: seats available, from
+              reservations; a balance, from credits and debits; a response-time
+              graph, from individual requests. Mutable state and an immutable
+              log are two sides of one coin. The book offers a calculus analogy,
+              state as the integral of the event stream and the stream as the
+              derivative of state, admitting that a second derivative means
+              nothing. Treat the log as the system of record and state as
+              derived, and as Pat Helland put it, quoted in the book, "The truth
+              is the log", the database being a cache of its latest values.
+              Accountants have worked this way for centuries: transactions go in
+              an append-only ledger, accounts are derived by summing it, and a
+              mistake is corrected by a compensating entry, never an erasure,
+              with corrections carried into the next period. Immutable events
+              also make buggy deployments recoverable and keep information a
+              mutable store would lose, such as an item added to a cart and then
+              removed. Several read-optimized views can be derived from one log,
+              like several consumers of a stream: Druid ingests from Kafka,
+              Pistachio uses Kafka as its commit log, and Kafka Connect sinks
+              export to databases and indexes. A new feature can get its own view
+              built from the log, run beside the old one, and the old one shut down
+              later, which is easier than a schema migration. Separating the form
+              data is written in from the forms it is read in is <b>command query
+              responsibility segregation</b> (CQRS). The book calls it a fallacy
+              that data must be written as it will be queried, and says the
+              normalization debate largely dissolves: denormalize the views
+              freely, since the log keeps them consistent, as the fan-out service
+              keeps Twitter's duplicated home timelines in step. Event sourcing
+              also simplifies concurrency: an event can describe a whole user
+              action, a single append that is easy to make atomic, and if log and
+              state are partitioned alike, a single-threaded consumer per
+              partition needs no concurrency control at all, the log defining a
+              serial order.</dd>
+              <dt>What it costs</dt>
+              <dd>Three things. Consumers are asynchronous, so a user may write
+              and then read a view that does not show the write yet; updating the
+              view synchronously needs a transaction, so either the view and log
+              share a storage system or there is a distributed transaction, or
+              Part 11's log-based linearizable writes. Immutable history can
+              become too large where data churns, many updates and deletes on a
+              small dataset, making compaction and garbage collection critical.
+              And some data must truly be deleted: personal information under
+              privacy rules, errors under data protection law, an accidental
+              leak. Appending a deletion event does not suffice; history has to
+              be rewritten, as Datomic's <b>excision</b> and Fossil's
+              <b>shunning</b> do. Even that is hard, since copies survive in
+              storage engines, filesystems and SSDs that write to new locations,
+              and in backups that are immutable on purpose. Deletion, the book
+              says, makes data harder to retrieve rather than impossible.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-6">Process the stream: and meet the clock</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Streams from users, sensors and databases, carried by brokers
+              and logs. With a stream you can do three things: write it into a
+              database, cache or index for others to query, the streaming version
+              of batch output; push it to people, as email alerts, push
+              notifications or a live dashboard; or process it into other
+              streams. Code that does the last is an <b>operator</b>, or job,
+              reading its inputs read-only and appending output elsewhere, like
+              Part 13's processes. Partitioning, parallelism, mapping and
+              filtering work as in batch. The crucial difference is that the
+              stream never ends, so there is no sort, and no sort-merge join, and
+              a job running for years cannot be restarted from the beginning.
+              The book surveys the uses. Monitoring came first: fraud detection
+              on card usage, trading on price movements, factory machines,
+              military and intelligence warnings. <b>Complex event processing</b>
+              (CEP), from the 1990s, searches streams for patterns of events the
+              way a regular expression searches text, usually with declarative
+              queries compiled to a state machine that emits a "complex event" on
+              a match. It inverts a database: queries are stored long-term and
+              data flows past them. Esper, IBM InfoSphere Streams, Apama, TIBCO
+              StreamBase and SQLstream implement it, and Samza was gaining SQL.
+              <b>Stream analytics</b> aims at aggregates instead: event rates,
+              rolling averages, comparisons with last week, computed over a
+              <b>window</b> such as the last five minutes, often with
+              probabilistic algorithms such as Bloom filters and HyperLogLog to
+              save memory, which is an optimization, the book insists, not
+              evidence that stream processing is inherently approximate. Storm,
+              Spark Streaming, Flink, Concord, Samza and Kafka Streams target
+              analytics, as do Google Cloud Dataflow and Azure Stream Analytics.
+              <b>Maintaining materialized views</b>, caches, indexes, warehouses
+              and event-sourced state, needs a window back to the beginning of
+              time, which Samza and Kafka Streams support with Kafka's
+              compaction. <b>Search on streams</b> stores queries and runs
+              documents past them, for media monitoring or alerts on new property
+              listings, as with Elasticsearch's percolator, and can index the
+              queries themselves. Message passing between actors is not stream
+              processing, the book says: actors manage concurrency, communicate
+              ephemerally one-to-one and in arbitrary patterns, while event logs
+              are durable, multi-subscriber and acyclic, though Storm's
+              distributed RPC blurs the line.</dd>
+              <dt>What breaks</dt>
+              <dd>Time. A batch job reading a year of history in minutes cares
+              about the timestamps in the events, not the machine's clock, which
+              also makes it deterministic. Many stream frameworks window by the
+              processing machine's clock, which is simple and fine when delay is
+              negligible. But delays come from queueing, network faults,
+              contention, consumer restarts and deliberate replay, and they
+              reorder events: a user's request to web server A precedes one to
+              server B, yet B's event reaches the broker first. The book's
+              analogy, credited to Kostas Kloudas of the Flink community, is Star
+              Wars: Episodes IV, V and VI came out in 1977, 1980 and 1983, Episodes
+              I, II and III in 1999, 2002 and 2005, and Episode VII in 2015, so
+              watching in release order processes the story out of narrative
+              order, the episode number being event time and the viewing date
+              processing time. Mixing them up produces bad data. Count requests
+              per second by processing time, redeploy the processor so it is down
+              a minute, and when it catches up the chart shows a burst that never
+              happened (Figure 11-7).</dd>
+              <dt>The fix</dt>
+              <dd>Window by event time, and decide how to finish a window. If
+              you are counting requests per minute and most events now fall in
+              minutes 38 and 39, when is minute 37 done? Wait a while for
+              silence, and still expect <b>stragglers</b> buffered somewhere.
+              Either ignore them, counting how many you drop and alerting if
+              many, or publish a corrected value, retracting the earlier one.
+              A producer can emit a message saying no earlier timestamps will
+              follow, but consumers must track each producer separately, and
+              producers come and go. Then decide whose clock stamps the event.
+              A mobile app used offline buffers events for hours or days, and its
+              clock may be wrong on purpose; the server's is trustworthy but
+              describes receipt, not the user's action. The book's remedy is
+              three timestamps: when the event occurred, by the device; when it
+              was sent, by the device; when it arrived, by the server. Arrival
+              minus sending estimates the device's clock offset, assuming network
+              delay is negligible, and applying it to the occurrence time
+              estimates when the event truly happened, assuming the offset did
+              not change. Batch processing has exactly the same problem; streams
+              just make it visible. Finally choose a window type. A
+              <b>tumbling</b> window has fixed length and each event belongs to
+              exactly one: with one-minute windows, 10:03:00 to 10:03:59, then
+              10:04:00 to 10:04:59, found by rounding each timestamp down. A
+              <b>hopping</b> window has fixed length but overlaps for smoothing:
+              five minutes long, hopping by one, 10:03:00 to 10:07:59, then
+              10:04:00 to 10:08:59, computed by combining one-minute tumbling
+              windows. A <b>sliding</b> window holds events within some interval
+              of each other: a five-minute one covers 10:03:39 and 10:08:12,
+              which the fixed-boundary five-minute windows separate, and is kept
+              as a time-sorted buffer with expiring events. A <b>session</b>
+              window has no fixed length: it groups a user's events that come
+              close together and closes after inactivity, say 30 minutes,
+              Part 13's sessionization.</dd>
+              <dt>What it costs</dt>
+              <dd>Latency or accuracy at every window boundary, and state that
+              must survive failures, which turn 8 deals with.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-7">Join streams: state that changes under you</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Part 13's batch joins, over inputs that do not change during
+              the job.</dd>
+              <dt>What breaks</dt>
+              <dd>Streams, where new events can arrive at any time. The book distinguishes three cases, following the Apache Samza documentation.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>stream-stream join</b>, or window join. To measure
+              click-through rates on search results, join each search event with
+              click events for the same session ID. The click may never come; it
+              may come seconds or weeks later, from a forgotten browser tab; it
+              may even arrive first. Pick a window, say at most an hour apart.
+              Embedding search details in the click event is not the same, since
+              it says nothing about searches with no click, which are needed for
+              accurate rates. The processor keeps state, an hour of events
+              indexed by session ID; each new event is indexed and the other
+              index checked, emitting which result was clicked on a match, and
+              which results were not clicked when a search expires unmatched. A
+              <b>stream-table join</b>, or stream enrichment, is Part 13's
+              activity events and user profiles done continuously: add each
+              event's profile information. Querying a remote database per event
+              is slow and risks overloading it, so load a local copy, an
+              in-memory hash table or an on-disk index, as in a map-side hash
+              join. Unlike a batch snapshot, the database changes over a
+              long-running job, so subscribe to its changelog by CDC and keep the
+              copy current. This is really a join of two streams, with the table
+              side's window reaching back to the beginning of time and newer
+              versions overwriting older ones. A <b>table-table join</b>
+              maintains a materialized view, such as Part 1's Twitter home
+              timelines: a tweet is added to every follower's timeline, a
+              deleted tweet removed from all, following someone adds their recent
+              tweets, unfollowing removes them. That needs streams of tweet and
+              follow events and a store of each user's followers, and it amounts
+              to keeping cached the result of a query joining tweets to follows,
+              grouped by follower. A footnote adds that if a stream is the
+              derivative of a table and a join the product of two, the changes to
+              the join follow the product rule: (<i>u</i>·<i>v</i>)′ =
+              <i>u</i>′<i>v</i> + <i>u</i><i>v</i>′, each new tweet joined with
+              current followers, each new follow with current tweets.</dd>
+              <dt>What it costs</dt>
+              <dd><b>Time dependence</b>. All three keep state from one input
+              and query it with the other, so the order of state changes
+              matters, follow then unfollow or the reverse, and a partitioned log
+              orders events only within a partition. If a user updates a profile,
+              which activity events get the old profile and which the new? A
+              shop must apply the tax rate in force at the date of sale, not
+              today's, when reprocessing history. If cross-stream order is
+              undetermined, the join is nondeterministic, and rerunning a job can
+              give a different answer. Data warehouses call this a <b>slowly
+              changing dimension</b> and give each version of a record its own
+              identifier, so an invoice names the tax rate version in force;
+              that makes the join deterministic and rules out log compaction,
+              since every version must be kept.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-8">Survive failures: effectively once</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Batch processing's clean guarantee: retry failed tasks, discard
+              their output, and the result is as if every record were processed
+              exactly once. The book calls this <b>exactly-once semantics</b>,
+              though "effectively-once" would describe it better.</dd>
+              <dt>What breaks</dt>
+              <dd>Holding back output until a task finishes, since a stream task
+              never finishes.</dd>
+              <dt>The fix</dt>
+              <dd>Four techniques, often combined. <b>Microbatching</b>, used
+              by Spark Streaming, cuts the stream into small batches, typically
+              about a second, a compromise between scheduling overhead and delay;
+              it also imposes a tumbling window of that size, by processing time,
+              and longer windows must carry state between batches.
+              <b>Checkpointing</b>, used by Flink, periodically writes rolling
+              snapshots of state to durable storage, triggered by barriers in the
+              stream, and a crashed operator restarts from the last checkpoint,
+              discarding output since. Within the framework, both give exactly-once
+              semantics; once output leaves it, as database writes, messages to an
+              external broker or emails, a restarted task repeats them. So,
+              <b>atomic commit revisited</b>: every output and side effect of
+              processing an event, downstream messages, emails, database writes,
+              operator state, and the input acknowledgment or offset advance, must
+              happen together or not at all. XA handles this badly across
+              heterogeneous systems, but kept inside one framework that manages
+              both state and messaging it can be efficient, with several messages
+              per transaction to amortize the cost; Google Cloud Dataflow and
+              VoltDB do this, and Kafka planned to. Or rely on
+              <b>idempotence</b>: an operation that has the same effect however
+              many times it is done. Setting a key to a value is idempotent;
+              incrementing a counter is not, but can be made so with metadata,
+              for instance by storing with each value the Kafka offset of the
+              message that last wrote it and skipping a message already applied,
+              as Storm's Trident does. That assumes a failed task replays the same
+              messages in the same order, as a log does, deterministic processing,
+              and no other node updating the same value, and failing over between
+              nodes may need fencing. Finally, state must be rebuilt after a
+              failure: windowed aggregates and join tables alike. Keeping it in a
+              remote replicated store is slow per message; keeping it local and
+              replicating it periodically is the alternative. Flink snapshots
+              operator state to durable storage such as HDFS; Samza and Kafka
+              Streams send state changes to a compacted Kafka topic, like CDC;
+              VoltDB processes each message redundantly on several nodes. Short
+              windows can simply be recomputed from the input, and a local
+              database replica from its compacted changelog.</dd>
+              <dt>What it costs</dt>
+              <dd>Some coordination, and a judgment that depends on hardware:
+              where network latency beats disk and network bandwidth rivals it,
+              remote state looks better, and the balance may shift as storage
+              and networks change. There is no universally ideal choice.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Turn 8's mention of Kafka's plans has come true. Idempotent producers and transactions across partitions, designed in KIP-98, which the book cites as a proposal, shipped in
+          Kafka 0.11 in 2017, letting a Kafka Streams job commit its output,
+          state changes and consumer offsets atomically
+          (<a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-98+-+Exactly+Once+Delivery+and+Transactional+Messaging">KIP-98</a>).</p>
+        </aside>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 236" role="img" aria-labelledby="wn-title wn-desc">
+            <title id="wn-title">Two events, four kinds of window</title>
+            <desc id="wn-desc">A timeline from 10:00 to 10:10 with two
+            events, at 10:03:39 and 10:08:12. Five-minute tumbling windows,
+            10:00 to 10:05 and 10:05 to 10:10, put them in different windows.
+            Five-minute hopping windows that start each minute, such as 10:03 to
+            10:08 and 10:04 to 10:09, never contain both. A five-minute sliding
+            window contains both, since they are 4 minutes 33 seconds apart. A
+            session window with a 30-minute timeout puts both in one session if
+            they come from the same user.</desc>
+            <text x="0" y="14" class="fig-sub">events at 10:03:39 and 10:08:12 (4 min 33 s apart)</text>
+            <path d="M 70 34 L 410 34" class="fig-line"/>
+            <text x="70" y="28" class="fig-sub" text-anchor="middle">10:00</text>
+            <text x="240" y="28" class="fig-sub" text-anchor="middle">10:05</text>
+            <text x="410" y="28" class="fig-sub" text-anchor="end">10:10</text>
+            <rect x="190" y="29" width="10" height="10" rx="2" class="fig-box-hi"/>
+            <rect x="345" y="29" width="10" height="10" rx="2" class="fig-box-hi"/>
+            <text x="0" y="66" class="fig-label">tumbling</text>
+            <rect x="70" y="52" width="168" height="20" rx="3" class="fig-box"/><text x="154" y="66" class="fig-val" text-anchor="middle">10:00–10:05</text>
+            <rect x="242" y="52" width="168" height="20" rx="3" class="fig-box"/><text x="326" y="66" class="fig-val" text-anchor="middle">10:05–10:10</text>
+            <text x="0" y="104" class="fig-label">hopping</text>
+            <rect x="172" y="90" width="170" height="20" rx="3" class="fig-box"/><text x="257" y="104" class="fig-val" text-anchor="middle">10:03–10:08</text>
+            <rect x="206" y="114" width="170" height="20" rx="3" class="fig-box"/><text x="291" y="128" class="fig-val" text-anchor="middle">10:04–10:09</text>
+            <text x="0" y="128" class="fig-sub">5 min, hop 1</text>
+            <text x="0" y="166" class="fig-label">sliding</text>
+            <rect x="195" y="152" width="155" height="20" rx="3" class="fig-box-hi"/><text x="272" y="166" class="fig-val" text-anchor="middle">both, &lt; 5 min</text>
+            <text x="0" y="200" class="fig-label">session</text>
+            <rect x="195" y="186" width="155" height="20" rx="3" class="fig-box-hi"/><text x="272" y="200" class="fig-val" text-anchor="middle">both, one user</text>
+            <text x="0" y="228" class="fig-sub">fixed boundaries split them; windows defined by the events do not</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run.
+          The two timestamps and the window definitions are the book's; the
+          session case assumes, as the page's addition, that both events come
+          from one user with no 30-minute gap.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Eight runs</h3>
+          <p>Runs 1, 2, 3 and 7 use the book's values; the rest use this
+          page's, as each says. All were executed.</p>
+          <ol>
+            <li><b>Redelivery reorders (Figure 11-2).</b> Consumer 1 takes m1,
+            consumer 2 m2. Consumer 2 takes m3 and crashes without acknowledging;
+            consumer 1 takes m4. The broker redelivers m3 to consumer 1, which
+            then takes m5. Consumer 1's order: <span class="val">m4, m3,
+            m5</span>.</li>
+            <li><b>A disk as a buffer.</b> 6 TB at 150 MB/s is 40,000 seconds,
+            <span class="val">11.1 hours</span> of messages at full write
+            speed.</li>
+            <li><b>Dual writes against CDC (Figure 11-4).</b> The database
+            applies client 1's A then client 2's B; the index receives B then A.
+            Dual writes leave the database at <span class="val">B</span> and the
+            index at <span class="val">A</span>. With the index following the
+            database's change log, both end at B.</li>
+            <li><b>Log compaction, this page's log.</b> Six records: cat v1, dog
+            v1, cat v2, emu v1, a tombstone for dog, cat v3. Compaction keeps
+            <span class="val">emu v1 and cat v3</span>; dog is gone.</li>
+            <li><b>A spike that never happened, this page's numbers.</b> Ten
+            events a second for three minutes, by event time 600 a minute
+            throughout. The processor is down during the second minute and
+            replays its backlog at 40 a second. Counted by processing time:
+            600, <span class="val">0</span>, <span class="val">1,200</span>.</li>
+            <li><b>A device clock, this page's times.</b> An event happens at
+            09:00:00 by the phone's clock and is sent at 15:00:00 by the phone's
+            clock, after hours offline; the server receives it at 15:07:30.
+            Offset 7 minutes 30 seconds; estimated true time
+            <span class="val">09:07:30</span>, assuming negligible network
+            delay and a steady offset.</li>
+            <li><b>Windows (the figure).</b> One-minute tumbling windows:
+            10:03 and 10:08. Five-minute tumbling: 10:00 and 10:05, apart.
+            Five-minute hopping by one minute: <span class="val">no window
+            contains both</span>. Five-minute sliding: 4 minutes 33 seconds
+            apart, <span class="val">together</span>.</li>
+            <li><b>Idempotence by offset, this page's values.</b> A write
+            stored with the offset 17 of the message that made it; the message
+            replayed after a crash is <span class="val">skipped</span>; offset
+            18 applies.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each streaming mechanism, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Direct messaging</th><td class="currency">loss when either end is down</td><td>Low latency, loss tolerable (market feeds, metrics)</td></tr>
+              <tr><th scope="row">JMS/AMQP broker</th><td class="currency">destructive reads; reordering under redelivery; slow when queues spill</td><td>Expensive per-message work, order unimportant (task queues)</td></tr>
+              <tr><th scope="row">Log-based broker</th><td class="currency">parallelism capped by partitions; head-of-line blocking</td><td>High throughput, order matters, replay wanted</td></tr>
+              <tr><th scope="row">Dual writes</th><td class="currency">silent divergence; partial failure</td><td>Never, if CDC is available</td></tr>
+              <tr><th scope="row">Change data capture</th><td class="currency">replication lag; snapshots or compacted logs</td><td>Keeping indexes, caches, warehouses in step</td></tr>
+              <tr><th scope="row">Event sourcing</th><td class="currency">no compaction; history growth; hard deletion; stale views</td><td>Intent matters; several views; auditability</td></tr>
+              <tr><th scope="row">Event-time windows</th><td class="currency">waiting for stragglers, or publishing corrections</td><td>Any analytics with delay or replay</td></tr>
+              <tr><th scope="row">Stream joins</th><td class="currency">state per window or table; nondeterminism across streams</td><td>Click-through, enrichment, materialized views</td></tr>
+              <tr><th scope="row">Microbatching, checkpointing</th><td class="currency">delay of a batch or checkpoint; no protection for external effects</td><td>Effects stay inside the framework</td></tr>
+              <tr><th scope="row">Atomic commit, idempotence</th><td class="currency">transaction overhead; or deterministic replay, single writer, fencing</td><td>Output leaves the framework</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-close">How the chapter closes</h3>
+
+        <p>The summary calls stream processing batch processing done
+        continuously on unbounded input, with brokers and logs as the
+        streaming filesystem. It sets the two kinds of broker side by side. A
+        JMS/AMQP broker hands individual messages to consumers, which
+        acknowledge them, after which they are deleted: an asynchronous form of
+        RPC, right for task queues where order does not matter and nothing need
+        be reread. A log-based broker gives a partition's messages to one
+        consumer, always in the same order, parallelizes by partitioning,
+        tracks progress by offset, and keeps messages so they can be reread,
+        right for deriving state and streams. Streams come from user activity,
+        sensors and data feeds such as market data, and, usefully, from
+        databases, whose changelog can be captured implicitly by CDC or
+        explicitly by event sourcing, with compaction keeping a full copy. That
+        lets derived systems, indexes, caches and analytics, stay current, and
+        lets fresh views be built from the start of the log. The same
+        facilities of state and replay underlie stream joins and fault
+        tolerance.</p>
+
+        <p>It then lists the uses, patterns (CEP), windowed aggregates
+        (analytics) and materialized views; the difficulties of time,
+        processing time against event timestamps and late stragglers; and the
+        three joins, stream-stream for related events within a window,
+        possibly a self-join, for instance two actions by one user within 30
+        minutes; stream-table for enrichment against a changelog-fed local
+        copy; table-table, a stream of changes to a materialized join. And it
+        ends with fault tolerance: like batch jobs, stream jobs must discard
+        failed tasks' partial output, but since they never end, recovery has to
+        be finer-grained, by microbatching, checkpointing, transactions or
+        idempotent writes.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Enthusiastic and synthesizing. This is the chapter where the book's
+        recurring object, the log, becomes the protagonist: replication logs,
+        LSM segments, broker partitions, changelogs and event stores are shown
+        to be one idea. It argues by analogy more than elsewhere, the
+        accountant's ledger, calculus's integral and derivative, the product
+        rule, Star Wars, and quotes Pat Helland's "the truth is the log" as a
+        thesis. Its comparisons stay practical, though, with a rule of thumb
+        for each choice, and it keeps the difficult parts, deletion, time and
+        exactly-once, in view rather than in footnotes.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanisms are established by construction: the redelivery
+        reordering, the dual-write race, the window semantics, the offset
+        bookkeeping and the conditions for idempotence all follow from their
+        definitions and hold up when run. The disk-buffer estimate is simple
+        arithmetic on 2017 hardware. The larger claims are arguments. That
+        the database is a cache of the log, that the normalization debate
+        "largely" dissolves with event sourcing, and that event sourcing makes
+        applications easier to evolve rest on practitioner experience and the
+        domain-driven design literature, not on measurement. The product-rule
+        and calculus analogies illuminate without proving anything, as the book
+        says itself of the second derivative.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The chapter's treatment of deletion understates how much it would
+        come to matter. It mentions privacy regulation in passing; the
+        European GDPR, adopted in 2016 and applicable from 2018, made a right to erasure a legal obligation for many of the
+        event-sourced and log-based systems the chapter recommends, turning
+        its "surprisingly hard" problem into a compliance requirement. The book's own fuller treatment of
+        the ethics of data is its final section, Part 17 here.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Events, producers, consumers and topics. Two kinds of broker:
+        JMS/AMQP, destructive and per-message, and log-based, partitioned,
+        ordered and replayable by offset. Dual writes' race, and change data
+        capture making one database the leader; log compaction. Event
+        sourcing: commands become immutable events, state is derived, the log
+        is the truth, several views, CQRS, and the hard problem of deletion.
+        Event time against processing time, stragglers, the three-timestamp
+        fix, and four window types. Stream-stream, stream-table and
+        table-table joins, and their time dependence. Exactly-once as
+        effectively-once: microbatches, checkpoints, atomic commit inside the
+        framework, idempotence. Part 15 takes all of this as the basis for a
+        way of building applications.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="13-batch-processing.html"><span class="dir">Previous</span><span class="lbl">Part 13 · Batch processing</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
