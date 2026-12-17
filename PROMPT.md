@@ -63,3 +63,5 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 - Open the pull request. (Seeing Like a State, after the book was finished.)
 - Plan to add the book - operating systems: three easy pieces. Don't start
   the work yet.
+- Start the work. (The OSTEP coverage plan approved as proposed, with the
+  security chapters 52–57 left out as recommended.)
