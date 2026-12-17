@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 16 · Aiming for correctness — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The second section of chapter 12 of Designing Data-Intensive Applications: the end-to-end argument for databases, request IDs, enforcing constraints through partitioned logs, timeliness against integrity, apologies instead of coordination, and auditing.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 16 of 17</span><span>claim</span><span>covers chapter 12, pp. 515–532</span><span>~24 min</span>
+      </p>
+
+      <h1 id="h-title">Correct without coordination: integrity, apologies and audits</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="15-unbundling-the-database.html">Part 15</a> argued for
+        deriving data from logs instead of using distributed transactions, and
+        admitted the cost: no read-your-writes, no built-in guarantees of
+        timeliness. This part, the middle section of chapter 12, asks what
+        correctness can still be had. It leans on idempotence and
+        exactly-once processing from
+        <a href="14-stream-processing.html">Part 14</a>, uniqueness and
+        consensus from <a href="11-linearizability-and-ordering.html">Parts
+        11</a> and <a href="12-distributed-transactions-and-consensus.html">12</a>,
+        and ACID from <a href="08-acid-and-weak-isolation.html">Part 8</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-flaky">Correctness, and why our tools for it are flaky</a></li>
+            <li><a href="#h-e2e">The end-to-end argument for databases</a></li>
+            <li><a href="#h-constraints">Enforcing constraints through logs</a></li>
+            <li><a href="#h-timeliness">Timeliness and integrity</a></li>
+            <li><a href="#h-joints">The joint map: the book's four mechanisms for integrity</a></li>
+            <li><a href="#h-walk">The case walked: $11 from account 4321 to 1234</a></li>
+            <li><a href="#h-contrast">The contrast: the same transfer without a request ID</a></li>
+            <li><a href="#h-loose">Apologies instead of coordination</a></li>
+            <li><a href="#h-verify">Trust, but verify</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-flaky">Correctness, and why our tools for it are flaky</h3>
+
+        <p>A stateless service that only reads can be fixed and restarted and
+        all is well; a database remembers things more or less forever, so its
+        mistakes can last forever too. For about four decades, atomicity,
+        isolation and durability have been the tools for building correct
+        applications, and the book thinks them weaker than they look: weak
+        isolation is a muddle, some systems drop transactions for messier
+        models such as leaderless replication, "consistency" is talked about
+        and poorly defined, and some urge us to "embrace weak consistency"
+        without saying what that means in practice. It is hard to know whether
+        an application is safe at a given isolation level or replication
+        configuration; simple solutions work at low concurrency without faults
+        and fail subtly under stress. Kyle Kingsbury's Jepsen experiments have
+        exposed stark gaps between products' claimed safety and their behaviour
+        under network problems and crashes, and even a flawless database can be
+        misused through configuration that is hard to understand. If you can
+        tolerate occasional unpredictable loss or corruption, you can cross your
+        fingers. If not, serializability and atomic commit are the established
+        answers, at the price of one data centre and limits on scale and fault
+        tolerance. The book thinks transactions are not the last word, and
+        proposes ways of thinking about correctness in dataflow systems.</p>
+
+        <h3 id="h-e2e">The end-to-end argument for databases</h3>
+
+        <p>Strong guarantees in a database do not make an application free of
+        loss or corruption: an application bug that writes bad data or deletes
+        good data is untouched by serializable transactions. Immutability helps
+        there, but a subtler case shows its limits. Exactly-once processing, from
+        Part 14, means arranging things so the final effect is as if no fault
+        occurred even though a message was retried, since processing twice, a
+        customer charged twice or a counter incremented twice, is itself
+        corruption. Idempotence is the most effective tool, and making a
+        non-idempotent operation idempotent takes care: extra metadata, such as
+        the IDs of operations already applied, and fencing on failover.</p>
+
+        <p>Duplicate suppression appears everywhere. TCP numbers packets, drops
+        duplicates and resends losses, but only within one connection. The
+        book's Example 12-1 transfers $11 by adding it to account 1234 and
+        taking it from account 4321 in one transaction. If the client's
+        connection times out after it sends <code>COMMIT</code> but before the
+        reply, it cannot know whether the transaction committed, as in Part
+        10's Figure 8-1. It can reconnect and retry, but that is outside TCP's
+        duplicate suppression, and since the transaction is not idempotent, $22
+        may move instead of $11. So the textbook example of atomicity is not
+        actually correct, and, the book adds citing Helland and Campbell, real
+        banks do not work this way. Two-phase commit, which lets a coordinator
+        reconnect and settle an in-doubt transaction, breaks the link between
+        connection and transaction but does not solve it either, because the
+        user's device sits further out. A browser on a weak cellular signal
+        sends an HTTP POST, loses the reply, shows an error; the user retries,
+        and the browser's warning about resubmitting the form is answered yes,
+        because they wanted it to happen. (Designing with Post/Redirect/Get avoids the warning normally, but not when the POST times out.) To the server
+        it is a new request, to the database a new transaction.</p>
+
+        <p>The fix is an <b>operation identifier</b> that travels the whole way:
+        a UUID in a hidden form field, or a hash of the form's fields, so a
+        resubmitted POST carries the same ID to the database, which executes
+        each ID once. The book's Example 12-2 adds a unique constraint on
+        <code>request_id</code> to a requests table and inserts the request, with
+        ID <code>0286FDB8-D7E1-423F-B40B-792B3608036C</code>, in the same
+        transaction as the two balance updates; a duplicate insert fails, so
+        the transaction aborts. Relational databases keep uniqueness constraints
+        correct even at weak isolation, unlike a check-then-insert in
+        application code, which can suffer write skew. The requests table is in
+        effect an event log, and the balance updates could even be derived from
+        it downstream, provided each event is processed once, again by its
+        ID.</p>
+
+        <p>This is an instance of the <b>end-to-end argument</b>, set out in Saltzer, Reed and Clark's 1984 paper: some functions can be built completely and correctly only by the applications at the two ends, which know what the function is for, so the communication system between them cannot provide it, though a partial version inside it may help performance.
+        TCP's duplicate suppression and stream processors' exactly-once
+        semantics cannot stop a user resubmitting after a timeout; only an ID
+        passed from the client to the database can. The same goes for
+        integrity, where Ethernet, TCP and TLS checksums miss corruption by
+        buggy software at either end or on disk, so end-to-end checksums are
+        needed, and for encryption, where WiFi passwords and TLS each guard one
+        stretch and only end-to-end encryption guards all. The low-level
+        mechanisms are still worth having, since without TCP's reordering HTTP
+        requests would often be mangled, but they are not enough. The book
+        regrets the consequence: applications must take end-to-end measures
+        themselves, fault tolerance is hard, and it fears we have not found the
+        abstraction that would hide it. Transactions are useful, collapsing crashes, network interruptions, disk failures, concurrent writes and constraint violations into commit or abort, but expensive,
+        especially across technologies, and refusing them pushes fault-tolerance
+        logic into application code, where, given how counterintuitive
+        concurrency and partial failure are, the book suspects most of it is
+        wrong, and data is lost or corrupted. It calls for abstractions that make
+        application-specific end-to-end correctness easy while performing well at
+        scale.</p>
+
+        <h3 id="h-constraints">Enforcing constraints through logs</h3>
+
+        <p>Request IDs handle duplicates; what about other constraints, above
+        all uniqueness, of usernames, email addresses, file names and seats, and
+        its cousins, non-negative balances, stock limits, non-overlapping
+        bookings? Part 11 showed that uniqueness in a distributed setting needs
+        consensus, usually by making one node the leader, which works if you
+        accept funnelling every request through it and it does not fail.
+        Partitioning by the unique value scales the check, request IDs by request
+        ID, usernames by a hash of the username, but asynchronous multi-leader
+        replication is ruled out, since two leaders could accept conflicting
+        values, and rejecting violations immediately requires synchronous
+        coordination.</p>
+
+        <p>A log gives the same thing in the unbundled world, since total order
+        broadcast is consensus. A stream processor reads one partition
+        sequentially on one thread, so if the log is partitioned by the value
+        that must be unique, it can decide deterministically which conflicting
+        request came first. For usernames, as the book cites from Twitter's
+        Manhattan store: each request becomes a message in the partition chosen
+        by the name's hash; the processor tracks taken names in a local database
+        and emits success or rejection to an output stream; and the client waits
+        on that stream for its answer. It is Part 11's log-based linearizable
+        storage, and it scales by adding partitions. The principle extends to
+        any constraint: route writes that might conflict to the same partition
+        and process them in order, with arbitrary validation logic, much as
+        Bayou did in the 1990s.</p>
+
+        <p>Several partitions make it more interesting. Example 12-2 touches
+        three, the request ID's, the payee's and the payer's, with no reason to
+        share one. Traditionally that needs atomic commit across all three,
+        forcing a total order with everything else on them and hurting
+        throughput. The book's alternative uses partitioned logs and no atomic
+        commit. The client gives the transfer a unique request ID and appends
+        it to a log partition chosen by that ID. A stream processor reads the
+        requests and emits, for each, a debit to the payer's partition and a
+        credit to the payee's, both carrying the request ID. Further processors
+        apply them to balances, deduplicating by request ID. Logging the
+        request as one message is the point: one message is a single-object
+        write, atomic almost everywhere, whereas a client sending the debit and
+        credit itself would need atomic commit across two partitions. If the
+        middle processor crashes, it resumes from its last checkpoint, may emit
+        the same instructions again, and being deterministic emits identical
+        ones, which the last stage discards by ID. To prevent overdrafts, add a
+        processor partitioned by payer that validates against balances before
+        requests enter the log. Each request lands exactly once in each account, without atomic commit, by splitting the work into differently
+        partitioned stages joined by an end-to-end ID.</p>
+
+        <h3 id="h-timeliness">Timeliness and integrity</h3>
+
+        <p>Transactions are usually linearizable: the writer waits for commit,
+        and then everyone sees the write. Multi-stage stream processing is
+        asynchronous, though a client can choose to wait on an output stream, as
+        the username client did, and whether it waits does not affect whether
+        the check is correct. The book draws a distinction it says the word
+        "consistency" blurs. <b>Timeliness</b> means users see the system
+        up to date; a stale read is a temporary inconsistency that waiting
+        resolves. Linearizability, CAP's "consistency", is a strong form;
+        read-after-write consistency is a weaker useful one. <b>Integrity</b>
+        means no corruption: nothing lost, nothing contradictory or false, and
+        derived datasets, such as an index missing records, correctly derived.
+        Its violations are permanent, needing explicit checking and repair;
+        ACID's consistency is usually an application's notion of integrity, and
+        atomicity and durability preserve it. The book's slogan: violations of
+        timeliness are "eventual consistency", violations of integrity
+        "perpetual inconsistency". And it asserts that integrity matters much
+        more in most applications. A credit card statement missing the last 24
+        hours' transactions surprises nobody, banks settling asynchronously; a
+        statement whose balance is not the previous balance plus the
+        transactions, or a charge never paid to the merchant, is a failure of
+        integrity.</p>
+
+        <p>ACID transactions provide both, so the distinction hardly mattered
+        before. Event-based dataflow decouples them: no timeliness unless a
+        consumer deliberately waits, but integrity is central, since exactly-once
+        processing exists to preserve it, a lost or doubled event being a breach.
+        Reliable stream processing preserves integrity without distributed
+        transactions, potentially with comparable correctness and better
+        performance and robustness, through a combination of mechanisms the book
+        lists, which are this part's joints.</p>
+
+        <h3 id="h-joints">The joint map: the book's four mechanisms for integrity</h3>
+
+        <p>The four are the book's, in its order; the numbering is this
+        page's.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">One message per write</span>
+            <p>Represent the content of each write as a single message, which
+            can be written atomically; this fits event sourcing.</p>
+          </li>
+          <li id="j2">
+            <span class="joint-name">Deterministic derivation</span>
+            <p>Derive every other state update from that message with
+            deterministic functions, much like stored procedures.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">An end-to-end request ID</span>
+            <p>Pass a client-generated request ID through every stage, so that
+            duplicates can be suppressed and operations made idempotent end to
+            end.</p>
+          </li>
+          <li id="j4">
+            <span class="joint-name">Immutable messages, reprocessable views</span>
+            <p>Keep messages immutable and let derived data be rebuilt by reprocessing now and then, so that bugs can be recovered from.</p>
+          </li>
+        </ol>
+
+        <p>The book presents them as a combination, so <b>conjunctive</b> is
+        its own reading as far as it goes; this page adds that each covers a
+        different failure. The first removes the need for atomic commit; the
+        second makes retries reproduce the same outputs; the third makes those
+        repeated outputs harmless; the fourth repairs what the first three
+        miss, such as bugs. The load-bearing joint, on this page's reading, is
+        <b>the third</b>: without the request ID, the first two still produce
+        duplicates on every retry and nothing downstream can tell them apart,
+        which is exactly what the book's own Example 12-1 shows. The case walk
+        and its contrast run it both ways.</p>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">$11 from account 4321 to 1234</h3>
+          <p>The accounts, the amount and the request ID are the book's,
+          from Examples 12-1 and 12-2 and its multi-partition design; the
+          opening balances of $100, the crash and its timing are this page's.
+          The run was executed.</p>
+          <ol>
+            <li><strong>Joint 1, one message.</strong> The client appends one
+            message, request <code>0286FDB8-…</code>: move
+            <span class="val">$11.00</span> from 4321 to 1234, to the log
+            partition chosen by the request ID. It is a single-object write:
+            it is in the log or it is not.</li>
+            <li><strong>Joint 2, deterministic derivation.</strong> A stream
+            processor turns the request into a debit for account 4321's
+            partition and a credit for 1234's, both tagged with the request ID.
+            It emits the debit and crashes before checkpointing. Restarted from
+            the checkpoint, it re-reads the request and, being deterministic,
+            emits <span class="val">the same debit again</span> and the
+            credit.</li>
+            <li><strong>Joint 3, the request ID.</strong> Account 4321's
+            partition now holds two identical debits. Its processor has already
+            applied that request ID, so it <span class="val">skips</span> the
+            second. Account 1234's partition holds one credit and applies
+            it.</li>
+            <li><strong>Joint 4, immutability.</strong> The request, the
+            instructions and their IDs stay in the logs, so the balances can be
+            recomputed and checked later, the auditing of the next section.</li>
+            <li><strong>The outcome.</strong> 1234 holds
+            <span class="val">$111.00</span> and 4321
+            <span class="val">$89.00</span>: exactly $11 moved, with no atomic
+            commit and a crash in the middle. What was given up is timeliness:
+            for a moment the debit could be visible and the credit not.</li>
+          </ol>
+        </div>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">The same transfer without a request ID</h3>
+          <p>The contrast is the book's own, its Example 12-1, which it uses to
+          show that the standard transaction is not correct. Every joint but
+          the third is present: the write is one transaction, derivation is
+          trivially deterministic, the data is durable. This page ran it with
+          the same opening balances.</p>
+          <ol>
+            <li><strong>The first attempt.</strong> The transaction commits,
+            moving $11; the client's connection times out before the reply.</li>
+            <li><strong>The retry.</strong> The user, or the client, tries again.
+            To the database it is a new transaction, and nothing identifies it as
+            the same transfer.</li>
+            <li><strong>The outcome.</strong> 1234 holds
+            <span class="val">$122.00</span> and 4321
+            <span class="val">$78.00</span>: <span class="val">$22</span>
+            moved. Serializability, atomicity and durability all held, and the
+            result is still wrong.</li>
+          </ol>
+          <p>With Example 12-2's unique <code>request_id</code>, the run's
+          second attempt aborts on the duplicate and $11 moves once, which is
+          why this page names the request ID as the load-bearing joint.</p>
+        </div>
+
+        <h3 id="h-loose">Apologies instead of coordination</h3>
+
+        <p>Strict uniqueness still needs consensus, funnelling a partition's
+        events through one node, and stream processing cannot avoid that. But
+        many applications can live with weaker constraints. Two people who claim one username or one seat at the same moment can be sent an apology and asked to choose again, a <b>compensating transaction</b>.
+        A warehouse that sells more than it holds orders more stock, apologizes
+        for the delay and offers a discount, which it would have to do anyway if,
+        in Pat Helland's example the book cites, a forklift truck flattened part of the stock. Airlines and hotels overbook deliberately, expecting no-shows
+        and cancellations, and compensate with refunds, upgrades or a room
+        elsewhere; they would need those processes anyway for weather and
+        strikes. A bank charges an overdraft fee and caps daily withdrawals to
+        bound its risk. An apology's cost varies and is often low: an email
+        cannot be unsent, but a correction can follow; a double charge can be
+        refunded for some fees and a complaint; cash from an ATM cannot be
+        recalled, but debt collectors exist. Whether it is acceptable is a
+        business decision. Where it is, checking every constraint before writing
+        is needlessly strict: write optimistically and check afterwards, still
+        validating before anything expensive to undo. Such applications need
+        integrity, no lost reservations, no money vanishing between credits and
+        debits, but not timeliness in enforcing the constraint, which is a kind of
+        conflict resolution.</p>
+
+        <p>Together, the two observations, that dataflow preserves integrity
+        without atomic commit or linearizability, and that many constraints can
+        be loose if integrity holds, describe <b>coordination-avoiding data
+        systems</b>, which the book credits to Bailis and colleagues' 2014 work.
+        Such a system could run multi-leader across data centres, each
+        continuing independently with no synchronous cross-region coordination:
+        weak timeliness, strong integrity. Serializable transactions still have a
+        place, maintaining derived state at small scope, but XA is unnecessary,
+        and synchronous coordination can be kept for the few places that need it,
+        such as a strict check before something irreversible. The book's last way
+        of putting it: coordination reduces apologies for inconsistency but can
+        cause apologies for outages. Neither count can reach zero, and the aim is
+        the best balance between them.</p>
+
+        <h3 id="h-verify">Trust, but verify</h3>
+
+        <p>All of this rests on a system model that says some things fail and
+        others do not: processes crash, power fails, networks drop messages, but
+        <code>fsync</code>ed data stays written, memory is not corrupted, and
+        multiplication is right. Such models are binary; reality is
+        probabilistic, and the question is whether the "impossible" happens
+        often enough to meet. Data rots on disks, network corruption sometimes
+        slips past TCP checksums, and the author recounts an application whose crash reports nothing but random bit flips in users' devices could explain: rare things happen across enough devices. Certain patterns of memory access can flip bits in memory with nothing wrong with it, the <b>rowhammer</b> effect,
+        which has been used to defeat operating system security. Such flips remain
+        very rare on modern hardware, but not impossible.</p>
+
+        <p>Software is worse. The author has personally seen MySQL fail to
+        maintain a uniqueness constraint and PostgreSQL's serializable level
+        allow write skew, both robust, battle-tested databases; less mature
+        software will be worse, and application code, far less reviewed, worse
+        still, many applications not even using foreign key or uniqueness
+        constraints correctly. ACID consistency assumes bug-free transactions;
+        an application using a weak isolation level unsafely forfeits it. So
+        corruption is inevitable sooner or later, and the defence is
+        <b>auditing</b>, checking data's integrity. Finance does it precisely
+        because everyone knows mistakes happen. Mature storage does it too: HDFS and Amazon S3 treat disks with suspicion, continually reading files back,
+        comparing them with replicas and moving them, against silent corruption.
+        To know your data is there, read it; to know backups work, restore them.
+        Few systems have this "trust, but verify" culture. The book fears ACID
+        taught developers to trust blindly and skip auditing, which was tolerable
+        while the trusted technology mostly worked, and became dangerous when
+        NoSQL made weaker guarantees normal and less mature storage common.</p>
+
+        <p>Designing for auditability favours event-based systems. A transaction
+        that mutates several tables leaves little trace of why, even in captured
+        logs, since the application logic that decided was transient. With event
+        sourcing, input is one immutable event and the derived state can be
+        recomputed deterministically, so provenance is clear: hash the event log
+        to detect corruption, rerun the batch and stream jobs to check derived
+        state, or run a redundant derivation in parallel. Deterministic dataflow
+        also allows a kind of time-travel debugging, reproducing the exact
+        circumstances of an unexpected event. And integrity checks are best end to
+        end: check a whole derived pipeline and every disk, network, service and
+        algorithm on its path is checked implicitly. Continuous checks, like
+        automated tests, give the confidence to change things faster.</p>
+
+        <p>Tools are scarce. Applications log changes to audit tables, but
+        guaranteeing that log's integrity is hard; signing a transaction log
+        periodically with a hardware security module makes it tamper-evident
+        but does not prove the right transactions went in. Cryptographic proofs
+        of integrity robust even to malice are what cryptocurrencies and
+        distributed ledgers, Bitcoin, Ethereum, Ripple, Stellar and others,
+        explore. The author declines to judge them as currencies or contract
+        mechanisms but sees, from a data systems view, distributed databases whose
+        replicas are run by mutually distrustful organizations, checking each
+        other and agreeing by consensus. He is sceptical of their Byzantine fault
+        tolerance, calls proof of work extraordinarily wasteful, and notes
+        Bitcoin's low throughput, which he attributes more to politics and
+        economics than to technology. Their integrity checking interests him.
+        It often rests on <b>Merkle trees</b>, trees of hashes that efficiently
+        prove a record belongs to a dataset, which also underpin
+        <b>certificate transparency</b> for TLS certificates. He expects such
+        auditing algorithms to spread through data systems, once they scale
+        and cost little.</p>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>Single-object writes are atomic almost everywhere (chapter 7); event sourcing (chapter 11).</td><td class="evidence">established mechanism</td><td>Sound; the design follows from it.</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>Stored procedures and deterministic stream operators; the multi-partition design's restart behaviour.</td><td class="evidence">mechanism; constructed design</td><td>Sound, provided nondeterminism is kept out, which chapter 10 shows is easy to get wrong.</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>Saltzer, Reed and Clark (1984); Examples 12-1 and 12-2; Helland and Campbell's "Building on Quicksand"; the POST-retry scenario.</td><td class="evidence">classic systems argument; worked example</td><td>Strong: the argument is general and the counterexample is decisive.</td></tr>
+              <tr><th scope="row"><a href="#j4">4</a></th><td>Immutability's benefits (chapter 11); human fault tolerance (chapter 10); auditability by recomputation.</td><td class="evidence">argument; practitioner experience</td><td>Persuasive; its costs, storage and deletion, were conceded in chapter 11.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><b>How the cases were selected.</b> The examples are payments,
+        usernames, bookings and stock, where both the danger of duplicates and
+        the possibility of apology are clearest, and the business-practice
+        evidence for loose constraints (overbooking, overdrafts, the forklift)
+        comes from Helland's essays and common knowledge rather than studies.
+        The assertion that integrity matters more than timeliness is flagged by
+        the book as an assertion. The bugs in MySQL and PostgreSQL are cited from
+        bug reports the author saw, anecdotes chosen to show that even good
+        software fails. <b>What the claim buys and pays.</b> It buys a precise
+        vocabulary, timeliness against integrity, and a recipe that gets
+        exactly-once effects across partitions without atomic commit. It pays
+        with immediacy, since users may see half-applied states and constraint
+        violations that are fixed later, and with responsibility, since request
+        IDs, deduplication and audits move into application design, the very
+        place the book suspects most fault-tolerance code is wrong.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Earnest and admonitory, with the author's own experience to the
+        fore: the crash reports explained only by bit flips, the database bugs he
+        has personally seen. It coins slogans, "perpetual inconsistency", "trust,
+        but verify", and is frank about what it fears and suspects, that most
+        application-level fault tolerance does not work and that ACID bred blind
+        trust. On cryptocurrencies it is notably careful, disclaiming expertise
+        and separating the integrity ideas it likes from the proof of work it
+        does not.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Established: that database transactions alone cannot prevent
+        duplicates introduced beyond the database, by the end-to-end argument and
+        Example 12-1; that a log partitioned by key can enforce uniqueness and,
+        with request IDs, carry a multi-partition transfer through crashes
+        without atomic commit, which the run confirms. Asserted: that integrity
+        matters more than timeliness in most applications, that loose
+        constraints with apologies suit many businesses, that most
+        application-level fault tolerance is broken, and that auditing tools will
+        spread. These are reasoned judgments, the first two well supported by
+        how banks and airlines behave, the last two forecasts.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The request-ID pattern has moved to the HTTP layer. The IETF's
+        httpapi working group has an Internet-Draft, "The Idempotency-Key HTTP
+        Header Field", for carrying a client-chosen key that makes POST and PATCH
+        requests safe to retry, which is Example 12-2's <code>request_id</code>
+        as a header; it is still a draft, not a published standard
+        (<a href="https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/">IETF
+        datatracker</a>).</p>
+        <p>The book presents coordination avoidance from the practical side.
+        The paper it cites, by Bailis and colleagues, gives the formal condition:
+        invariant confluence, which holds when any two valid states reached
+        independently from a common one still satisfy the invariant once merged,
+        is necessary and sufficient for keeping invariants without coordination
+        (<a href="https://arxiv.org/abs/1402.2237">arXiv 1402.2237</a>). Many
+        common invariants pass that test; uniqueness and non-negative balances
+        under concurrent decrements do not, which is the line the book draws
+        between constraints that can be apologized for and constraints that
+        need consensus.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>The end-to-end argument: duplicates from outside the database need
+        an ID from the client, as Example 12-1 against 12-2 shows. Uniqueness and
+        other constraints through a log partitioned by the constrained value, and
+        multi-partition operations as differently partitioned stages joined by a
+        request ID. Timeliness against integrity, eventual consistency against
+        perpetual inconsistency, and the book's four mechanisms for integrity
+        without coordination. Apologies and compensating transactions instead of
+        strict constraints, and coordination-avoiding systems. Trust, but verify:
+        audits, end-to-end checks, Merkle trees. Part 17 turns from whether data
+        systems work to whether they do good.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="15-unbundling-the-database.html"><span class="dir">Previous</span><span class="lbl">Part 15 · Unbundling the database</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

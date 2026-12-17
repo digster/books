@@ -9,15 +9,15 @@
     "Databases",
     "Distributed systems"
   ],
-  "parts": 15,
+  "parts": 16,
   "parts_planned": 17,
   "kinds": {
-    "claim": 3,
+    "claim": 4,
     "mechanism": 9,
     "terrain": 3
   },
-  "words": 92861,
-  "reading_minutes": 531,
+  "words": 97256,
+  "reading_minutes": 556,
   "chapters_covered": {
     "full": 15,
     "condensed": 0,

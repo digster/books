@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~49 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~51 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -76,6 +76,9 @@
           <dt id="g-atomicity">Atomicity</dt>
           <dd>In ACID, not about concurrency: if a transaction cannot complete, all its writes are discarded, so it can safely be retried. The book suggests abortability would be the better word. In the book's glossary, as atomic. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-auditing">Auditing</dt>
+          <dd>Checking data's integrity, ideally end to end and continuously: reading data back, restoring backups, recomputing derived state from an event log. The book's "trust, but verify". See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
+
           <dt id="g-b-tree">B-tree</dt>
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
@@ -127,6 +130,9 @@
           <dt id="g-cas">Compare-and-set</dt>
           <dd>An update that takes effect only if the value is unchanged since it was read, guarding against lost updates in databases without transactions. Unsafe if its condition can read an old snapshot. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-compensating">Compensating transaction</dt>
+          <dd>A later action that corrects a mistake, such as an apology, refund or rebooking, letting a constraint be violated temporarily instead of enforced with coordination. See <a href="16-aiming-for-correctness.html#h-loose">Part&nbsp;16</a>.</dd>
+
           <dt id="g-cep">Complex event processing (CEP)</dt>
           <dd>Searching streams for patterns of events with stored queries that the data flows past, emitting a complex event on a match. Esper and TIBCO StreamBase are examples. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
 
@@ -153,6 +159,9 @@
 
           <dt id="g-coordination-service">Coordination service, ephemeral node</dt>
           <dd>ZooKeeper, etcd and similar: a small replicated store run by consensus, offering linearizable compare-and-set, totally ordered operations (zxid), session-based failure detection and change notifications. An ephemeral node is released automatically when its session times out. See <a href="12-distributed-transactions-and-consensus.html#h-turn-6">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-coordination-avoiding">Coordination-avoiding data system</dt>
+          <dd>A system that keeps integrity without synchronous coordination, tolerating loose constraints fixed afterwards; it can run multi-leader across regions with weak timeliness and strong integrity. See <a href="16-aiming-for-correctness.html#h-loose">Part&nbsp;16</a>.</dd>
 
           <dt id="g-coordinator">Coordinator and participant</dt>
           <dd>In 2PC the coordinator, or transaction manager, runs the protocol and logs the outcome; often a library in the application process (Narayana, JOTM, BTM, MSDTC). The participants are the databases or brokers in the transaction. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
@@ -229,6 +238,9 @@
 
           <dt id="g-encoding">Encoding and decoding</dt>
           <dd>Turning in-memory structures into a self-contained byte sequence for a file or the network, and back. Also called serialization or marshalling, words the book avoids because chapter 7 uses serialization for something else. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-end-to-end">End-to-end argument</dt>
+          <dd>Saltzer, Reed and Clark (1984): some functions, such as duplicate suppression, integrity checking and encryption, can be done completely only by the applications at the endpoints; lower layers can only help. See <a href="16-aiming-for-correctness.html#h-e2e">Part&nbsp;16</a>.</dd>
 
           <dt id="g-epoch">Epoch number</dt>
           <dd>A number that rises with each leader election (ballot in Paxos, view in Viewstamped Replication, term in Raft). One leader per epoch; a leader decides only after a quorum that overlaps the electing quorum reports no higher epoch. See <a href="12-distributed-transactions-and-consensus.html#h-turn-5">Part&nbsp;12</a>.</dd>
@@ -443,6 +455,9 @@
           <dt id="g-memtable">Memtable</dt>
           <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-merkle">Merkle tree</dt>
+          <dd>A tree of hashes over a dataset that lets you prove efficiently that a record belongs to it; used by certificate transparency and distributed ledgers. See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
+
           <dt id="g-message-broker">Message broker</dt>
           <dd>An intermediary that stores messages briefly on their way between processes: it buffers, redelivers, hides addresses, fans out and decouples. Also called a message queue or message-oriented middleware. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
 
@@ -487,6 +502,9 @@
           workings, support for automation, no dependence on any one machine,
           and predictable behaviour. See
           <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-request-id">Operation identifier, request ID</dt>
+          <dd>A unique ID generated by the client and carried through every hop to the database, which executes each ID once; the end-to-end cure for duplicates from retries. See <a href="16-aiming-for-correctness.html#h-e2e">Part&nbsp;16</a>.</dd>
 
           <dt id="g-ot">Operational transformation</dt>
           <dd>The conflict-resolution algorithm behind collaborative editors such as Etherpad and Google Docs, designed for concurrent edits to an ordered list such as a document's characters. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
@@ -580,6 +598,9 @@
           <dd>Deploying a new version a few nodes at a time, so a system that
           tolerates the loss of a machine never has to stop as a whole. See
           <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rowhammer">Rowhammer</dt>
+          <dd>Flipping bits in sound DRAM through particular patterns of memory access, which has been used to break operating system security. See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
 
           <dt id="g-safety-liveness">Safety and liveness</dt>
           <dd>A safety property, such as unique fencing tokens, is broken at a definite moment and cannot be repaired; a liveness property, often worded with "eventually", may hold later. Algorithms keep safety always and promise liveness under conditions. Eventual consistency is a liveness property. See <a href="10-the-trouble-with-distributed-systems.html#h-models">Part&nbsp;10</a>.</dd>
@@ -728,6 +749,9 @@
 
           <dt id="g-clock-kinds">Time-of-day and monotonic clocks</dt>
           <dd>A time-of-day clock gives calendar time since the 1970 epoch and can jump, backwards included, when NTP resets it; it suits timestamps, not durations. A monotonic clock only moves forward and suits timeouts, but its absolute value means nothing and cannot be compared across machines. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-timeliness-integrity">Timeliness and integrity</dt>
+          <dd>Two things "consistency" conflates. Timeliness: seeing an up-to-date state; violations are temporary ("eventual consistency"). Integrity: no corruption, loss or contradiction; violations are permanent ("perpetual inconsistency"). See <a href="16-aiming-for-correctness.html#h-timeliness">Part&nbsp;16</a>.</dd>
 
           <dt id="g-timeout">Timeout</dt>
           <dd>Declaring failure after no response within some time: the usual fault detector, and an ambiguous one, since it cannot tell a dead node from a slow network. Too long delays recovery; too short wrongly declares live nodes dead. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
