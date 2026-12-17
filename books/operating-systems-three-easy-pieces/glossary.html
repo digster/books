@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~39 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~42 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -46,6 +46,12 @@
           each of the book's pieces opens: the abstraction first,
           then the mechanisms and policies that provide it. See <a
           href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-acl">Access control list (ACL)</dt>
+          <dd>A per-object list of exactly who may do what, more
+          precise than permission bits; AFS keeps one per directory.
+          See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
 
           <dt id="g-subtractive-parity">Additive and subtractive parity</dt>
           <dd>Two ways to update parity on a small write: additive
@@ -100,6 +106,13 @@
           is not atomic, which is why two threads lose updates.
           See <a
           href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rename">Atomic <code>rename</code></dt>
+          <dd>Renaming is (usually) atomic with respect to crashes, so
+          writing a temporary file, <code>fsync</code>ing it and
+          renaming it over the original replaces a file all at once.
+          See <a
+          href="15-files-and-directories.html#h-turn-6">Part&nbsp;15</a>.</dd>
 
           <dt id="g-atomicity-violation">Atomicity violation</dt>
           <dd>A concurrency bug in which code assumed to run as one
@@ -378,11 +391,25 @@
           CPU from copying. See <a
           href="13-devices-and-disks.html#h-turn-3">Part&nbsp;13</a>.</dd>
 
+          <dt id="g-directory">Directory, directory tree and pathname</dt>
+          <dd>A directory is a list of (name, inode number) pairs,
+          including <code>.</code> for itself and <code>..</code> for
+          its parent. Nested directories form a tree rooted at
+          <code>/</code>, and an absolute pathname walks it. See <a
+          href="15-files-and-directories.html#h-intro">Part&nbsp;15</a>.</dd>
+
           <dt id="g-dirty">Dirty (modified) bit</dt>
           <dd>Set when a page is written. A dirty page must be written
           back before its frame is reused, so policies prefer
           clean victims. See <a
           href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-dup"><code>dup</code> and shared entries</dt>
+          <dd><code>dup</code> makes a second descriptor for the same
+          open-file-table entry, as <code>fork</code> does for a
+          child, so both share one offset; shells use
+          <code>dup2</code> for redirection. See <a
+          href="15-files-and-directories.html#h-turn-4">Part&nbsp;15</a>.</dd>
 
           <dt id="g-event-loop">Event loop and event handler</dt>
           <dd>A single-threaded structure that waits for events, such
@@ -419,6 +446,19 @@
           every waiter gets in, in order. See <a
           href="10-locks.html#h-turn-5">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-file">File and inode number</dt>
+          <dd>A linear array of bytes the OS stores without
+          interpreting. Its low-level name is a number, the inode (or
+          i-number), which users rarely see. See <a
+          href="15-files-and-directories.html#h-intro">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-fd">File descriptor</dt>
+          <dd>The small per-process integer <code>open</code> returns,
+          a capability used for every later read and write.
+          Descriptors 0, 1 and 2 are standard input, output and error.
+          See <a
+          href="15-files-and-directories.html#h-turn-1">Part&nbsp;15</a>.</dd>
+
           <dt id="g-file-system">File system</dt>
           <dd>The part of the OS that stores files on persistent
           devices, deciding where data goes, recording it in its
@@ -438,6 +478,12 @@
           unused. Under base and bounds, a list of free
           equal-sized slots. See <a
           href="04-address-spaces.html#h-os">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-fsync"><code>fsync</code></dt>
+          <dd>Forces a file's buffered writes to disk and returns when
+          they are done. A new file's directory may need an
+          <code>fsync</code> too. See <a
+          href="15-files-and-directories.html#h-turn-5">Part&nbsp;15</a>.</dd>
 
           <dt id="g-full-stripe-write">Full-stripe write</dt>
           <dd>Writing every data block of a stripe at once, so the
@@ -466,6 +512,13 @@
           at once. In practice the per-node locking usually costs more
           than one list lock. See <a
           href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-hard-link">Hard link, link count and <code>unlink</code></dt>
+          <dd>A second directory entry for the same inode. The inode
+          counts its links; <code>unlink</code> removes one name, and
+          the file is freed when the count reaches zero. Not allowed
+          for directories or across file systems. See <a
+          href="15-files-and-directories.html#h-turn-7">Part&nbsp;15</a>.</dd>
 
           <dt id="g-soft-tlb">Hardware- and software-managed TLB</dt>
           <dd>Whether the hardware walks the page table on a miss
@@ -517,6 +570,12 @@
           <code>out</code>, or ordinary loads and stores to addresses
           the hardware routes to the device. See <a
           href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-inode">Inode and <code>stat</code></dt>
+          <dd>The persistent per-file structure holding its metadata:
+          size, owner, permissions, link count, times and where its
+          blocks are. <code>stat</code> reports it. See <a
+          href="15-files-and-directories.html#h-dirs">Part&nbsp;15</a>.</dd>
 
           <dt id="g-internal-frag">Internal fragmentation</dt>
           <dd>Space wasted inside an allocated unit, such as the
@@ -631,6 +690,12 @@
           memory. See <a
           href="07-beyond-physical-memory.html#h-workloads">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-lseek"><code>lseek</code></dt>
+          <dd>Sets an open file's current offset, from the start, the
+          current position or the end. It changes a variable in kernel
+          memory and does no disk I/O itself. See <a
+          href="15-files-and-directories.html#h-turn-3">Part&nbsp;15</a>.</dd>
+
           <dt id="g-machine-state">Machine state</dt>
           <dd>What a program can read or change while running: its
           address space, its registers (including the program
@@ -692,6 +757,12 @@
           striped arrays, and survives fewer double failures. See <a
           href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
 
+          <dt id="g-mount"><code>mkfs</code> and <code>mount</code></dt>
+          <dd><code>mkfs</code> writes an empty file system onto a
+          device; <code>mount</code> attaches it at a directory, the
+          mount point, so many file systems form one tree. See <a
+          href="15-files-and-directories.html#h-mount">Part&nbsp;15</a>.</dd>
+
           <dt id="g-mlfq">Multi-level feedback queue (MLFQ)</dt>
           <dd>A scheduler of several priority queues that learns a
           job's nature from its behaviour, by five rules:
@@ -728,6 +799,13 @@
           code fragments; address space layout randomization (and
           KASLR for the kernel) answers that. See <a
           href="08-complete-vm-systems.html#h-security">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-open-file-table">Open file table and current offset</dt>
+          <dd>The system-wide table of open files that descriptors
+          point into. Each entry records the file, its access mode, a
+          reference count and the current offset, which reads and
+          writes advance. See <a
+          href="15-files-and-directories.html#h-turn-2">Part&nbsp;15</a>.</dd>
 
           <dt id="g-optimal">Optimal replacement (Belady's MIN)</dt>
           <dd>Evict the page used furthest in the future. Unbuildable,
@@ -795,12 +873,25 @@
           the wakeup/waiting race. See <a
           href="10-locks.html#h-turn-7">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-permission-bits">Permission bits and the superuser</dt>
+          <dd>Read, write and execute rights for a file's owner, its
+          group and everyone else, set with <code>chmod</code>;
+          execute on a directory means it may be entered. The
+          superuser (root) can override them. See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
+
           <dt id="g-persistence">Persistence</dt>
           <dd>The third piece: keeping data safe on devices that
           outlive power and crashes. Unlike processor and memory,
           storage is not given to each program privately; files
           are meant to be shared. See <a
           href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-persistent-memory">Persistent memory (memory-mapped files)</dt>
+          <dd><code>mmap</code>ing a backing file so that loads and
+          stores reach persistent data directly; updates must be made
+          atomic with respect to crashes. See <a
+          href="15-files-and-directories.html#h-code">Part&nbsp;15</a>.</dd>
 
           <dt id="g-polling">Polling and programmed I/O (PIO)</dt>
           <dd>Polling is reading a device's status register in a loop
@@ -1080,6 +1171,12 @@
           caps how many pages a system can use. See <a
           href="07-beyond-physical-memory.html#h-turn-1">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-symlink">Symbolic (soft) link</dt>
+          <dd>A file whose contents are the pathname of another,
+          usable across file systems and for directories; it dangles
+          if its target is removed. See <a
+          href="15-files-and-directories.html#h-turn-8">Part&nbsp;15</a>.</dd>
+
           <dt id="g-sync-primitive">Synchronization primitive</dt>
           <dd>A general tool (lock, condition variable, semaphore)
           built from a few atomic hardware instructions and OS
@@ -1159,6 +1256,13 @@
           far slower than its reference count suggests: RAM isn't
           always RAM. See <a
           href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-tocttou">TOCTTOU</dt>
+          <dd>Time of check to time of use: a gap between validating
+          something and acting on it, during which an attacker changes
+          it, as in a privileged mail server tricked into writing
+          <code>/etc/passwd</code>. See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
 
           <dt id="g-tom-west">Tom West's law</dt>
           <dd>"Not everything worth doing is worth doing well": if a
