@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~57 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~61 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -319,6 +319,13 @@
           more powerful, a power later used for lock-free structures.
           See <a
           href="10-locks.html#h-turn-4">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-compiler-driver">Compiler driver</dt>
+          <dd>What <code>gcc</code> is: a program that runs the steps
+          of compilation in turn, the preprocessor <code>cpp</code>,
+          the compiler proper <code>cc1</code>, the assembler
+          <code>as</code> and the linker <code>ld</code>. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
 
           <dt id="g-cfs">Completely Fair Scheduler (CFS)</dt>
           <dd>Linux's fair-share scheduler from 2.6 until EEVDF began
@@ -769,6 +776,13 @@
           "Big and dumb is better." See <a
           href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-hint">Hint</dt>
+          <dd>In Lampson's sense, information that is often right but
+          may be wrong, so the user must check it. Under Mesa
+          semantics a signal is a hint that the condition changed. See
+          <a
+          href="22-the-appendices.html#h-turn-10">Part&nbsp;22</a>.</dd>
+
           <dt id="g-hot-spare">Hot spare and software RAID</dt>
           <dd>A hot spare is an idle disk ready to replace a failed
           one. Software RAID does the RAID layer's work in the host
@@ -795,6 +809,19 @@
           a client retry after any kind of failure. MKDIR is not. See
           <a
           href="21-nfs-and-afs.html#h-turn-3">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-implicit-information">Implicit information (gray-box inference)</dt>
+          <dd>Learning about another layer of a system without an
+          interface to it, by observing its behaviour: a monitor
+          noticing an OS switch to low-power mode, or an application
+          probing which file blocks are cached. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-information-gap">Information gap</dt>
+          <dd>What a virtual machine monitor cannot know about the OS
+          above it, such as that it is spinning in an idle loop or
+          zeroing a page the monitor already zeroed. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
 
           <dt id="g-bitmap">Inode and data bitmaps</dt>
           <dd>One bit per inode or data block, 0 free and 1 allocated,
@@ -979,12 +1006,40 @@
           memory and does no disk I/O itself. See <a
           href="15-files-and-directories.html#h-turn-3">Part&nbsp;15</a>.</dd>
 
+          <dt id="g-machine-memory">Machine memory and machine frame number</dt>
+          <dd>Under a virtual machine monitor, the real physical
+          memory. The OS maps virtual pages to what it thinks are
+          physical frames; the monitor maps those to machine frames
+          (MFNs) with one table per OS. See <a
+          href="22-the-appendices.html#h-turn-4">Part&nbsp;22</a>.</dd>
+
           <dt id="g-machine-state">Machine state</dt>
           <dd>What a program can read or change while running: its
           address space, its registers (including the program
           counter and stack pointer) and its I/O state, such as
           open files. The inventory that defines a process. See <a
           href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-machine-switch">Machine switch</dt>
+          <dd>A virtual machine monitor's context switch between
+          operating systems: save one OS's whole machine state,
+          privileged hardware state included, restore another's, and
+          jump to its saved program counter. See <a
+          href="22-the-appendices.html#h-turn-1">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-makefile">Makefile rule</dt>
+          <dd><i>target: prerequisites</i>, then commands, each line
+          starting with a tab. <code>make</code> rebuilds a target
+          that is missing or older than any of its prerequisites, so
+          only what an edit affects is recompiled. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-man-sections">Man page sections</dt>
+          <dd>The numbered divisions of the manual: commands in
+          section 1, system calls in section 2. <code>man</code>
+          returns the lowest-numbered match, so <code>man kill</code>
+          finds the command, not <code>kill(2)</code>. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
 
           <dt id="g-mechanism-policy">Mechanism and policy</dt>
           <dd>A mechanism is how the OS does something, such as
@@ -1058,6 +1113,14 @@
           device; <code>mount</code> attaches it at a directory, the
           mount point, so many file systems form one tree. See <a
           href="15-files-and-directories.html#h-mount">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-monitor">Monitor (concurrency)</dt>
+          <dd>A class in which only one thread may be active at a
+          time: every method implicitly takes the monitor lock, and
+          condition variables inside it let threads wait. Brinch
+          Hansen, then Hoare, in the early 1970s; Java's synchronized
+          methods are one form. See <a
+          href="22-the-appendices.html#h-ratchet-2">Part&nbsp;22</a>.</dd>
 
           <dt id="g-mlfq">Multi-level feedback queue (MLFQ)</dt>
           <dd>A scheduler of several priority queues that learns a
@@ -1167,6 +1230,13 @@
           dirty and reference (accessed) bits. x86's has no
           separate valid bit: P=0 just traps. See <a
           href="06-paging.html#h-memtrace">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-paravirtualization">Para-virtualization</dt>
+          <dd>Running an operating system modified to cooperate with
+          the monitor beneath it, giving up full transparency for
+          efficiency. The term is credited to Denali (2002); Xen
+          showed overheads near native. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
 
           <dt id="g-parallelization">Parallelization</dt>
           <dd>Turning a single-threaded program into one that does its
@@ -1443,6 +1513,14 @@
           without unbounded memory. See <a
           href="20-distributed-systems.html#h-turn-3">Part&nbsp;20</a>.</dd>
 
+          <dt id="g-shadow-page-table">Shadow page table</dt>
+          <dd>A page table the monitor keeps for each process, mapping
+          virtual addresses straight to machine pages, installed in
+          place of the OS's own table when the hardware walks page
+          tables itself. The monitor must track every change the OS
+          makes. See <a
+          href="22-the-appendices.html#h-turn-6">Part&nbsp;22</a>.</dd>
+
           <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
           <dd>Run the shortest job first; with preemption, run the job
           with the least time remaining (shortest
@@ -1477,6 +1555,14 @@
           disk is never inconsistent, without a journal, at the cost
           of intricate per-structure rules. See <a
           href="17-crash-consistency.html#h-other">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-vmm-soft-tlb">Software TLB (in a monitor)</dt>
+          <dd>Disco's table of every translation an OS has tried to
+          install, with the virtual-to-machine mapping the monitor
+          substituted. A later miss on the same page is served without
+          running the OS. Not to be confused with a software-managed
+          TLB. See <a
+          href="22-the-appendices.html#h-turn-5">Part&nbsp;22</a>.</dd>
 
           <dt id="g-spin-lock">Spin lock</dt>
           <dd>A lock whose waiters loop, testing it, until it is free.
@@ -1526,6 +1612,14 @@
           See <a
           href="21-nfs-and-afs.html#h-turn-1">Part&nbsp;21</a>.</dd>
 
+          <dt id="g-static-dynamic-lib">Static and dynamic libraries</dt>
+          <dd>A static library (<code>.a</code>) is copied into the
+          executable by the linker; a dynamic one (<code>.so</code>)
+          is referenced and linked in by the loader at run time,
+          saving disk space and letting programs share it in memory.
+          See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
           <dt id="g-static-reloc">Static relocation</dt>
           <dd>Rewriting a program's addresses in software, by the
           loader, before it runs. It gives no protection and makes
@@ -1571,6 +1665,13 @@
           being root rarely. See <a
           href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-supervisor-mode">Supervisor mode</dt>
+          <dd>A MIPS processor mode between user and kernel: no
+          privileged instructions, but access to a little more memory.
+          Disco ran guest operating systems in it to protect their
+          data from their own processes. See <a
+          href="22-the-appendices.html#h-turn-3">Part&nbsp;22</a>.</dd>
+
           <dt id="g-swap">Swap space</dt>
           <dd>A region of disk, read and written in page-sized units,
           where pages that are not in memory are kept. Its size
@@ -1589,6 +1690,14 @@
           support, to make critical sections atomic or to let
           threads wait. See <a
           href="09-threads-and-races.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-synchronized">Synchronized method</dt>
+          <dd>Java's monitor: a method marked
+          <code>synchronized</code> runs holding the object's lock.
+          Original Java gave each such object one condition variable,
+          used with <code>wait()</code>, <code>notify()</code> and
+          <code>notifyAll()</code>. See <a
+          href="22-the-appendices.html#h-java">Part&nbsp;22</a>.</dd>
 
           <dt id="g-system-call">System call</dt>
           <dd>The controlled way a program asks the OS for something.
@@ -1649,6 +1758,12 @@
           instance to keep memory-hungry threads from thrashing. See
           <a
           href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-thundering-herd">Thundering herd</dt>
+          <dd>The cost of a broadcast that wakes many waiting threads
+          when only one can proceed: each pays a context switch to
+          recheck and block again. See <a
+          href="22-the-appendices.html#h-turn-11">Part&nbsp;22</a>.</dd>
 
           <dt id="g-time-sharing">Time sharing and space sharing</dt>
           <dd>Sharing a resource by turns (the processor) or by
@@ -1780,6 +1895,14 @@
           program can see or print is virtual. See <a
           href="04-address-spaces.html#h-dialogue">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-vmm">Virtual machine monitor (hypervisor)</dt>
+          <dd>Software beneath one or more operating systems that
+          gives each the illusion of controlling the machine while
+          itself multiplexing the hardware: "an operating system for
+          operating systems", built by extending limited direct
+          execution. See <a
+          href="22-the-appendices.html#h-vmm">Part&nbsp;22</a>.</dd>
+
           <dt id="g-vruntime">Virtual runtime (vruntime)</dt>
           <dd>CFS's per-process count of run time, scaled by 1,024
           over the process's weight; the process with the least
@@ -1873,6 +1996,13 @@
           Fletcher's two running sums and the CRC's polynomial
           remainder catch far more. See <a
           href="19-data-integrity.html#h-item-2">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-xv6">xv6</dt>
+          <dd>MIT's small teaching kernel, a port of an early UNIX,
+          used in the book for a real device driver and for kernel
+          projects: system calls, schedulers, copy-on-write, threads,
+          and file systems with extents, FFS and journaling. See <a
+          href="22-the-appendices.html#h-xv6">Part&nbsp;22</a>.</dd>
 
           <dt id="g-yield">Yield</dt>
           <dd>A system call by which a thread gives up the processor,
