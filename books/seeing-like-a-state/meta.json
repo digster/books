@@ -9,17 +9,17 @@
     "Development",
     "History"
   ],
-  "parts": 2,
+  "parts": 3,
   "parts_planned": 11,
   "kinds": {
-    "claim": 1,
+    "claim": 2,
     "mechanism": 1,
     "terrain": 0
   },
-  "words": 11112,
-  "reading_minutes": 63,
+  "words": 14422,
+  "reading_minutes": 82,
   "chapters_covered": {
-    "full": 2,
+    "full": 3,
     "condensed": 0,
     "folded": 0,
     "read_it": 0
