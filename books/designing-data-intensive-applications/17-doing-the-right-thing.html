@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 17 · Doing the right thing — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The last section of chapter 12 of Designing Data-Intensive Applications: the ethics of predictive analytics and of tracking, the case that data systems built by engineers can harm people, and the book's closing summary.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 17 of 17</span><span>claim</span><span>covers chapter 12 from p. 533, and its summary</span><span>~22 min</span>
+      </p>
+
+      <h1 id="h-title">Doing the right thing: predictions, surveillance and responsibility</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 15 and 16 laid out the author's view of how data systems
+        should be built. This last part covers the chapter's final section,
+        which asks what they should be built for, and the chapter's summary,
+        which closes the book. It assumes nothing technical; it does assume
+        the derived datasets of <a href="15-unbundling-the-database.html">Part
+        15</a>, since those are what it worries about.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-step-back">A step back</a></li>
+            <li><a href="#h-joints">The joint map: two ways data harms people</a></li>
+            <li><a href="#h-predictive">Predictive analytics</a></li>
+            <li><a href="#h-walk">The case walked: credit scores in hiring</a></li>
+            <li><a href="#h-contrast">The contrast: forecasting the weather</a></li>
+            <li><a href="#h-privacy">Privacy and tracking</a></li>
+            <li><a href="#h-remedy">Pollution, law and a change of culture</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+            <li><a href="#h-close">How the chapter, and the book, close</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-step-back">A step back</h3>
+
+        <p>Having spent the book weighing architectures, the author says one
+        fundamental part of the discussion has been left out. Any system exists for some purpose, perhaps only to make money, and has consequences,
+        intended and not, that reach well beyond it. Engineers are responsible
+        for considering them and for deciding what kind of world they want to
+        live in. Many datasets are about people, their behaviour, interests and
+        identity, and must be handled with humanity and respect, since users are people, and human dignity comes first. Codes such as the ACM's Software
+        Engineering Code of Ethics and Professional Practice exist but are
+        rarely discussed, applied or enforced, and engineers and product
+        managers can be cavalier about privacy and harm. Technology, the book holds, is neither good nor bad on its own, a search engine no more than a gun; its use and its effects on people are what count, and that
+        responsibility does not stop at the engineer's desk. Reasoning about
+        ethics is hard, and too important to skip.</p>
+
+        <h3 id="h-joints">The joint map: two ways data harms people</h3>
+
+        <p>The book does not set out its argument as conditions. The four
+        joints below are this page's decomposition of its two sections,
+        predictive analytics and privacy and tracking, taken in the book's
+        order; the numbering is the page's.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">Decisions about individuals</span>
+            <p>The system predicts something about a particular person, such
+            as whether they will reoffend, default or claim, and the prediction
+            decides something in their life.</p>
+          </li>
+          <li id="j2">
+            <span class="joint-name">Opaque inference from a biased past</span>
+            <p>The rule is learned from data, not written down; it may track
+            protected traits through proxies, judges people by others who seem
+            similar, and cannot easily be explained.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">No recourse, and loops</span>
+            <p>Nobody is clearly accountable, wrong data is nearly impossible
+            to correct, and the decision can feed back into the data that
+            produced it.</p>
+          </li>
+          <li id="j4">
+            <span class="joint-name">Collection without real consent</span>
+            <p>Behaviour is tracked as a side effect of using a service, for
+            purposes the user does not understand and cannot negotiate, so the collector, not the person, comes to decide what is revealed.</p>
+          </li>
+        </ol>
+
+        <p>On this page's reading the first three are <b>conjunctive</b>, each
+        needed for the harm of automated decisions that the predictive-analytics
+        section describes, and the fourth is a separate harm, of collection
+        itself, which the privacy section argues stands even without any
+        decision. Either branch is enough for the conclusion that engineers must
+        act. The load-bearing joint in the first branch, again this page's
+        judgment, is <b>the first</b>, and the book itself supplies the
+        contrast: forecasting weather or the course of an epidemic, it says, is one thing, and predicting a person's behaviour quite another.</p>
+
+        <h3 id="h-predictive">Predictive analytics</h3>
+
+        <p><b>Joint 1.</b> Predictive analytics was a large part of the "Big
+        Data" hype. Payment networks want to stop fraud, banks to avoid bad
+        loans, airlines to avoid hijackings, employers to avoid bad hires, and
+        to each a missed opportunity costs little next to lending to a defaulter or hiring the wrong person, so when in doubt they say no. As algorithmic
+        decisions spread, someone labelled risky, rightly or wrongly, may meet
+        that no again and again, shut out of jobs, flights, insurance, rented
+        homes and financial services, a constraint on freedom that has been
+        called "algorithmic prison". Where justice presumes innocence, automated
+        systems can exclude a person from society with no proof of guilt and hardly any way to appeal.</p>
+
+        <p><b>Joint 2.</b> Algorithms are not necessarily better or worse than
+        people, who have biases of their own and can institutionalize
+        discrimination, and some hope data-based decisions will be fairer to
+        people the old system overlooked. But predictive systems do not just
+        automate a human's rules; they infer the rules from data, and the
+        patterns they learn are opaque: a correlation may be there without anyone
+        knowing why. A systematic bias in the input will most likely be learned
+        and amplified. Anti-discrimination law forbids treating people
+        differently by protected traits such as age, gender, ethnicity, belief, sexuality or disability, but other data correlates with them: in
+        racially segregated neighbourhoods, a postal code or even an IP address
+        strongly predicts race. Believing that biased data can produce fair
+        output is, the book says, ridiculous when put plainly, yet proponents of
+        data-driven decisions often seem to imply it, an attitude satirized as
+        "machine learning is like money laundering for bias". Predictive systems
+        extrapolate from the past, and if the past discriminated, they codify
+        it; a better future needs moral imagination, which only humans can
+        supply. In the book's words, "Data and models should be our tools, not our masters."</p>
+
+        <p><b>Joint 3.</b> A human who errs can be held to account and the
+        decision appealed. Who is accountable when an algorithm errs, when an autonomous car crashes, when a credit model discriminates
+        by race or religion, when a judge asks how a model decided? Credit
+        rating agencies are the old precedent, and the book uses them as a
+        contrast: a credit score rests on relevant facts about a person's own
+        borrowing, and errors can be corrected, if not easily. Machine-learning
+        scores use far wider inputs and are far more opaque. A credit score asks
+        how you behaved in the past; predictive analytics asks how people who resemble you have behaved, which is stereotyping, for instance by your address, which stands in closely for race and class. People get put in
+        the wrong bucket, and if the data is wrong, recourse is almost
+        impossible. Statistics adds its own error: if life expectancy is 80, you
+        are not expected to die on your 80th birthday, and a correct distribution
+        says little about one person, just as a prediction may be wrong for an
+        individual. Blind faith in data-driven decisions, the book says, is not
+        just delusional but dangerous; we need algorithms that are accountable
+        and transparent, ways to avoid reinforcing bias, and ways to fix them
+        when they err. Data can also be turned against people: the analytics
+        that could target aid at those who need it are used by predatory
+        businesses to find vulnerable people and sell them high-cost loans and
+        worthless degrees.</p>
+
+        <p>Feedback loops make it worse. Recommendation systems that predict
+        what people want to see can show them only what they already agree
+        with, breeding echo chambers of stereotype, misinformation and
+        polarization, whose effect on election campaigns the book says is already
+        visible. Where predictions affect lives, self-reinforcing loops are
+        especially pernicious, and the case below walks the book's example. Not
+        every loop can be foreseen, but many can by <b>systems thinking</b>,
+        considering the whole system, people included, and asking whether it
+        amplifies differences between people, making the rich richer and the poor
+        poorer, or works against injustice, and watching for unintended
+        consequences even with good intentions.</p>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">Credit scores in hiring, joint by joint</h3>
+          <p>The case is the book's, which takes it from Cathy O'Neil's
+          <i>Weapons of Math Destruction</i>. Running it through the joints,
+          and the scores in the run, are this page's: a toy model in which a
+          missed month costs 40 points, a paid month earns 5, and employers
+          screen below 650. It was executed, and illustrates the mechanism, not
+          real credit scoring.</p>
+          <ol>
+            <li><strong>Joint 1, a decision about you.</strong> An employer
+            screens applicants by credit score. You are a good worker with a
+            good score, <span class="val">660</span>.</li>
+            <li><strong>Joint 2, inference by proxy.</strong> The score is used
+            as a proxy for reliability at work, which it was never built to
+            measure. A misfortune outside your control, an illness or a family
+            emergency, makes you miss payments, and the score falls to
+            <span class="val">620</span>, below the screen.</li>
+            <li><strong>Joint 3, no recourse, and the loop.</strong> Unable to
+            get work, you miss more payments; each month the score drops again,
+            and each drop makes work harder to find. In the run:
+            <span class="val">660, 620, 580, 540, 500, 460, 420</span>. Nothing
+            in the system records that the cause was misfortune, and nobody owns
+            the outcome.</li>
+            <li><strong>Joint 4, collection.</strong> The score itself is built
+            from behaviour you did not consciously report to the employer,
+            gathered by agencies whose terms you never negotiated.</li>
+            <li><strong>The outcome.</strong> A downward spiral, which the book
+            describes as resting on poisonous assumptions dressed up as
+            mathematical rigour. In the same run without the screen, the worker
+            is hired on merit after the first bad month and the score recovers:
+            <span class="val">660, 620, 625, 630, 635, 640, 645</span>.</li>
+          </ol>
+        </div>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">Forecasting the weather: every joint but the first</h3>
+          <p>The contrast is the book's own, stated in a sentence: using data to forecast weather or the course of an epidemic is a different matter
+          from predicting individuals. Run through the same joints, it keeps
+          everything but the first.</p>
+          <ol>
+            <li><strong>Joint 1, absent.</strong> The forecast is about a city's
+            weather, or a disease's spread through a population, not about
+            whether a particular person is a risk.</li>
+            <li><strong>Joint 2, present.</strong> The models are learned from
+            past data and are often opaque, and the past may mislead them.</li>
+            <li><strong>Joint 3, present in part.</strong> A wrong forecast has
+            no one clearly accountable, and nobody can appeal it.</li>
+            <li><strong>The outcome.</strong> Nobody is placed in an algorithmic
+            prison. A wrong forecast inconveniences everyone a little and singles
+            out no one, which is why the book treats it as one thing and
+            predicting people as another.</li>
+          </ol>
+          <p>This page adds that the line is not absolute: the book's own
+          example of recommendation echo chambers harms people without judging
+          any one of them, through the loop alone.</p>
+        </div>
+
+        <h3 id="h-privacy">Privacy and tracking</h3>
+
+        <p><b>Joint 4.</b> Collection raises its own problems. A system that
+        stores what a user deliberately enters, to be processed as they want,
+        serves them: the user is the customer. Tracking as a side effect of other
+        activity is different, because the service acquires interests of its own.
+        Some tracking serves users: clicks improve search ranking,
+        "people who liked X also liked Y" helps discovery, A/B tests improve the
+        interface. But where advertising pays, advertisers are the customers,
+        tracking grows more detailed, analysis more far-reaching, and profiles
+        are kept long for marketing; the user gets the service free and is nudged to use it as much as possible, for the advertisers' benefit. The book
+        names this relationship <b>surveillance</b>.</p>
+
+        <p>It proposes a thought experiment: replace "data" with
+        "surveillance" in familiar phrases, surveillance-driven organizations,
+        real-time surveillance streams, surveillance warehouses, surveillance
+        scientists, and see if they still sound good. It admits this is unusually
+        polemical for a book it jokingly retitles "Designing
+        Surveillance-Intensive Applications", but says strong words are needed:
+        in making software "eat the world", we have created the largest apparatus of mass surveillance there has ever been, heading toward an Internet of Things in
+        which every inhabited space holds an internet-connected microphone,
+        smartphones, smart TVs, voice assistants, baby monitors, even toys with
+        cloud speech recognition, many with terrible security. The most
+        repressive regimes could only dream of a microphone in every room and a
+        tracking device in every pocket; we accept it willingly, the difference
+        being that corporations collect the data. Not all collection is
+        surveillance, but the lens shows the relationship. Why accept it? Perhaps
+        you have nothing to hide, which means you fit existing power structures,
+        are not a marginalized minority, and need not fear persecution, and not
+        everyone is so fortunate. Perhaps the purpose seems benign, better
+        recommendations and marketing, but combined with predictive analytics it
+        is less so: car insurance premiums are already tied to in-car trackers and
+        health coverage to fitness trackers, and the motion sensor in a
+        smartwatch can be used to infer what its wearer types, passwords
+        included, with fair accuracy.</p>
+
+        <p>The defence is consent: users chose the service and accepted its terms,
+        and get value in return. The book's objections: users know little of what
+        data they supply or how it is kept and processed, privacy policies obscure
+        more than they reveal, and so consent is not meaningful; one user's data
+        reveals things about others who agreed to nothing; and the derived
+        datasets of Part III, combining a whole user base with tracking and outside
+        data, are exactly what nobody can understand. The exchange is one-way,
+        with no negotiation over what is given and what received; the terms are
+        the service's, drawing here on Shoshana Zuboff's work on surveillance
+        capitalism. Declining is not free either: a service regarded as essential
+        for social participation is effectively mandatory, as smartphones,
+        Facebook and Google had become in most Western societies, and network
+        effects add a social cost to abstaining. Only the privileged, with time to
+        read policies and the means to forgo social or professional
+        opportunities, can opt out; for others surveillance is inescapable.</p>
+
+        <p>The book rejects the claim that "privacy is dead" because people
+        share their lives on social media. Privacy is not secrecy but the freedom
+        to choose what to reveal to whom, a decision right over where to sit
+        between secrecy and transparency, part of autonomy. Surveillance does not
+        so much erode that right as transfer it to the collector: "trust us to do
+        the right thing" hands the decision to the company, which keeps most of
+        what it learns secret, because revealing it would seem creepy and would
+        harm a business built on knowing more than rivals. Intimate facts surface
+        only indirectly, as ad targeting for, say, people with a particular
+        illness; even if no one is reidentified, people have lost the choice of
+        disclosing it. Companies manage the perception of creepiness rather than
+        its substance, and even that badly: a correct fact can still revive
+        painful memories. Data can be wrong, unwanted or inappropriate, judgments
+        algorithms cannot make unless built to respect human needs, so engineers
+        must be humble and plan for such failings. Privacy settings that limit
+        what other users see are a start, but the service itself keeps unfettered
+        access and usually grants itself broad rights to analyze internally. Such
+        a transfer of privacy rights is historically unprecedented: surveillance
+        used to be expensive and manual, and trusted relationships such as doctor
+        and patient or lawyer and client were bound by ethics, law and
+        regulation.</p>
+
+        <p>Behavioural data is sometimes called "data exhaust", waste that
+        analytics recycles. The book reverses the picture: if advertising pays
+        for a service, behavioural data is its core asset, and the application
+        is bait for feeding personal information into the machine, exploiting the
+        creativity and relationships people express there. Data brokers, a
+        secretive industry buying, aggregating, inferring and reselling personal
+        data, mostly for marketing, show its value, as do startups valued by
+        "eyeballs". Governments want it too, by secret deal, coercion, legal
+        compulsion or theft; it is sold off in bankruptcies; and breaches are
+        frequent. Critics have called it a "toxic asset", or "hazardous
+        material", and collecting it means weighing its benefits against its
+        falling into the wrong hands: criminals, hostile intelligence services,
+        leaking insiders, unscrupulous future management, or a future government
+        that compels its disclosure. Bruce Schneier's warning, quoted in the
+        book, is that "it is poor civic hygiene to install technologies that could
+        someday facilitate a police state". Knowledge is power, and scrutinizing
+        others while escaping scrutiny is one of its most important forms; that is
+        why totalitarian governments want surveillance, and why technology
+        companies, though not seeking political power, hold a great deal of it,
+        largely beyond public oversight.</p>
+
+        <h3 id="h-remedy">Pollution, law and a change of culture</h3>
+
+        <p>The book compares the information age with the Industrial Revolution,
+        which brought growth and, in the long run, better living standards, along
+        with dreadful air and water pollution, owners in splendour and workers in
+        bad housing and long harsh hours, and child labour, including in mines.
+        Safeguards came slowly, environmental rules, workplace safety, the end
+        of child labour, food inspection; they raised the cost of business, and
+        society benefited hugely, and few would go back. Data collection is one of
+        the information age's equivalent problems. Bruce Schneier put it that
+        "data is the pollution problem of the information age", with privacy the
+        environmental challenge, and that our grandchildren will judge how we
+        handled it. The book adds: "We should try to make them proud."</p>
+
+        <p>Law might help. The 1995 European Data Protection Directive required
+        personal data to be "collected for specified, explicit and legitimate
+        purposes", not processed incompatibly with them, and adequate, relevant and
+        not excessive for them. The book doubts its effectiveness online, since it
+        contradicts Big Data's philosophy of collecting as much as possible,
+        combining datasets and exploring for unforeseen uses, and notes that
+        updated regulation was being developed. Companies call regulation a
+        burden on innovation, and the book grants some justice in that: shared
+        medical data carries privacy risks and might also save lives through
+        better diagnosis and treatment, and over-regulation could block such
+        breakthroughs. The balance is hard.</p>
+
+        <p>What it calls for most is a change of culture: stop treating users as
+        metrics to optimize and remember that they are people owed respect,
+        dignity and agency; self-regulate collection and processing to keep the
+        trust of those who depend on our software; explain to users what happens to their data instead of keeping them in the dark; and leave each person in
+        control of their own data rather than taking it by surveillance. That
+        control is like a national park: unprotected, it will be destroyed in a
+        tragedy of the commons. Ubiquitous surveillance is not inevitable, it
+        says, and can still be stopped. How is open, but two starts are
+        concrete: do not keep data forever, but purge it once it is no longer
+        needed, a tension with immutability that the book thinks can be solved;
+        and enforce access control by cryptographic protocols rather than by
+        policy alone.</p>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>Uses in lending, insurance, hiring and criminal justice; "algorithmic prison" from a 2014 <i>Atlantic</i> essay.</td><td class="evidence">description; journalism</td><td>Uncontested as description; the scale of exclusion is asserted, not measured.</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>Proxy variables such as postal codes; journalism on algorithmic bias; Cegłowski's satire; O'Neil.</td><td class="evidence">argument; journalism; a popular book</td><td>The mechanism is sound; the book cites no study quantifying a specific system's bias.</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>O'Neil's credit-score feedback loop; the contrast with correctable credit reports; Angwin on accountability; life-expectancy arithmetic.</td><td class="evidence">illustrative case; argument</td><td>Convincing as a mechanism; the example is a scenario, not a documented life.</td></tr>
+              <tr><th scope="row"><a href="#j4">4</a></th><td>Zuboff on surveillance capitalism; Schneier's <i>Data and Goliath</i>; a US Senate staff report on data brokers; IoT security reporting; a smartwatch keystroke study.</td><td class="evidence">scholarship; government report; research</td><td>The strongest-sourced joint; the normative step, calling it surveillance, is argued, and admitted to be polemical.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><b>How the cases were selected.</b> To show harm, and the book says
+        so: the surveillance thought experiment is announced as polemic. Its
+        sources lean toward critics, O'Neil, Zuboff, Schneier, Cegłowski, and
+        the industry's own case appears mainly as the consent argument, which
+        the book answers, and the medical-data concession. That is honest for an
+        argument meant to persuade engineers to think about consequences, not to
+        weigh them precisely. <b>What the claim buys and pays.</b> It buys
+        attention: a technical book ending by asking its readers to care about
+        the people in the data. It pays in specificity, since it offers few
+        concrete practices beyond purging data and cryptographic access control,
+        and leaves "how" as an open question.</p>
+
+        <h3 id="h-close">How the chapter, and the book, close</h3>
+
+        <p>The summary retraces the chapter. No single tool serves every use, so
+        applications compose several, integrated by batch and stream processing
+        that let changes flow from systems of record to derived ones, indexes,
+        views, models and summaries, asynchronously and loosely coupled so that
+        a fault in one place does not spread. Expressing dataflow as
+        transformations makes evolution and recovery a matter of rerunning code
+        over the input. These are what databases already do inside, hence
+        unbundling. Derived state can be observed, and observed again downstream,
+        all the way to the user's screen, for interfaces that update live and
+        work offline. Integrity can be kept at scale without distributed
+        transactions, by end-to-end operation IDs and asynchronous constraint
+        checks, where clients wait for the check or proceed and risk an apology,
+        which fits how businesses work; most coordination can be avoided, and
+        audits catch corruption. Finally, data can do good and significant harm:
+        hard-to-appeal decisions, discrimination and exploitation, normalized
+        surveillance, exposed intimate information, breaches, and well-meant uses
+        with unintended effects. The book's last words ask engineers to remember
+        their responsibility to work toward "a world that treats people with humanity and respect", and hope we can work toward it together.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Moral, plain and openly persuasive, a change of key the author marks
+        himself. The analytical apparatus of the rest of the book gives way to
+        quotation and metaphor, algorithmic prison, money laundering for bias,
+        toxic assets, pollution, a national park. The register stays humane
+        rather than shrill: it concedes the case for medical data, admits its
+        polemic, and addresses engineers as people who can choose, ending the
+        whole book on hope rather than on a technical point.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Established, by argument and by the sources it draws on: that
+        learned models can reproduce bias through proxies, that statistical
+        predictions err for individuals, that consent to opaque tracking is
+        not meaningful in the ordinary sense, and that collected data carries
+        risks beyond its first use. Asserted: that engineers share
+        responsibility for downstream harms, that ad-funded tracking is fairly
+        called surveillance, and that a culture shift and self-regulation are
+        the way forward. These are moral claims, and the book argues them
+        rather than proving them, as it must; its evidence is drawn mostly from
+        critics, which suits its purpose and narrows its view.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The "updated regulations" the book mentions were the EU's General
+        Data Protection Regulation, adopted in 2016 and applied from 2018,
+        which replaced the 1995 Directive the book quotes and added, among other
+        things, the right to erasure that Part 14's notes discuss. Regulation of
+        the automated decisions in the book's first section followed: the EU's
+        AI Act entered into force on 1 August 2024 and treats AI systems that
+        assess creditworthiness or screen job applicants as high-risk, subject to
+        stricter obligations
+        (<a href="https://commission.europa.eu/news/ai-act-enters-force-2024-08-01_en">European
+        Commission</a>). Both of this part's main cases, credit and hiring, now
+        fall under it.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>The book ends here. From this part: engineers are responsible for
+        what their systems do to people; automated predictions about
+        individuals can imprison, discriminate through proxies, escape
+        accountability and feed on themselves; tracking without meaningful
+        consent transfers privacy rights to companies and makes data a toxic
+        asset; and the remedies on offer are law, self-regulation, purging and
+        cryptographic access control, and a change of culture. The
+        afterword weighs the book as a whole.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="16-aiming-for-correctness.html"><span class="dir">Previous</span><span class="lbl">Part 16 · Aiming for correctness</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

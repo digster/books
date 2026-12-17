@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~51 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~52 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -66,6 +66,9 @@
 
           <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
           <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-algorithmic-prison">Algorithmic prison</dt>
+          <dd>Being systematically excluded from jobs, travel, insurance, housing or finance because algorithms label a person risky, rightly or wrongly, with little chance of appeal. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
 
           <dt id="g-anti-entropy">Anti-entropy and read repair</dt>
           <dd>Two ways a leaderless store repairs stale replicas: a reader that sees an old version writes the newer one back (read repair), and a background process copies missing data between replicas in no particular order (anti-entropy). See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
@@ -174,6 +177,9 @@
 
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-toxic-asset">Data exhaust, toxic asset</dt>
+          <dd>Behavioural data called worthless exhaust is, the book argues, an ad-funded service's core asset; critics call it a toxic asset or hazardous material because of the harm if it leaks, is sold or is seized. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
 
           <dt id="g-data-integration">Data integration</dt>
           <dd>Combining several specialized data systems into one application so that data ends up in the right form in all the right places, which the book argues is best done by deriving data from an ordered log. See <a href="15-unbundling-the-database.html#h-integration">Part&nbsp;15</a>.</dd>
@@ -296,6 +302,9 @@
 
           <dt id="g-federated">Federated database, polystore</dt>
           <dd>One query interface over several storage engines, such as PostgreSQL's foreign data wrappers: unifying reads. See <a href="15-unbundling-the-database.html#h-unbundling">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-feedback-loop">Feedback loop</dt>
+          <dd>A prediction that changes the data it is based on, as when a falling credit score blocks employment, which lowers the score further; or recommendations that narrow what people see into echo chambers. See <a href="17-doing-the-right-thing.html#h-walk">Part&nbsp;17</a>.</dd>
 
           <dt id="g-fencing-token">Fencing token</dt>
           <dd>A number that rises with each grant of a lock or lease, sent with every write so the resource can reject writes from a holder whose grant has been superseded. ZooKeeper's zxid or cversion can serve. See <a href="10-the-trouble-with-distributed-systems.html#h-walk">Part&nbsp;10</a>.</dd>
@@ -537,14 +546,23 @@
           <dt id="g-predicate-lock">Predicate lock and index-range lock</dt>
           <dd>A predicate lock covers every object matching a search condition, including ones not yet written, which is what stops phantoms. Because checking many of them is slow, databases approximate them with index-range (next-key) locks on a larger, simpler range, such as all bookings for one room. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
+          <dt id="g-predictive-analytics">Predictive analytics</dt>
+          <dd>Predicting things about people, such as reoffending, default or insurance claims, from data, and deciding on that basis. The book separates it from forecasting weather or disease, which judges no individual. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
+
           <dt id="g-pregel">Pregel, bulk synchronous parallel</dt>
           <dd>Iterative graph processing in rounds: each vertex keeps state and processes messages sent to it in the last round. Implemented by Giraph, GraphX and Gelly; checkpointed between rounds. See <a href="13-batch-processing.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-privacy">Privacy</dt>
+          <dd>Not secrecy but a decision right: each person choosing what to reveal to whom. Surveillance transfers that right to the collector. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
 
           <dt id="g-process-pause">Process pause, stop-the-world</dt>
           <dd>A thread halted at an arbitrary point, by garbage collection that stops every thread, VM suspension, context switching, paging, synchronous I/O or SIGSTOP, then resumed unaware of the gap. Garbage collection pauses have lasted minutes. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
 
           <dt id="g-property-graph">Property graph</dt>
           <dd>A graph whose vertices and edges each carry an ID and key–value properties, and whose edges carry a label and know their tail and head vertices, as in Neo4j, Titan and InfiniteGraph, queried with Cypher. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-proxy">Proxy discrimination</dt>
+          <dd>A model that never sees a protected trait but learns it through correlated data, such as postal code standing in for race, and so reproduces past discrimination. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
 
           <dt id="g-query-optimizer">Query optimizer</dt>
           <dd>The part of a database that decides how to execute a declarative query: which indexes, which join methods, in what order. The book's key insight: built once, it serves every application. See <a href="02-data-models-and-query-languages.html#h-rel">Part&nbsp;2</a>.</dd>
@@ -719,6 +737,9 @@
           <dt id="g-strict-serializability">Strict serializability</dt>
           <dd>Serializability and linearizability together, also called strong one-copy serializability (strong-1SR). Two-phase locking and actual serial execution usually provide it; serializable snapshot isolation does not. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-surveillance">Surveillance</dt>
+          <dd>The book's word for tracking users as a side effect of a service, chiefly for advertisers, whose interests come first. Its test: swap "surveillance" for "data" in familiar phrases. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
+
           <dt id="g-unbounded-delay">Synchronous and asynchronous networks</dt>
           <dd>A synchronous network, like a telephone circuit, reserves bandwidth along the route and so has bounded delay; ISDN gives a call 16 bits every 250 microseconds. Asynchronous packet networks such as Ethernet and IP queue packets and have unbounded delay, the price of using links fully. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
 
@@ -730,6 +751,9 @@
 
           <dt id="g-system-of-record">System of record and derived data</dt>
           <dd>A system of record, or source of truth, holds the authoritative copy, each fact once; derived data (caches, indexes, materialized views, recommendations) is computed from it and can be rebuilt. The distinction depends on how a tool is used, not on the tool. See <a href="13-batch-processing.html#h-derived">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-systems-thinking">Systems thinking</dt>
+          <dd>Analysing the whole system, people included, to foresee how it responds and whether it amplifies differences or counters injustice. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
 
           <dt id="g-tail-latency">Tail latency, and its amplification</dt>
           <dd>Tail latencies are the high percentiles of response time. When
