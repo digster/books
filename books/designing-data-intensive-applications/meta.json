@@ -1,0 +1,34 @@
+{
+  "slug": "designing-data-intensive-applications",
+  "title": "Designing Data-Intensive Applications",
+  "author": "Martin Kleppmann",
+  "year": 2017,
+  "edition": "O'Reilly Media, first edition, March 2017 (ebook, first release of 1 March 2017); page numbers from the print edition's contents. A second edition, with Chris Riccomini, followed in 2026 and is not covered",
+  "domains": [
+    "Computer systems",
+    "Databases",
+    "Distributed systems"
+  ],
+  "parts": 0,
+  "parts_planned": 17,
+  "kinds": {
+    "claim": 0,
+    "mechanism": 0,
+    "terrain": 0
+  },
+  "words": 2649,
+  "reading_minutes": 15,
+  "chapters_covered": {
+    "full": 0,
+    "condensed": 0,
+    "folded": 0,
+    "read_it": 0
+  },
+  "sourcing": "text",
+  "book_still_required": "Provisional: the pages are planned to carry every chapter in full. Not the book's reference lists, more than eight hundred entries, which are much of its value as a guide to the literature.",
+  "prerequisites": [],
+  "related": [],
+  "status": "draft",
+  "published": "2026-12-17",
+  "updated": "2026-12-17"
+}

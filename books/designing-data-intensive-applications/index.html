@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Designing Data-Intensive Applications — The Understudy</title>
+  <meta name="description" content="A readthrough of Martin Kleppmann's Designing Data-Intensive Applications: storage engines, replication, partitioning, transactions, consensus, batch and stream processing, with the book's machinery traced on real values.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <span>Designing Data-Intensive Applications</span>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Martin Kleppmann</span><span>2017</span><span>in progress · 0 of 17 parts written</span><span>~2,649 words</span><span>~15 min</span>
+      </p>
+
+      <h1 id="h-title">Designing Data-Intensive Applications</h1>
+
+      <section id="orientation">
+        <h2 id="h-orientation">Orientation</h2>
+
+        <p>This is a book for working software engineers about the systems
+        that store and move their data: databases, caches, search indexes,
+        message queues, and the batch and stream processors that connect
+        them. Its author, Martin Kleppmann, had built large-scale data
+        infrastructure as an engineer and founder at internet companies,
+        LinkedIn and the start-up Rapportive among them. By the time the book
+        appeared he was a researcher in distributed systems at the University
+        of Cambridge. The writing took almost four years. O'Reilly published
+        it in March 2017 as twelve chapters in three Parts, nearly six
+        hundred pages with more than eight hundred references. Its own
+        website calls it the wild boar book, after the Indian wild boar on
+        its cover.</p>
+
+        <p>It opens with a list of buzzwords that the reader has probably
+        been hit with (NoSQL, Big Data, web-scale, sharding, eventual
+        consistency, ACID, the CAP theorem, MapReduce, real-time) and
+        promises to get underneath them. The preface explains why there were
+        so many new words. Internet companies had been forced to build new
+        tools to handle their volumes of data and traffic. Businesses wanted
+        short development cycles and flexible data models. Free and open
+        source software had won. Processors were gaining cores rather than
+        clock speed. Rented infrastructure let a small team run a system
+        across several regions. And users had stopped tolerating downtime.
+        Behind the churn of products, the book argues, sit principles that
+        stay true whichever version of a tool you run. Understand those and
+        you can see where each tool fits, use it well, and avoid its
+        pitfalls.</p>
+
+        <p>The book names its subject precisely. An application is
+        <b>data-intensive</b> when data is its main problem: how much of it
+        there is, how complex it is, or how fast it changes. It is
+        <b>compute-intensive</b> when the bottleneck is processor cycles. The
+        book is about the first kind, and it sets itself between two genres.
+        It is not a tutorial for any one product, and it is not a theory
+        textbook. Its method is to take systems that run in production every
+        day, open them up, and compare the algorithms inside and the
+        trade-offs they make. The reader it promises to produce can choose a
+        technology for a purpose and combine tools into an architecture, and
+        has an intuition for what a system is doing under the hood. That
+        reader could not build a storage engine from scratch, and the book
+        says that is rarely needed.</p>
+
+        <p>It is written for engineers, architects and "technical managers
+        who love to code" whose applications have a server side and use the
+        internet. It asks the reader to have built a web application or a
+        network service and to know relational databases and SQL. Some
+        acquaintance with TCP and HTTP helps. The programming language does
+        not matter. The scope is deliberately narrow. The book covers the
+        architecture of data systems and how they fit into applications. It
+        leaves out deployment, operations, security and management, which it
+        says deserve books of their own. It avoids the term "Big Data" as too
+        vague for engineering, preferring single-node against distributed and
+        online against batch. It also leans toward open-source systems,
+        because their source can be read.</p>
+
+        <p>Three habits run through it. It is historical. It is dedicated to
+        "everyone working toward the good", and its front matter quotes Alan
+        Kay's complaint that computing is a pop culture with a disdain for
+        its own history. So the book keeps showing that a new idea is an old
+        one: the document database repeats arguments of the 1970s, and
+        MapReduce carries forward the design of the Unix pipeline. It is
+        comparative. Almost every chapter sets two or three designs side by
+        side and asks what each costs. And it is sceptical of marketing. The
+        Part on distributed systems opens with Richard Feynman's line from
+        the Challenger inquiry that reality must take precedence over public
+        relations. Each chapter also opens with an epigraph and a hand-drawn
+        map of the systems it covers, drawn by Shabbir Diwan and Edie
+        Freedman.</p>
+      </section>
+
+      <section id="sourcing">
+        <h2 id="h-sourcing">How this was sourced</h2>
+
+        <p>This readthrough is written <b>from the text itself</b>: the
+        first edition as an O'Reilly ebook, in its first release, dated
+        1&nbsp;March 2017 on its copyright page. The site's owner supplied the
+        copy for reading. It is not kept with these pages and is not
+        redistributed. Every part is written from the chapters it covers,
+        read in full. Quotations are taken from that text directly, kept
+        short and kept rare. The code on these pages is reimplemented rather
+        than copied, and every figure is drawn for this site.</p>
+
+        <p>The ebook has no page numbers. Page numbers here come from the
+        print edition's table of contents, which a German university library
+        scanned and links from its catalogue record. O'Reilly and the
+        database company ScyllaDB also give away chapters 3, 5 and 8 as a
+        free excerpt. Its pages follow the print layout, so it confirms the
+        page numbers for those chapters. It comes from a later printing, the
+        sixteenth release of June 2021, so where a part reports a correction
+        made between printings, it says so.</p>
+
+        <p>A second edition, by Kleppmann with Chris Riccomini, was published
+        by O'Reilly in early 2026. These pages follow the first edition
+        throughout and do not report what the second one changes.</p>
+
+        <p>Outside the book, each part checks the book's claims against the
+        papers it cites and against current practice, and says where the two
+        disagree. Those checks are marked as the site's, and so is anything
+        the site says about how well an idea has held up.</p>
+      </section>
+
+      <section id="arc">
+        <h2 id="h-arc">The arc</h2>
+
+        <p>The book moves outward in three steps: from one machine, to many
+        machines holding one database, to many databases making up one
+        application.</p>
+
+        <p><b>Part I, Foundations of Data Systems</b>, stays on a single
+        machine. Chapter 1 fixes the vocabulary used for the rest of the
+        book. Its three concerns are reliability, scalability and
+        maintainability. It also shows how to describe load (Twitter's home
+        timeline is the example) and performance (with percentiles rather
+        than averages). Chapter 2 is the view a developer sees: data models
+        and the languages that query them. The relational model and the
+        document model are set against each other, and the argument between
+        them turns out to be the one fought in the 1970s. Graph models handle
+        data where anything may connect to anything. Chapter 3 goes inside
+        the storage engine. It builds the log-structured family from an
+        append-only file up to LSM-trees, sets it against the B-tree, then
+        turns to analytics, where data warehouses and column-oriented storage
+        follow different rules. Chapter 4 asks what happens to stored and
+        transmitted data when the code that reads it changes. It compares
+        encodings by whether they keep old and new code compatible, and
+        follows data through databases, service calls and message
+        brokers.</p>
+
+        <p><b>Part II, Distributed Data</b>, spreads one database over
+        many machines, for scale, for fault tolerance and to be near users.
+        There are two ways to do it: copying the data (replication, chapter
+        5) and splitting it (partitioning, chapter 6). Replication runs from
+        a single leader through many leaders to none, and its trouble is the
+        lag between copies and the conflicts between concurrent writes.
+        Partitioning's trouble is hot spots, secondary indexes, and moving
+        data when nodes come and go. Chapter 7 steps back to transactions,
+        the abstraction that lets an application pretend certain failures and
+        races cannot happen. It lays out what the weak isolation levels
+        prevent and what they let through, then gives the three ways of
+        getting full serializability. Chapter 8 is a catalogue of what goes
+        wrong once a system is distributed: messages lost or delayed without
+        notice, clocks that disagree and jump, and processes that pause
+        without knowing it. Chapter 9 builds back up from that wreckage:
+        linearizability, ordering and causality, total order broadcast,
+        two-phase commit and consensus. Its central finding is that a whole
+        family of problems are all the same problem.</p>
+
+        <p><b>Part III, Derived Data</b>, accepts that no one system
+        serves every need. A real application combines several, some of them
+        records of truth and the rest derived from those records. Chapter 10
+        derives data in batches. It starts from a Unix shell pipeline,
+        carries its philosophy into MapReduce and the dataflow engines that
+        followed, and spends most of its care on how joins work when the data
+        is partitioned. Chapter 11 does the same work continuously, on input
+        that never ends. It treats a database's own history of writes as a
+        stream, and asks what time means to a stream processor. Chapter 12
+        is the author's view of where this leads, and is marked as opinion:
+        an application built as a dataflow of derived views, the database
+        "unbundled" into parts that can be composed. It then argues that
+        correctness has to be secured end to end, and closes with the ethics
+        of collecting data about people.</p>
+
+        <p>One structure recurs in every Part: the append-only log. It is
+        the storage engine's write path in chapter 3 and the replication
+        stream in chapter 5. In chapter 9 it is the thing consensus agrees
+        on, in chapter 11 the message broker, and in chapter 12 the backbone
+        of the whole application. The book points out several of these links
+        as it goes. Gathering them into one thread is this page's doing, and
+        following the log is a fair way to hold the book together.</p>
+      </section>
+
+      <section id="how">
+        <h2 id="h-how">How to read this one</h2>
+
+        <p>The parts follow the book's order, and nothing is moved. Twelve
+        chapters become seventeen parts. Four chapters are split, each at one
+        of its own section headings: chapter 5 where replication goes from
+        one leader to several, chapter 7 where it turns from weak isolation
+        to serializability, chapter 9 where it turns to distributed
+        transactions and consensus, and chapter 12 at its last two sections.
+        Each split chapter keeps one row in the coverage table, linking every
+        part it lives in. The short opening sections of the book's three
+        Parts are carried with the chapter that follows each.</p>
+
+        <p>Most parts are mechanism parts, because the book is mostly
+        machinery. Each walks the book's sequence of designs that fail and
+        the fixes that follow. It traces one complete operation with real
+        values, draws it, and counts what it costs. Five parts are claim
+        parts, where the book argues for something: what the three concerns
+        of chapter 1 amount to, the bleak case of chapter 8, and the three
+        arguments of chapter 12. Three are terrain, where the book lays out a
+        space rather than building a machine: data models, replication
+        without a single leader, and the weak isolation levels. Where these
+        pages number, group or contrast something the book does not, they
+        say so.</p>
+
+        <p>Two things are not carried. One is the chapter maps, which are
+        pictures. The other is the reference lists, more than eight hundred
+        entries in all, which the parts draw on and name where the book
+        leans on a source but do not reproduce. Where a page works an
+        example, it is to show the machinery, and nothing is asked of the
+        reader.</p>
+      </section>
+
+      <section id="coverage">
+        <h2 id="h-coverage">Coverage</h2>
+        <p>Every chapter, with its disposition. Anything short of
+        <span class="disp disp-full">full</span> says why. While the book is
+        being written, a chapter whose part does not exist yet is
+        <span class="disp disp-pending">pending</span>. Page numbers are
+        where each item begins in the print edition.</p>
+
+        <div class="coverage-wrap">
+          <table class="coverage">
+            <caption>Every chapter accounted for (first edition, 2017)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Ch.</th>
+                <th scope="col">Title</th>
+                <th scope="col">Disposition</th>
+                <th scope="col">Where it lives</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Pref.</th>
+                <td>Preface (p. xiii)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 1 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">I</th>
+                <td>Part I opener: Foundations of Data Systems (p. 1)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 1 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">1</th>
+                <td>Reliable, Scalable, and Maintainable Applications (p. 3)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 1 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">2</th>
+                <td>Data Models and Query Languages (p. 27)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 2 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">3</th>
+                <td>Storage and Retrieval (p. 69)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 3 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">4</th>
+                <td>Encoding and Evolution (p. 111)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 4 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">II</th>
+                <td>Part II opener: Distributed Data (before p. 151)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 5 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">5</th>
+                <td>Replication (p. 151)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Parts 5 and 6 <span class="why">Planned, not yet written. Split at the chapter's own section "Multi-Leader Replication" (p. 168).</span></td>
+              </tr>
+              <tr>
+                <th scope="row">6</th>
+                <td>Partitioning (p. 199)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 7 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">7</th>
+                <td>Transactions (p. 221)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Parts 8 and 9 <span class="why">Planned, not yet written. Split at the chapter's own section "Serializability" (p. 251).</span></td>
+              </tr>
+              <tr>
+                <th scope="row">8</th>
+                <td>The Trouble with Distributed Systems (p. 273)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 10 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">9</th>
+                <td>Consistency and Consensus (p. 321)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Parts 11 and 12 <span class="why">Planned, not yet written. Split at the chapter's own section "Distributed Transactions and Consensus" (p. 352).</span></td>
+              </tr>
+              <tr>
+                <th scope="row">III</th>
+                <td>Part III opener: Derived Data (before p. 389)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 13 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">10</th>
+                <td>Batch Processing (p. 389)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 13 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">11</th>
+                <td>Stream Processing (p. 439)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Part 14 <span class="why">Planned, not yet written.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">12</th>
+                <td>The Future of Data Systems (p. 489)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>Parts 15, 16 and 17 <span class="why">Planned, not yet written. Split at the chapter's own sections "Aiming for Correctness" (p. 515) and "Doing the Right Thing" (p. 533).</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Gl.</th>
+                <td>Glossary (p. 553)</td>
+                <td><span class="disp disp-pending">pending</span></td>
+                <td>The glossary <span class="why">Planned: the book's own definitions, retold, inside this site's glossary of the book's vocabulary.</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="parts">
+        <h2 id="h-parts">The parts</h2>
+        <p>Seventeen parts, in the book's order. A part is linked once it is
+        written.</p>
+
+        <div class="parts-list">
+          <div class="part-entry planned">
+            <span class="num">Part 1</span>
+            <span class="title">Reliable, scalable and maintainable</span>
+            <span class="sub"><span class="kind">claim</span> · covers the preface, the Part I opener and chapter 1 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 2</span>
+            <span class="title">Data models and query languages</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapter 2 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 3</span>
+            <span class="title">Storage and retrieval</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 3 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 4</span>
+            <span class="title">Encoding and evolution</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 4 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 5</span>
+            <span class="title">Leaders and followers</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers the Part II opener and chapter 5 to p. 168 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 6</span>
+            <span class="title">Many leaders, and none</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapter 5 from p. 168 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 7</span>
+            <span class="title">Partitioning</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 6 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 8</span>
+            <span class="title">ACID and the weak isolation levels</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapter 7 to p. 251 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 9</span>
+            <span class="title">Serializability</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 7 from p. 251 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 10</span>
+            <span class="title">The trouble with distributed systems</span>
+            <span class="sub"><span class="kind">claim</span> · covers chapter 8 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 11</span>
+            <span class="title">Linearizability and ordering</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 9 to p. 352 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 12</span>
+            <span class="title">Distributed transactions and consensus</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 9 from p. 352 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 13</span>
+            <span class="title">Batch processing</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers the Part III opener and chapter 10 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 14</span>
+            <span class="title">Stream processing</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 11 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 15</span>
+            <span class="title">Unbundling the database</span>
+            <span class="sub"><span class="kind">claim</span> · covers chapter 12 to p. 515 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 16</span>
+            <span class="title">Aiming for correctness</span>
+            <span class="sub"><span class="kind">claim</span> · covers chapter 12, pp. 515–532 · not yet written</span>
+          </div>
+          <div class="part-entry planned">
+            <span class="num">Part 17</span>
+            <span class="title">Doing the right thing</span>
+            <span class="sub"><span class="kind">claim</span> · covers chapter 12 from p. 533 · not yet written</span>
+          </div>
+        </div>
+
+        <p>Then the two pages that close the book: the afterword, which
+        gathers how the book landed and how it has held up, kept out of the
+        readthrough so that it cannot contaminate the reading; and the
+        glossary of the book's own vocabulary, which grows as the parts are
+        written.</p>
+      </section>
+
+      <section id="still-required">
+        <h2 id="h-still-required">Is the book still required?</h2>
+
+        <p class="required">
+          <b>Provisional</b>
+          This will be settled when the parts are written. The pages are
+          planned to carry every chapter's argument and machinery in full.
+          What they will not carry is the reference lists. With more than
+          eight hundred entries, from 1970s database papers to engineering
+          blog posts and bug trackers, they are much of the book's value as
+          a guide to the literature.
+        </p>
+
+        <p>The book is sold, not given away. Its author lists where to buy
+        it, in print and as a DRM-free ebook, at
+        <a href="https://dataintensive.net/buy.html">dataintensive.net</a>.</p>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

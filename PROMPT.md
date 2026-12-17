@@ -69,3 +69,4 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
   the work yet.
 - Go with the first edition for now. We'll supply the second edition later
   and update the prose accordingly.
+- (Attached the first edition as an EPUB.) attached the book.

@@ -359,3 +359,14 @@ in MARCXML.
 library union catalogue before falling back on search summaries. A scanned
 contents page is class B (brief §10). A recent edition may have no scan
 yet, and then its structure stays unestablished: say so.
+
+## The checker crawls `sources/` too
+
+`tools/check.py` checks every `.html` under the repository root that is not
+in `.git` or `node_modules`, whether or not git ignores it. An EPUB unpacked
+into `sources/` (gitignored) produced 243 failures: its chapter files have
+no `<main>`, no `lang`, several `<h1>`s and no theme switch. The site was
+fine.
+
+**Rule:** keep a supplied book in `sources/` as the archive itself plus
+plain-text extracts. Unpack its HTML outside the repository.
