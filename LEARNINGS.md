@@ -260,3 +260,47 @@ source that could not be reached rather than working around it.
 `tools/test_theme.py` pins `playwright==1.56.0`, which looks for its own
 browser build; a managed session ships a different one. Set
 `UNDERSTUDY_CHROMIUM` to the installed browser instead of installing another.
+
+## Reading notes that quote in page order can place a topic
+
+Without the book, the hardest thing to establish is *which chapter* a
+passage belongs to. Published reading notes that are mostly verbatim
+highlights (for *Seeing Like a State*: Max Nova's and Nat Eliason's) follow
+the book's page order. A passage that sits between two passages of known
+chapters sits in that stretch of the book. It is evidence, not proof: the
+Part 2 placement of Novoselok rested on one reviewer's paraphrase until a
+review with page numbers (pp. 40, 42) confirmed it.
+
+**Rule:** use quote order to place a passage, say on the page or in memory
+that the placement rests on it, and prefer any source that gives page numbers.
+
+## Read every quotation source to the end of the chapter before writing
+
+Part 8 of *Seeing Like a State* first shipped a "tentative reading" of the
+chapter's key term, miniaturization. Scott's own definition was sitting in
+quotation notes already downloaded, a few lines past where they had been
+read. The part was revised before Part 9 was started.
+
+**Rule:** before writing a part, read every source's material for that
+chapter through to the next chapter's first quotation.
+
+## Search-engine summaries can be built from pirated copies
+
+For a book in copyright, several search results were full unauthorised
+copies, and the engine's own summaries quoted from them (section headings,
+passages). Those summaries are snippets, which §10 says are no source class,
+and one of them put the introduction's opening passage in the wrong part of
+the book.
+
+**Rule:** treat a summary's quotation of the text as a lead, confirm it from
+a ranked source, and never open the copy itself.
+
+## Without the text, part length tracks sourcing
+
+When the book is not in hand, the parts end up proportional to how much of
+each chapter the sources carry, not to the chapter's length. *Seeing Like a
+State*'s Part 4, written from a scan of chapter 3, runs about 265 words per
+source page; parts written from reviews run about 60–120.
+
+**Rule:** say so on the book index, and let a part be short rather than pad
+it with recall.

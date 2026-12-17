@@ -24,15 +24,23 @@ Read it before writing any book content.
 
 ## Status
 
-**Bootstrap complete (Task A), one book on the shelf.** The tree, the
+**Bootstrap complete (Task A), two books on the shelf.** The tree, the
 stylesheet, the three part templates, the book-index template and the site
 chrome are built and verified.
 
-The first readthrough is **Andy Clark, *Surfing Uncertainty* (2016)** — ten
-parts, 34,569 words, four mechanism parts, four claim parts and two terrain
+The first readthrough is **Andy Clark, *Surfing Uncertainty* (2016)**: ten
+parts, 39,625 words, four mechanism parts, four claim parts and two terrain
 parts, with every chapter accounted for in the coverage table and none marked
 `read-it`. It exercises all three kinds of material and all four figures, so
 it doubles as the proof that the apparatus works on a real book.
+
+The second is **James C. Scott, *Seeing Like a State* (1998)**: eleven
+parts, 41,992 words, eight claim parts, one mechanism part and two terrain
+parts. Eleven chapters are `full` and one, the untitled introduction to the
+book's third part, is `condensed`. It was written without the whole book in
+hand (`sourcing: "mixed"`): chapter 3 from the text, the rest from the
+publisher's chapter records, Scott's own restatements and close reviews. Its
+index says plainly where that left parts shorter than their chapters.
 
 ---
 

@@ -1,0 +1,33 @@
+{
+  "slug": "seeing-like-a-state",
+  "title": "Seeing Like a State",
+  "author": "James C. Scott",
+  "year": 1998,
+  "edition": "Yale University Press, 1998 (Yale Agrarian Studies; xiv + 445 pp.); the 2020 Veritas Paperbacks reissue keeps its pagination",
+  "domains": [
+    "Political economy",
+    "Development",
+    "History"
+  ],
+  "parts": 11,
+  "kinds": {
+    "claim": 8,
+    "mechanism": 1,
+    "terrain": 2
+  },
+  "words": 41992,
+  "reading_minutes": 240,
+  "chapters_covered": {
+    "full": 11,
+    "condensed": 1,
+    "folded": 0,
+    "read_it": 0
+  },
+  "sourcing": "mixed",
+  "book_still_required": "Partly. The argument, the four elements and the cases transmit. The book's 36 illustrations, its endnotes, and some secondary material in chapters 2, 4 and 5 and the untitled Part 3 introduction do not, since the readthrough was written without the whole text.",
+  "prerequisites": [],
+  "related": [],
+  "status": "complete",
+  "published": "2026-12-16",
+  "updated": "2026-12-17"
+}

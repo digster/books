@@ -54,3 +54,10 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
 - Align repo to brief. (Bring the templates, the checker and the published
   book into line with the revised CLAUDE.md.)
 - continue (after a worker restart mid-task)
+- Plan to add the book - seeing like a state. Don't start the work yet.
+- start the work. (The coverage plan for Seeing Like a State, approved as
+  proposed; no copy of the book supplied, so written from sources.)
+
+## 2026-12-17
+
+- Open the pull request. (Seeing Like a State, after the book was finished.)
