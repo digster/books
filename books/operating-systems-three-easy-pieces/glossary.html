@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~53 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~55 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -52,6 +52,12 @@
           precise than permission bits; AFS keeps one per directory.
           See <a
           href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-ack">Acknowledgment, timeout and retry</dt>
+          <dd>The receiver confirms each message; a sender that hears
+          nothing before its timer fires assumes loss and resends from
+          a kept copy. See <a
+          href="20-distributed-systems.html#h-turn-2">Part&nbsp;20</a>.</dd>
 
           <dt id="g-subtractive-parity">Additive and subtractive parity</dt>
           <dd>Two ways to update parity on a small write: additive
@@ -207,6 +213,12 @@
           byte. Often silent, sometimes a crash, sometimes a
           security hole. See <a
           href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-xdr">Byte order and XDR</dt>
+          <dd>Big-endian and little-endian machines store integers
+          differently; Sun RPC's eXternal Data Representation fixes
+          one order on the wire. See <a
+          href="20-distributed-systems.html#h-turn-7">Part&nbsp;20</a>.</dd>
 
           <dt id="g-affinity">Cache affinity</dt>
           <dd>The advantage of running a process on the processor
@@ -483,12 +495,26 @@
           good copy remains. See <a
           href="19-data-integrity.html#h-item-5">Part&nbsp;19</a>.</dd>
 
+          <dt id="g-dsm">Distributed shared memory (DSM)</dt>
+          <dd>One virtual address space across machines, fetching
+          remote pages on page faults; abandoned because failures
+          leave holes in memory and access costs became unpredictable.
+          See <a
+          href="20-distributed-systems.html#h-turn-5">Part&nbsp;20</a>.</dd>
+
           <dt id="g-dup"><code>dup</code> and shared entries</dt>
           <dd><code>dup</code> makes a second descriptor for the same
           open-file-table entry, as <code>fork</code> does for a
           child, so both share one offset; shells use
           <code>dup2</code> for redirection. See <a
           href="15-files-and-directories.html#h-turn-4">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-end-to-end">End-to-end argument</dt>
+          <dd>Saltzer, Reed and Clark's principle that some
+          guarantees, such as a correct file transfer, can only be
+          made by a check at the ends; lower layers may help only for
+          performance. See <a
+          href="20-distributed-systems.html#h-e2e">Part&nbsp;20</a>.</dd>
 
           <dt id="g-event-loop">Event loop and event handler</dt>
           <dd>A single-threaded structure that waits for events, such
@@ -497,12 +523,24 @@
           and on one processor nothing needs locking. See <a
           href="12-concurrency-bugs-and-events.html#h-item-10">Part&nbsp;12</a>.</dd>
 
+          <dt id="g-at-most-once">Exactly-once and at-most-once</dt>
+          <dd>With retries and sequence numbers, an RPC over UDP runs
+          each call exactly once when nothing fails, and at most once
+          when something does. See <a
+          href="20-distributed-systems.html#h-turn-7">Part&nbsp;20</a>.</dd>
+
           <dt id="g-exec"><code>exec</code></dt>
           <dd>The Unix call that replaces the calling process's
           program with another: new code and static data, fresh
           heap and stack, same process. A successful call never
           returns. See <a
           href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-backoff">Exponential back-off</dt>
+          <dd>Doubling the timeout after each failed retry, so clients
+          stop overwhelming an overloaded server; from the Aloha
+          network and early Ethernet. See <a
+          href="20-distributed-systems.html#h-turn-4">Part&nbsp;20</a>.</dd>
 
           <dt id="g-extent">Extent</dt>
           <dd>A disk pointer plus a length, describing a contiguous
@@ -1021,6 +1059,12 @@
           condition variable or semaphore. See <a
           href="12-concurrency-bugs-and-events.html#h-item-2">Part&nbsp;12</a>.</dd>
 
+          <dt id="g-packet-loss">Packet loss</dt>
+          <dd>Networks lose packets to bit errors and broken links,
+          but fundamentally because routers and hosts run out of
+          buffer space and must drop what they cannot hold. See <a
+          href="20-distributed-systems.html#h-intro">Part&nbsp;20</a>.</dd>
+
           <dt id="g-page">Page and page frame</dt>
           <dd>A fixed-size unit of virtual memory, and the same-sized
           slot of physical memory that holds one. Any page can go
@@ -1217,6 +1261,12 @@
           since directories hold inode numbers. See <a
           href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
 
+          <dt id="g-rpc">Remote procedure call (RPC)</dt>
+          <dd>Making a call to code on another machine look like a
+          local function call, through generated stubs and a run-time
+          library (Birrell and Nelson, 1984). See <a
+          href="20-distributed-systems.html#h-turn-5">Part&nbsp;20</a>.</dd>
+
           <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
           <dd>VMS's per-process cap on pages in memory, enforced by
           evicting the process's first-in page to a global clean
@@ -1317,6 +1367,13 @@
           once: 1 for a lock, 0 for ordering. See <a
           href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-sequence-counter">Sequence counter</dt>
+          <dd>A counter on each side; each message carries the
+          sender's value, so the receiver can ack and discard retries
+          it has already delivered, giving exactly-once delivery
+          without unbounded memory. See <a
+          href="20-distributed-systems.html#h-turn-3">Part&nbsp;20</a>.</dd>
+
           <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
           <dd>Run the shortest job first; with preemption, run the job
           with the least time remaining (shortest
@@ -1411,6 +1468,13 @@
           go on one disk before moving to the next. No redundancy. See
           <a href="14-raid.html#h-item-0">Part&nbsp;14</a>.</dd>
 
+          <dt id="g-stub">Stubs and marshaling</dt>
+          <dd>An RPC stub generator writes a client stub that packs a
+          function ID and arguments into a message (marshaling) and
+          unpacks the reply, and a server stub that does the reverse
+          and calls the function. See <a
+          href="20-distributed-systems.html#h-turn-6">Part&nbsp;20</a>.</dd>
+
           <dt id="g-sub-block">Sub-blocks and parameterization</dt>
           <dd>FFS's 512-byte sub-blocks for small files, copied into a
           full block as a file grows; and parameterized layout,
@@ -1457,6 +1521,13 @@
           level, unlike a procedure call. The book credits it to
           the Atlas. See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-tcp">TCP</dt>
+          <dd>The reliable byte-stream protocol used almost
+          everywhere, with acknowledgments, retries and sequence
+          numbers, plus congestion control and many refinements. See
+          <a
+          href="20-distributed-systems.html#h-turn-3">Part&nbsp;20</a>.</dd>
 
           <dt id="g-locality">Temporal and spatial locality</dt>
           <dd>The tendency of programs to reuse what they used
@@ -1600,6 +1671,12 @@
           about to release it, and then sleeps. Traced to Dahm locks
           of the early 1960s; Linux's futex-based mutex spins once.
           See <a href="10-locks.html#h-turn-8">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-udp">UDP and datagrams</dt>
+          <dd>An unreliable messaging layer: processes exchange
+          datagrams through sockets, lost ones are never reported, and
+          a checksum catches some corruption. See <a
+          href="20-distributed-systems.html#h-turn-1">Part&nbsp;20</a>.</dd>
 
           <dt id="g-unified-page-cache">Unified page cache; static and dynamic partitioning</dt>
           <dd>One pool of memory pages shared between virtual memory

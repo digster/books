@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 20 · Distributed systems — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 47–48 of Operating Systems: Three Easy Pieces: the dialogue on distribution; why messages are lost, and reliable messaging built turn by turn from acknowledgments, timeouts and retries, sequence counters and exponential back-off; distributed shared memory and why it failed; remote procedure call, its stubs and run-time, at-most-once delivery over UDP, and the end-to-end argument, with an RPC that runs over real sockets.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 20 of 22</span><span>mechanism</span><span>covers chapters 47–48</span><span>~18 min</span>
+      </p>
+
+      <h1 id="h-title">Distributed systems: reliable messages from unreliable ones, and the remote procedure call</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The book's three pieces are done. Its last section, tucked into
+        persistence, introduces distributed systems as a way into distributed
+        file systems. The new problem is that the other machine is far away and
+        the channel to it loses messages. This part builds reliable messaging
+        and remote procedure call, the base Part 21's NFS and AFS stand on.
+        <em>Assumes Part 19's checksums</em> and, for servers, Part 12's event
+        loops and thread pools.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue">Chapter 47: the dialogue on distribution</a></li>
+            <li><a href="#h-intro">Chapter 48: failure as the problem, and the opportunity</a></li>
+            <li><a href="#h-ratchet">The ratchet: from datagrams to RPC</a></li>
+            <li><a href="#h-figure">A lost acknowledgment, survived</a></li>
+            <li><a href="#h-trace">The trace: three protocols, one lossy channel</a></li>
+            <li><a href="#h-code">An RPC that runs</a></li>
+            <li><a href="#h-e2e">The end-to-end argument</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue">Chapter 47: the dialogue on distribution</h3>
+
+        <p>The professor introduces the "final little piece", squeezed into the
+        persistence section and aimed mainly at distributed file systems. Asked
+        what a distributed system is, the student guesses: a peach. Yes, says the
+        professor, but far away, slow to fetch, one of many, and sometimes
+        rotten, while everyone who bites into one should get a mouthful of
+        deliciousness. The student says the analogy is working less and less; it
+        is the last one, the professor pleads. The real point is that things fail
+        all the time: messages are lost, machines go down, disks corrupt data.
+        Yet Google, Facebook and Amazon mostly work, because their builders use
+        replication, retry and other tricks to detect failures and recover. The
+        professor then bites into the peach he has been holding, which is
+        rotten.</p>
+
+        <h3 id="h-intro">Chapter 48: failure as the problem, and the opportunity</h3>
+
+        <p>A web browser talking to a server is a simple client/server system,
+        and a modern service is thousands of machines cooperating. The chapter
+        focuses on <b>failure</b>: machines, disks, networks and software all
+        fail, and nobody knows how to build perfect components. The crux is how to
+        build systems that work when components fail. Failure is also the
+        opportunity: a collection of machines can appear almost never to fail
+        even though its parts fail regularly, which the book calls the central
+        beauty of distributed systems. Performance (fewer, cheaper messages) and
+        security (knowing who the other party is, and that nobody is listening or
+        tampering) also matter, but the chapter covers only communication.</p>
+
+        <p>A tip states the ground rule: <b>communication is inherently
+        unreliable</b>. Packets are lost or corrupted on the wide-area Internet
+        and on fast local networks such as InfiniBand alike. Bits flip in
+        transmission, and links, routers and hosts break; cables do get cut. But
+        the fundamental cause survives even perfect hardware: <b>lack of
+        buffering</b>. A router or host that receives packets faster than it can
+        hold them has no choice but to drop some. Loss is therefore part of
+        networking, not an accident of it.</p>
+
+        <h3 id="h-ratchet">The ratchet: from datagrams to RPC</h3>
+
+        <p>The chapter builds upward from the bare network, each layer fixing
+        what the one below leaves broken. The turns follow its order; the
+        four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Unreliable datagrams: UDP</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A network that loses packets. Some applications can cope, and
+              the end-to-end argument (below) says they sometimes should, so a
+              bare <b>unreliable messaging layer</b> is useful. UDP/IP, on
+              virtually every system, provides one. Through the sockets API a
+              process opens an endpoint on a port and exchanges <b>datagrams</b>,
+              messages up to a maximum size. The book's example is a client and
+              server in a page of C, a small library (<code>UDP_Open</code>,
+              <code>UDP_Write</code>, <code>UDP_Read</code>) over
+              <code>socket</code>, <code>bind</code>, <code>sendto</code> and
+              <code>recvfrom</code>. The client on port 20000 sends "hello world"
+              to <code>cs.wisc.edu</code> port 10000, and the server replies
+              "goodbye world".</dd>
+              <dt>What breaks</dt>
+              <dd>A lost datagram is simply gone, and the sender is never told.
+              UDP does carry a <b>checksum</b>, which catches some corruption. A
+              tip notes that checksums trade effectiveness against cost ("Life,
+              again, isn't perfect").</dd>
+              <dt>The fix</dt>
+              <dd>A reliable layer on top, beginning with an
+              <b>acknowledgment</b> (ack): the receiver replies to say the message
+              arrived.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Nothing yet; UDP is the cheap end.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">No acknowledgment: timeout and retry</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Messages that are acknowledged when they arrive.</dd>
+              <dt>What breaks</dt>
+              <dd>A message that is lost is never acknowledged, and the sender
+              waits forever.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>timeout</b>: when sending, set a timer, and if no ack has
+              come when it fires, assume the message was lost and send it again,
+              a <b>retry</b>. The sender must keep a copy until acknowledged. The
+              book's comment on the name timeout/retry: "pretty clever crowd, those
+              networking types, no?"</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A buffered copy of every unacknowledged message,
+              and a new failure (next turn).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">A lost acknowledgment: sequence counters</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Timeout and retry.</dd>
+              <dt>What breaks</dt>
+              <dd>If the <em>ack</em> is lost, the sender sees exactly what it
+              sees when the message is lost, and resends. Now the receiver has the
+              message twice. For a file download, that means repeated packets
+              inside the file. A reliable layer should deliver each message
+              <b>exactly once</b>.</dd>
+              <dt>The fix</dt>
+              <dd>Identify each message, and have the receiver notice repeats.
+              Remembering every message ID ever seen would need unbounded memory.
+              A <b>sequence counter</b> needs one integer each side. Both start at
+              an agreed value, say 1. The sender attaches its counter value
+              <i>N</i> and then increments it. The receiver compares <i>N</i> with
+              its own counter. If they match, this is new: ack it, deliver it to
+              the application, and increment. If <i>N</i> is lower, it is a
+              duplicate: ack it, so the sender stops retrying, but do not deliver
+              it. The reliable layer everyone uses, <b>TCP</b>, adds much more:
+              congestion control (Van Jacobson, 1988), many outstanding messages,
+              and hundreds of refinements.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A counter per connection, and the extra ack
+              traffic.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">How long to wait: exponential back-off</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Retries after a timeout.</dd>
+              <dt>What breaks</dt>
+              <dd>Choosing the timeout. Too short, and the sender resends
+              needlessly, wasting its CPU and the network. Too long, and it sits
+              idle after a real loss. The ideal is just long enough to detect loss.
+              With many clients and one server, loss may mean the server is
+              overloaded, and prompt retries from everyone make it worse.</dd>
+              <dt>The fix</dt>
+              <dd><b>Exponential back-off</b>: after each timeout, double the
+              wait. It was pioneered in the Aloha network (Abramson, 1970) and
+              adopted in early Ethernet, so that clients stop piling resends onto an
+              overloaded resource.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Slower recovery from a genuine, isolated loss.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Which abstraction? Not shared memory</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Reliable messages, and the question of what abstraction to build on
+              them.</dd>
+              <dt>What breaks</dt>
+              <dd>One body of work extended OS abstractions across machines.
+              <b>Distributed shared memory</b> (DSM; Li and Hudak, 1989) gives
+              processes on different machines one virtual address space, so a
+              distributed program looks like a multi-threaded one. It works
+              through virtual memory. A page that is local is used directly; a page
+              on another machine causes a fault, whose handler fetches it, installs
+              it and continues. Two things sank it. Failure: when a machine dies,
+              part of the address space vanishes, and a linked list's
+              <code>next</code> pointer may point into nothing ("Yikes!"). And
+              performance: code assumes memory access is cheap, but here some
+              accesses cost a network round trip, so programmers had to arrange for
+              almost no communication at all, defeating the purpose. The book's
+              verdict: "nobody builds reliable distributed systems using DSM
+              today."</dd>
+              <dt>The fix</dt>
+              <dd>A programming-language abstraction instead: the <b>remote
+              procedure call</b> (RPC), after Birrell and Nelson's 1984 work at
+              Xerox PARC. Its goal is to make running code on another machine as
+              simple as calling a local function. A footnote adds that modern
+              languages would say remote method invocation, "but who likes these
+              languages anyhow, with all of their fancy objects?"</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">An RPC system with two parts: the next two
+              turns.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">RPC: the stub generator</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A server with functions to export, such as
+              <code>int func1(int arg1)</code> and <code>int func2(int arg1, int
+              arg2)</code>.</dd>
+              <dt>What breaks</dt>
+              <dd>Packing arguments into messages by hand is tedious and error-prone.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>stub generator</b>, or protocol compiler, takes the interface
+              and writes the code. The <b>client stub</b> for each function creates
+              a message buffer and packs in a function identifier and the arguments,
+              which is <b>marshaling</b> or serialization. It sends the message
+              through the run-time library and waits for the reply. Then it unpacks
+              the results (<b>unmarshaling</b> or deserialization) and returns to the
+              caller. The <b>server stub</b> unpacks the message, calls the real
+              function, packs the results and sends the reply. Complex arguments
+              need care: a pointer, such as <code>write</code>'s buffer, means
+              nothing on another machine. So stubs use well-known types (a
+              <code>buffer_t</code> with a size) or annotated structures. And a
+              server handling one request at a time wastes itself on any call that
+              blocks, so servers typically use a <b>thread pool</b>: a main thread
+              receives requests and hands them to a fixed set of workers, which then
+              need locks.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Generated code on both sides, and concurrency in the
+              server.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">RPC: the run-time library</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Stubs that marshal and unmarshal.</dd>
+              <dt>What breaks</dt>
+              <dd>Everything about the wire. <b>Naming</b>: the client must find the
+              service, usually by hostname or IP address and port, using the
+              Internet's routing and DNS (Saltzer and Kaashoek's chapter on naming
+              is recommended). And the choice of <b>transport</b>. TCP looks obvious,
+              but on top of it a request and reply become four messages: request,
+              TCP's ack, reply, and TCP's ack. Two of them are "extra".</dd>
+              <dt>The fix</dt>
+              <dd>Build RPC on UDP and do reliability in the RPC layer, with
+              timeout and retry, where the reply itself serves as the request's
+              acknowledgment. Sequence numbers give <b>exactly-once</b> execution
+              when nothing fails, and <b>at-most-once</b> when something does. The
+              run-time also handles a call that runs long and would look like a lost
+              message. The server sends an explicit ack, and the client
+              periodically asks whether the server is still working. It handles
+              arguments too large for one packet, by fragmentation and reassembly
+              where lower layers do not. It handles <b>byte order</b>: some machines
+              are big-endian and some little-endian, and Sun's RPC fixes one order
+              in its XDR (eXternal Data Representation) layer, at a small cost to
+              machines that must convert. And it can offer <b>asynchronous RPC</b>,
+              which returns at once and lets the client collect the result
+              later.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Reliability logic in the RPC layer, and at-most-once,
+              not exactly-once, when failures strike.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 262" role="img" aria-labelledby="ak-title ak-desc">
+            <title id="ak-title">A lost acknowledgment, survived by a sequence counter</title>
+            <desc id="ak-desc">Two timelines, sender on the left and receiver on the
+            right, time running down. The sender sends message 1 and keeps a copy.
+            The receiver's counter is 1, so it delivers the message, sets its counter
+            to 2 and sends an ack, which is lost. The sender's timer fires and it
+            resends message 1. The receiver sees 1, lower than its counter of 2: a
+            duplicate, so it acks without delivering. The ack arrives and the sender
+            deletes its copy.</desc>
+            <defs>
+              <marker id="ak-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="90" y="14" class="fig-label" text-anchor="middle">sender</text>
+            <text x="290" y="14" class="fig-label" text-anchor="middle">receiver</text>
+            <line x1="90" y1="22" x2="90" y2="252" class="fig-line"/>
+            <line x1="290" y1="22" x2="290" y2="252" class="fig-line"/>
+
+            <path d="M 90 34 L 288 66" class="fig-flow" marker-end="url(#ak-ah)"/>
+            <text x="84" y="38" class="fig-sub" text-anchor="end">send 1;</text>
+            <text x="84" y="52" class="fig-sub" text-anchor="end">keep copy</text>
+            <text x="296" y="70" class="fig-sub">1 = counter:</text>
+            <text x="296" y="84" class="fig-sub">deliver; → 2</text>
+
+            <path d="M 290 92 L 190 114" class="fig-flow"/>
+            <text x="182" y="120" class="fig-label" text-anchor="middle">×</text>
+            <text x="200" y="134" class="fig-sub" text-anchor="middle">ack lost</text>
+
+            <text x="84" y="150" class="fig-sub" text-anchor="end">timeout:</text>
+            <text x="84" y="164" class="fig-sub" text-anchor="end">resend 1</text>
+            <path d="M 90 160 L 288 192" class="fig-flow" marker-end="url(#ak-ah)"/>
+            <text x="296" y="190" class="fig-sub">1 &lt; 2: duplicate;</text>
+            <text x="296" y="204" class="fig-sub">ack, no delivery</text>
+
+            <path d="M 290 212 L 92 244" class="fig-flow" marker-end="url(#ak-ah)"/>
+            <text x="84" y="248" class="fig-sub" text-anchor="end">ack: drop copy</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The book's lost-acknowledgment case (its
+          Figure 48.5), drawn for this page with the sequence counter that repairs
+          it. Without the counter the receiver would deliver message 1 twice. With
+          it, the retry is acknowledged and discarded, and the application sees one
+          copy.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Three protocols on one lossy channel</h3>
+
+          <p>The protocols are the book's. The channel is this page's simulation:
+          three messages, where the first attempt of message 1 is lost and the
+          first acknowledgment of message 2 is lost.</p>
+
+          <ol>
+            <li><b>Send only (bare datagrams).</b> Message 1 vanishes. The
+            application receives <span class="val">2, 3</span>: two deliveries for
+            three messages, in 3 packets.</li>
+            <li><b>Ack, timeout and retry, no sequence numbers.</b> Message 1 times
+            out and is resent, so it arrives the second time. Message 2 arrives
+            and is delivered, but its ack is lost, so the sender times out and
+            resends, and the receiver delivers it again. The application receives
+            <span class="val">1, 2, 2, 3</span>: four deliveries, in 9 packets.</li>
+            <li><b>Ack, timeout, retry and a sequence counter.</b> Same losses, same
+            9 packets. When the second copy of message 2 arrives, the receiver's
+            counter already reads 3, so it acknowledges without delivering. The
+            application receives <span class="val">1, 2, 3</span>, exactly
+            once each.</li>
+            <li><b>The RPC version of the bill.</b> A call over TCP costs 4
+            messages (request, ack, reply, ack). Over UDP, where the reply
+            acknowledges the request, it costs <span class="val">2</span> when
+            nothing is lost.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-code">An RPC that runs</h3>
+
+        <p>An RPC for <code>add(a, b)</code>, reimplemented for this page in Python
+        over real UDP sockets on one machine. The client marshals a sequence
+        number and the arguments in network byte order, retries with exponential
+        back-off, and accepts only the reply carrying its sequence number. The
+        server keeps a sequence counter and its last reply, so a retried request is
+        answered again but not executed again. One request and one reply are
+        deliberately dropped.</p>
+
+<pre><code class="language-python"><span class="k">import</span> socket, struct, threading
+
+<span class="k">def</span> server(sock, lose_requests, lose_replies):
+    <span class="s">"""An RPC server for add(a, b) over UDP: a sequence counter makes it at-most-once."""</span>
+    expected, last_reply = <span class="n">1</span>, <span class="k">None</span>
+    <span class="k">while</span> <span class="k">True</span>:
+        msg, addr = sock.recvfrom(<span class="n">64</span>)
+        seq, a, b = struct.unpack(<span class="s">"!Iii"</span>, msg)          <span class="c"># unmarshal (network byte order)</span>
+        <span class="k">if</span> seq <span class="k">in</span> lose_requests:
+            lose_requests.discard(seq); <span class="k">continue</span>         <span class="c"># pretend the request was lost</span>
+<span class="hl">        <span class="k">if</span> seq == expected:                              <span class="c"># new request: execute it once</span></span>
+            print(f<span class="s">"server: seq {seq}, executes add({a}, {b})"</span>)
+            last_reply = struct.pack(<span class="s">"!Ii"</span>, seq, a + b); expected += <span class="n">1</span>
+        <span class="k">else</span>:                                            <span class="c"># a retry of the last one: don't re-execute</span>
+            print(f<span class="s">"server: seq {seq} is a duplicate, resends the reply"</span>)
+        <span class="k">if</span> seq <span class="k">in</span> lose_replies:
+            lose_replies.discard(seq); <span class="k">continue</span>          <span class="c"># pretend the reply was lost</span>
+        sock.sendto(last_reply, addr)
+
+<span class="k">def</span> call(sock, dest, seq, a, b, timeout=<span class="n">0.05</span>):
+    request = struct.pack(<span class="s">"!Iii"</span>, seq, a, b)            <span class="c"># marshal</span>
+    <span class="k">while</span> <span class="k">True</span>:
+        sock.sendto(request, dest)
+        sock.settimeout(timeout)
+        <span class="k">try</span>:
+            rseq, result = struct.unpack(<span class="s">"!Ii"</span>, sock.recvfrom(<span class="n">64</span>)[<span class="n">0</span>])
+            <span class="k">if</span> rseq == seq:
+                <span class="k">return</span> result
+        <span class="k">except</span> socket.timeout:
+<span class="hl">            timeout *= <span class="n">2</span>                                 <span class="c"># exponential back-off</span></span>
+            print(f<span class="s">"client: seq {seq} timed out, retrying with timeout {timeout:.2f} s"</span>)
+
+srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); srv.bind((<span class="s">"127.0.0.1"</span>, <span class="n">0</span>))
+threading.Thread(target=server, args=(srv, {<span class="n">1</span>}, {<span class="n">2</span>}), daemon=<span class="k">True</span>).start()
+cli = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+print(<span class="s">"result:"</span>, call(cli, srv.getsockname(), <span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>))      <span class="c"># its request is lost once</span>
+print(<span class="s">"result:"</span>, call(cli, srv.getsockname(), <span class="n">2</span>, <span class="n">10</span>, <span class="n">20</span>))    <span class="c"># its reply is lost once</span>
+</code></pre>
+
+        <p>Run three times, it printed the same each time. Call 1: the client
+        times out, retries with a 0.10 s timeout, and the server executes
+        <code>add(2, 3)</code> once; result 5. Call 2: the server executes
+        <code>add(10, 20)</code>, the reply is lost, and the client retries. The
+        server reports a duplicate and resends the reply without executing again;
+        result 30.</p>
+
+        <h3 id="h-e2e">The end-to-end argument</h3>
+
+        <p>An aside explains why an unreliable layer can be the right one. In
+        Saltzer, Reed and Clark's landmark 1984 paper, the <b>end-to-end
+        argument</b> holds that some functions can only truly be implemented at
+        the highest level, the application at "the end". Their example is reliable
+        file transfer from A to B. A network protocol that delivers every byte
+        in order still cannot guarantee the file. Bytes can be corrupted in the
+        sender's memory before sending, or on the receiver's disk after. Only an
+        end-to-end check can: read the file back on B, checksum it, and compare
+        with A's. The corollary is that lower layers may still add such machinery
+        when it improves performance, but it should be weighed against what the
+        whole system needs.</p>
+
+        <p>The summary quotes a saying from inside Google: on a desktop machine
+        failure is rare, but in a data centre of thousands of machines it is
+        happening all the time. Communication is the heart of a distributed system,
+        and RPC its common abstraction. The best way to understand RPC is to use
+        it: Sun's older <code>rpcgen</code>, or Google's gRPC and Apache Thrift.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each communication mechanism, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">UDP datagrams</th><td class="currency">lost messages, unreported</td><td>The application handles loss itself</td></tr>
+              <tr><th scope="row">Acknowledgments</th><td class="currency">a message back per message</td><td>The sender must know of delivery</td></tr>
+              <tr><th scope="row">Timeout and retry</th><td class="currency">a kept copy; duplicates</td><td>Always, with sequence numbers</td></tr>
+              <tr><th scope="row">Sequence counter</th><td class="currency">one integer per side</td><td>Exactly-once delivery wanted</td></tr>
+              <tr><th scope="row">Exponential back-off</th><td class="currency">slower recovery from isolated loss</td><td>Many clients; possible overload</td></tr>
+              <tr><th scope="row">TCP</th><td class="currency">two extra messages under request/reply</td><td>Streams, not RPC</td></tr>
+              <tr><th scope="row">Distributed shared memory</th><td class="currency">failure semantics; unpredictable latency</td><td>The book says never</td></tr>
+              <tr><th scope="row">RPC stubs</th><td class="currency">generated code; marshaling</td><td>Any request/response service</td></tr>
+              <tr><th scope="row">RPC over UDP</th><td class="currency">reliability logic in RPC; at-most-once on failure</td><td>The common choice</td></tr>
+              <tr><th scope="row">XDR byte order</th><td class="currency">conversion on mismatched machines</td><td>Mixed architectures</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Two ideas carry into the file systems of Part 21. A retry is
+        indistinguishable from a first attempt, so what is retried must be safe to
+        repeat or must be deduplicated. And the client cannot tell a lost request,
+        a lost reply and a slow server apart, so every protocol has to work
+        whichever it was.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The last peach dialogue, and the rottenest. The chapter itself is
+        brisk and practical, teaching through message diagrams of sender and
+        receiver and a page of real UDP code. It is full of small mockeries,
+        of networking types' naming, of object-oriented languages, and of DSM's
+        missing pages ("Yikes!"). It is candid that this is an introduction, with
+        networking courses and the classic papers named for the rest.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The messaging mechanisms are established by worked cases, which this
+        page's simulation and socket run confirm. Why DSM failed is argued, and
+        "nobody builds" it is asserted. The extra messages of RPC over TCP are
+        counted, not measured. The end-to-end argument is presented through its
+        authors' example, as an argument. The chapter makes no quantitative claims
+        about loss rates or RPC performance.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The case against making remote calls look local.</b> RPC's stated
+        goal is to make a remote call as simple as a local one. Waldo, Wyant,
+        Wollrath and Kendall's 1994 Sun Labs report, <a href="https://waldo.scholars.harvard.edu/publications/note-distributed-computing">"A
+        Note on Distributed Computing"</a>, is the classic argument that this goal
+        misleads. They examined systems that tried to paper over the difference
+        between local and remote objects and found they failed basic requirements of
+        robustness and reliability. The chapter's own run-time issues, a long call that
+        looks like a lost one and at-most-once instead of exactly-once, are
+        instances of that difference.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Networks lose messages, fundamentally because buffers overflow.
+        Reliability is built from acknowledgments, timeouts with retry, sequence
+        counters against duplicates, and exponential back-off against overload.
+        DSM failed on failure and performance. RPC works through stubs that marshal
+        and a run-time that names, transports, retries and converts byte order,
+        usually over UDP with at-most-once semantics. Checks that must be complete
+        belong at the ends. Part 21 builds file systems on RPC: NFS, designed so
+        that every retry is harmless, and AFS, designed so that the server is
+        contacted as little as possible.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="19-data-integrity.html"><span class="dir">Previous</span><span class="lbl">Part 19 · Data integrity</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
