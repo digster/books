@@ -66,8 +66,7 @@
         force at a time, changed by migrations, while a schema-on-read
         database may hold a mixture of old and new formats. But code cannot
         change everywhere at once. A server-side application is upgraded by
-        <b>rolling upgrade</b>, also called a staged rollout: a few nodes at a
-        time, checking each batch before the next. That avoids downtime and so
+        <b>rolling upgrade</b>, also called a staged rollout: a handful of nodes at once, each batch checked before the next. That avoids downtime and so
         encourages frequent releases. A client-side application waits on its
         users, who may not install an update for a long time. So old and new
         code, and old and new data, coexist.</p>
@@ -83,12 +82,10 @@
 
         <p>Programs keep data in two forms. In memory it lives in objects,
         structs, lists, hash tables and trees, linked by pointers that mean
-        nothing outside the process. To write it to a file or send it over a
-        network, it must become a self-contained sequence of bytes. Going from
-        the first to the second is <b>encoding</b>, also called serialization or
-        marshalling, and the reverse is <b>decoding</b>. The book avoids the
+        nothing outside the process. To store it in a file or send it across a network, it must become a self-contained sequence of bytes. Going from
+        the first to the second is <b>encoding</b> (other names are serialization and marshalling), and going back is <b>decoding</b>. The book avoids the
         word serialization because chapter 7 needs it for something else, and
-        a footnote adds that encoding has nothing to do with encryption.</p>
+        a footnote adds that encoding is unrelated to encryption.</p>
 
         <h3 id="h-ratchet">The ratchet: from language formats to Avro</h3>
 
@@ -114,9 +111,7 @@
               Decoding must be able to instantiate arbitrary classes, which is a
               frequent source of security holes: an attacker who can make an
               application decode chosen bytes can often run arbitrary code.
-              Versioning is an afterthought. So is efficiency; Java's built-in
-              serialization is notorious for poor performance and bloated
-              output.</dd>
+              Versioning is an afterthought. So is efficiency; Java's built-in serialization is known for slow processing and bulky output.</dd>
               <dt>The fix</dt>
               <dd>A standard format any language can read.</dd>
               <dt>What it costs</dt>
@@ -139,8 +134,7 @@
               from floating point, and specifies no precision. Integers above
               2<sup>53</sup> cannot be held exactly in an IEEE 754 double, so
               JavaScript parses them wrongly. Twitter's 64-bit tweet IDs exceed
-              that, so its API returns each ID twice, once as a number and once
-              as a decimal string. There are no binary strings, so binary data
+              that, so its API returns each ID twice, both as a number and as a string of decimal digits. There are no binary strings, so binary data
               is Base64-encoded, which is hacky and adds 33%. Schemas exist
               for both XML and JSON but are powerful and complicated, and many
               JSON tools skip them, hardcoding the interpretation instead. CSV
@@ -198,8 +192,7 @@
               it, because the type annotation tells it how many bytes to skip,
               which gives forward compatibility. New code reads old data because
               old tags keep their meaning, which gives backward compatibility.
-              But a field added after deployment must be optional or have a
-              default, or new code would reject old records that lack it. A
+              But a field added later has to be optional or carry a default, or new code would reject old records that lack it. A
               field may be removed only if it was optional, and its tag must
               never be reused. Changing a field's type risks truncation. If a
               32-bit integer becomes 64-bit, new code reads old data easily, but
@@ -394,8 +387,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
 
         <h3 id="h-merits">The merits of schemas</h3>
 
-        <p>The three binary formats' schema languages are much simpler than XML
-        Schema or JSON Schema, which can demand that a string match a regular
+        <p>The three binary formats' schema languages are far simpler than XML Schema and JSON Schema, which can demand that a string match a regular
         expression or an integer lie between 0 and 100. Being simpler, they
         have spread to many languages. Their ideas are old. ASN.1, a schema
         language first standardized in 1984, evolves schemas by tag numbers.
@@ -415,23 +407,19 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         <p>Compatibility is a relationship between the process that encodes
         and the process that decodes, and the chapter's second half asks who
         those are along three paths. In a database, the writer encodes and the
-        reader decodes. With one process, storing is sending a message to your
-        future self, so backward compatibility is plainly needed. With several
+        reader decodes. With one process, storing data is like sending a message to your later self, so backward compatibility is plainly needed. With several
         processes, or several instances mid-upgrade, a value written by new code
         may be read by old code, so forward compatibility is needed too.</p>
 
         <p>There is a snag the book draws in its Figure 4-7. New code adds a
-        field and writes a record with it. Old code reads the record, updates
-        it and writes it back. Ideally the old code leaves the new field intact
-        even though it cannot interpret it. The formats preserve unknown fields,
+        field and writes a record with it. Old code reads that record, changes it and saves it. Ideally the old code preserves the new field it cannot understand. The formats preserve unknown fields,
         but an application that decodes into its own model objects and encodes
         them again can lose the field in the round trip. The book calls this
         not hard to fix, once you know about it.</p>
 
         <p>A database also holds values written five milliseconds ago beside
         values written five years ago. Code can be replaced in minutes, but
-        old data stays in its old encoding unless it is rewritten, which is
-        summed up as <b>data outlives code</b>. Rewriting a large dataset is
+        old data stays in its old encoding unless it is rewritten, which the book compresses into <b>data outlives code</b>. Rewriting a large dataset is
         expensive, so databases avoid it. Most relational systems add a column
         with a null default without touching existing rows, filling in the
         null on read; MySQL is again the exception. Espresso stores Avro and
@@ -449,10 +437,9 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         <code>GET</code> pages and <code>POST</code> forms using standards
         everyone agrees on. Native apps and JavaScript in a browser, through
         Ajax, also call servers, receiving data such as JSON rather than
-        HTML. A server can itself be a client of another service, which is how
+        HTML. A server may in turn be a client of other services, which is how
         an application is split by function into a <b>service-oriented
-        architecture</b> (SOA), more recently refined and rebranded as
-        <b>microservices</b>. Services resemble databases, but expose only the
+        architecture</b> (SOA), lately refined and renamed <b>microservices</b>. Services resemble databases, but expose only the
         inputs and outputs their business logic allows, which gives
         encapsulation. The goal is that each team can deploy its service
         independently and often, so old and new clients and servers will
@@ -498,7 +485,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         network protocol.</p>
 
         <p>RPC is not going away, though. Thrift and Avro include RPC. gRPC
-        uses Protocol Buffers, Finagle uses Thrift, and Rest.li uses JSON over
+        uses Protocol Buffers, Finagle Thrift, and Rest.li JSON over
         HTTP. The new generation is more honest about the network. Finagle
         and Rest.li use futures, or promises, for calls that may fail, which
         also makes parallel calls easy to combine. gRPC supports streams of
@@ -522,8 +509,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         <p>Asynchronous message passing sits between RPC and databases. As
         with RPC, a message reaches another process quickly. As with a
         database, it travels through an intermediary that stores it for a
-        while: a <b>message broker</b>, also called a message queue or
-        message-oriented middleware. The book gives five advantages over
+        while: a <b>message broker</b>, which older literature calls a message queue or message-oriented middleware. The book gives five advantages over
         direct RPC. The broker buffers when the recipient is down or
         overloaded, and redelivers to a process that crashed. It spares the
         sender from knowing the recipient's address, useful when cloud
@@ -533,10 +519,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         send and forget, with any reply on a separate channel.</p>
 
         <p>Commercial brokers from TIBCO, IBM WebSphere and webMethods once
-        dominated. Open-source ones such as RabbitMQ, ActiveMQ, HornetQ, NATS
-        and Apache Kafka are now popular, and chapter 11 compares them. A
-        producer sends to a named <b>queue</b> or <b>topic</b>, and the broker
-        delivers to its consumers or subscribers. Topics are one-way, but
+        dominated. Open-source brokers, RabbitMQ, ActiveMQ, HornetQ, NATS and Apache Kafka among them, are now popular, and chapter 11 compares them. A producer sends to a <b>queue</b> or <b>topic</b> by name, and the broker delivers to its consumers or subscribers. Topics are one-way, but
         consumers can publish onward or to a reply queue. Brokers impose no
         data model, so any encoding works, and a compatible one lets producers
         and consumers be deployed in any order. A consumer that republishes
@@ -554,8 +537,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         either way, though Protocol Buffers can replace it. Orleans' default
         format does not allow rolling upgrades, so a new version means a new
         cluster with traffic moved over. In Erlang OTP, changing record schemas
-        is surprisingly hard despite all its availability features, though
-        the maps type introduced in Erlang R17 in 2014 may help.</p>
+        is surprisingly hard despite all its availability features, though Erlang R17's maps type, added in 2014, may help.</p>
 
         <h3 id="h-costs">The cost sheet</h3>
 
@@ -583,9 +565,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         <p>Hands-on and a little impatient with fashion. The chapter counts
         bytes, 81, 66, 59, 34, 33, 32, rather than argue in adjectives, and
         lets the numbers make the case. It is wry about the field's habits.
-        Its footnote on Thrift's many protocols ends "What fun!", and it says
-        the trouble with getting organizations to agree on anything outweighs
-        most other concerns. RPC's history is told as a sequence of hyped
+        Its footnote on Thrift's many protocols ends "What fun!", and it says that getting organizations to agree on anything is harder than almost every other problem. RPC's history is told as a sequence of hyped
         technologies. It ends on a benediction: "May your application's
         evolution be rapid and your deployments be frequent."</p>
       </section>
@@ -608,8 +588,7 @@ print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
         the Protocol Buffers project itself. Its newer proto3 syntax has no
         <code>required</code> keyword at all, so every scalar field there has
         a default if unset, as the project's own documentation states. That
-        is the rule chapter 4 derives: any field added after deployment must
-        be optional or have a default.</p>
+        is the rule chapter 4 derives: fields added after deployment need to be optional or defaulted.</p>
       </section>
 
       <section id="carry">

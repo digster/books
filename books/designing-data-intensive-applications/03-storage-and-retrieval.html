@@ -87,8 +87,7 @@
         <p>Appending is about the cheapest write there is, so
         <code>db_set</code> performs well. Many databases are built on the
         same structure, which the book calls a <b>log</b>: not an application's
-        text messages but, in its general sense, an append-only sequence of
-        records, possibly binary and meant only for programs. Real logs must
+        text messages but, in the general sense, a sequence of records that only grows at the end, possibly binary and meant only for programs. Real logs must
         also handle concurrency, reclaim space, and survive errors and
         half-written records. But <code>db_get</code> is hopeless at scale. It
         reads the whole file for every lookup, so its cost is O(n): double the
@@ -191,8 +190,7 @@
               read the inputs side by side, copy the lowest key, repeat, even
               for files bigger than memory. When a key appears in several
               inputs, the newest segment's value wins. The index can be
-              <b>sparse</b>, one key every few kilobytes, because a few
-              kilobytes can be scanned quickly. In the book's Figure 3-5,
+              <b>sparse</b>, one key every few kilobytes, since scanning that much is quick. In the book's Figure 3-5,
               <code>handiwork</code> is not in the index, but it must lie
               between <code>handbag</code> and <code>handsome</code>, so a read
               jumps to <code>handbag</code>'s offset and scans forward. And the
@@ -224,8 +222,7 @@
               disk, whose only job is to rebuild the memtable after a crash.
               It is discarded when its memtable is flushed. This is in essence
               LevelDB and RocksDB, embeddable libraries; LevelDB can stand in
-              for Bitcask in Riak. Similar engines are used in Cassandra and
-              HBase, both inspired by Google's Bigtable paper, which named the
+              for Bitcask in Riak. Cassandra and HBase use similar engines, both inspired by Google's Bigtable paper, which named the
               SSTable and the memtable. Patrick O'Neil and others first
               described the structure as the <b>Log-Structured Merge-Tree</b>,
               building on log-structured file systems, so engines of this kind
@@ -271,11 +268,9 @@
               keys themselves with their values or references to them. The
               number of child references per page is the <b>branching
               factor</b>: six in the book's drawing, several hundred in practice.
-              To insert into a full page, the page is <b>split</b> into two
-              half-full pages and the parent gains a boundary. This keeps the
+              To insert into a full page, the page is <b>split</b> in two, each half full, and its parent gains a boundary key. This keeps the
               tree balanced, with depth O(log n). Most databases fit in three
-              or four levels. A four-level tree of 4&nbsp;KB pages with a
-              branching factor of 500 holds up to 256&nbsp;TB, a figure this
+              or four levels. With 4&nbsp;KB pages and a branching factor of 500, four levels hold up to 256&nbsp;TB, a figure this
               page has recomputed.</dd>
               <dt>What it costs</dt>
               <dd>Every write overwrites a page in place, assuming its location
@@ -284,8 +279,7 @@
               large block of the chip. A split overwrites three pages, the two
               halves and the parent, and a crash in between leaves a corrupt
               tree with an orphan page. So B-trees keep a <b>write-ahead
-              log</b> (WAL, or redo log), an append-only file to which every
-              change is written before it touches the tree, and replay it on
+              log</b> (WAL, or redo log), a file appended to with every change before the change reaches the tree, and replay it on
               restart. In-place updates also need concurrency control, done
               with <b>latches</b> (lightweight locks), where log-structured
               engines merge in the background and swap files atomically. The
@@ -448,8 +442,7 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         <p>The rule of thumb, the book says, is that LSM-trees are faster for
         writes and B-trees are thought faster for reads. An LSM read must
         check several structures and SSTables at various stages of
-        compaction. But benchmarks are often inconclusive and sensitive to the
-        workload, so the honest advice is to test with your own.</p>
+        compaction. But benchmarks rarely settle it and depend heavily on the workload, so the honest advice is to test with your own.</p>
 
         <p>On the LSM side are three advantages. A B-tree writes everything at
         least twice, once to the WAL and once to the page, perhaps more on
@@ -473,15 +466,14 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         unit of bandwidth.</p>
 
         <p>On the B-tree side are three as well. Compaction competes with
-        live traffic for the disk. Its effect on throughput and average
-        response time is usually small, but at high percentiles an LSM engine
+        live traffic for the disk. It usually costs little in throughput and average response time, but at high percentiles an LSM engine
         can be slow, and B-trees are more predictable. Second, compaction can
         fall behind at high write rates. Disk bandwidth is shared between
         incoming writes and compaction, and compaction needs more of it as the
         database grows. If it cannot keep up, unmerged segments pile up until
         the disk fills and reads slow down. SSTable engines typically do not
         throttle writes when this happens, so it has to be watched for.
-        Third, in a B-tree each key exists in exactly one place. That suits
+        Third, a B-tree holds each key in one place only. That suits
         strong transactions, since locks on key ranges can be attached to the
         tree itself, a point chapter 7 returns to. B-trees are ingrained and
         consistently good, the book concludes, and will not go away. Log
@@ -496,7 +488,7 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         would index <code>user_id</code> in each table. A secondary index's
         keys are not unique. Either each entry holds a list of matching row
         IDs, like a postings list, or each key is made unique by appending a
-        row ID. Both B-trees and log-structured indexes can serve.</p>
+        row ID. Either kind of index, B-tree or log-structured, will do.</p>
 
         <p>What an index stores as its value is a choice. It can be a
         reference to a row kept elsewhere, in a <b>heap file</b> in no
@@ -539,16 +531,14 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         structure so far answers the awkwardness of disks, which are
         tolerated because they are durable and cheap per gigabyte. As RAM gets
         cheaper, many datasets fit in memory, perhaps across several machines.
-        Memcached is a cache and may lose data on restart. Other
-        <b>in-memory databases</b> aim for durability through battery-backed
+        Memcached is a cache and may lose data on restart. Other <b>in-memory databases</b> seek durability through battery-backed
         RAM, a log of changes on disk, periodic snapshots, or replication.
         VoltDB, MemSQL and Oracle TimesTen are relational. RAMCloud is a
         durable key–value store that is log-structured in memory and on disk.
         Redis and Couchbase write to disk asynchronously, so they offer only
         weak durability. Counterintuitively, the book says, their speed does
         not come from avoiding disk reads, since an operating system caches
-        hot disk blocks anyway. It comes from not having to encode in-memory
-        structures into a form that can be written to disk. Memory also allows
+        hot disk blocks anyway. It comes from not having to translate in-memory structures into an on-disk format. Memory also allows
         data models that are hard on disk, such as Redis's priority queues and
         sets. Research on <b>anti-caching</b> extends the design to data larger
         than memory by evicting cold records to disk, at record granularity
@@ -577,7 +567,7 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         transaction processing</b> (OLTP). Analytics is different. It scans
         huge numbers of records, reads a few columns, and returns aggregates.
         The book's examples are the total revenue of each store in January,
-        how many more bananas than usual sold in a promotion, and which baby
+        how far banana sales rose above normal during a promotion, and which baby
         food brand is most often bought with brand X diapers. Such queries
         feed business intelligence, and the pattern is called <b>online
         analytic processing</b> (OLAP); the book suspects "online" means
@@ -595,7 +585,7 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         guard them against expensive ad hoc queries. The warehouse is a
         read-only copy of them all, which analysts can query to their heart's
         content. Data is extracted, by periodic dumps or a stream of updates,
-        then transformed into an analysis-friendly schema, cleaned and loaded.
+        then reshaped into a schema suited to analysis, cleaned up and loaded.
         This is <b>extract–transform–load</b>, or ETL. Small companies rarely
         need one, since their data fits a SQL database or a spreadsheet. The
         point of a warehouse is that it can be optimized for analytic access,
@@ -614,8 +604,7 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         table</b>, <code>fact_sales</code>, one row per event, here one
         customer buying one product at one time. Some columns are attributes
         such as price and cost, so margin can be computed. The rest are
-        foreign keys into <b>dimension tables</b>, the who, what, where, when,
-        how and why of each event. <code>dim_product</code> holds each
+        foreign keys into <b>dimension tables</b>, recording for each event who was involved, what, where, when, how and why. <code>dim_product</code> holds each
         product's stock-keeping unit, description, brand, category, fat
         content and package size. Even dates are a dimension, so that holidays
         can be marked. Drawn out, the fact table sits among its dimensions like

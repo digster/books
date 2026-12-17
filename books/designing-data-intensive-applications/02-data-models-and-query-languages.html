@@ -60,17 +60,14 @@
 
         <h3 id="h-layers">Models stacked on models</h3>
 
-        <p>The chapter opens with Wittgenstein: the limits of my language
-        mean the limits of my world. Its first claim is that data models are
-        perhaps the most important part of building software, because they
+        <p>The chapter opens with Wittgenstein: "The limits of my language mean the limits of my world." Its first claim is that data models may matter more than anything else in building software, since they
         shape how we think about the problem as well as the code. Software
         is layers of models, each expressed in the one below. The developer
         models the world (people, goods, money, sensors) as objects and data
         structures specific to the application. To store them, those
         structures are expressed in a general-purpose model: JSON or XML
         documents, relational tables, or a graph. The database's engineers
-        chose how to represent that model as bytes in memory, on disk or on
-        the network. And beneath them, hardware engineers represent bytes as
+        chose how to lay that model out as bytes, in memory, on disk and over the network. And beneath them, hardware engineers represent bytes as
         currents, light and magnetism. Each layer hides the one below behind
         a clean model, which is what lets the database vendor's engineers
         and the application's developers work together without knowing each
@@ -97,30 +94,24 @@
         to nearly everything the web runs on.</p>
 
         <p>Challengers came and went. The network and hierarchical models
-        were the alternatives of the 1970s and early 1980s. Object databases
-        rose and fell in the late 1980s and early 1990s. XML databases
-        arrived in the early 2000s and stayed niche. Each was hyped and none
-        lasted. The latest is NoSQL, a name the book calls unfortunate. It
-        began as a catchy Twitter hashtag for a 2009 meetup on open-source,
-        distributed, nonrelational databases, was later reinterpreted as "Not
+        were the alternatives of the 1970s and early 1980s. Object databases came and went around 1990. XML databases followed in the early 2000s and never left their niche. Each was hyped and none
+        lasted. The latest is NoSQL, a name the book calls unfortunate. It started as a Twitter hashtag, chosen to be catchy, for a 2009 meetup about distributed, nonrelational, open-source databases, was later reinterpreted as "Not
         Only SQL", and refers to no technology in particular. The book lists
         four forces behind it: a need for more scale, in data or write
-        throughput, than relational databases easily give; a preference for
-        free and open-source software; query operations the relational model
+        throughput, than relational databases easily give; a liking for software that is free and open source; query operations the relational model
         supports poorly; and frustration with restrictive schemas. Its
         forecast is <b>polyglot persistence</b>, relational databases
         continuing alongside a variety of nonrelational ones.</p>
 
         <p>The chapter's summary gives the shape of the story in one line.
-        Data began as one big tree, the hierarchical model. That handled
+        Data started out as a single large tree, the hierarchical model. That handled
         many-to-many relationships badly, so the relational model was
         invented. Then some applications did not fit relations either, and
         NoSQL split in two directions. Document databases serve data that
         comes in self-contained documents with few links between them. Graph
         databases serve data where anything may be related to anything. All
         three survive, each good in its own domain. The book's criterion for
-        choosing among them is explicit: it depends on the kinds of
-        relationships between data items. Alongside the models it runs a
+        choosing among them is explicit: it turns on how the data items relate to one another. Alongside the models it runs a
         second contrast, between declarative and imperative query languages,
         and a third, between enforcing a schema when data is written and
         interpreting it when data is read.</p>
@@ -193,12 +184,9 @@
 
         <h3 id="h-hier">The hierarchical model and the network model</h3>
 
-        <p>The most popular database for business data processing in the
-        1970s was IBM's Information Management System, IMS. It was first
-        developed for stock-keeping in the Apollo space programme and first
+        <p>In the 1970s the leading database for business data processing was IMS, IBM's Information Management System, built originally to keep track of stock for the Apollo space programme and first
         sold in 1968, and the book notes it is still maintained, running on
-        IBM mainframes. Its <b>hierarchical model</b> represented all data as
-        a tree of records nested within records, remarkably like the JSON a
+        IBM mainframes. Its <b>hierarchical model</b> stored everything as a tree, records inside records, remarkably like the JSON a
         document database stores. It handled one-to-many relationships well
         (first axis: trees). Many-to-many relationships were hard and there
         were no joins, so developers chose between duplicating data and
@@ -212,14 +200,9 @@
 
         <p>Two answers to the hierarchy's limits fought what the book calls
         the "great debate" of the 1970s: the network model and the relational
-        model. The <b>network model</b> was standardized by the Conference on
-        Data Systems Languages, so it is also called the CODASYL model. It
-        generalized the tree by letting a record have several parents. One
-        record for the Greater Seattle Area could be linked from every user
-        who lived there, which made many-to-one and many-to-many
-        relationships expressible. The links were not foreign keys but
-        something like pointers stored on disk, and the only way to reach a
-        record was to follow a path of links from a root, an <b>access
+        model. The Conference on Data Systems Languages standardized the <b>network model</b>, so it is also called the CODASYL model. It
+        generalized the tree by letting a record have several parents. Every user living in the Greater Seattle Area could link to a single record for it, so many-to-one and many-to-many relationships could be expressed. The links were not foreign keys but
+        something like pointers stored on disk, and a record could be reached only by following links from a root, an <b>access
         path</b>. A query moved a cursor along those chains. When a record
         had several incoming links, the application had to keep track of
         every route to it. Committee members themselves, the book notes,
@@ -242,8 +225,7 @@
         paths to follow. Any rows can be read by any condition, a row can be
         found by a key, and a row can be inserted into any table without
         tending links to and from others. The access path still exists, but
-        the <b>query optimizer</b> chooses it automatically: which parts of
-        the query run in which order, and which indexes to use. To query in
+        the <b>query optimizer</b> chooses it automatically: the order in which parts of the query run, and the indexes they use. To query in
         a new way, you declare a new index and existing queries use it
         unchanged. The book calls optimizers "complicated beasts" that have
         consumed years of research. Its point is that an optimizer is built
@@ -334,9 +316,7 @@
         relationships. They matter a great deal in an application that does.
         There, denormalizing means the application must keep copies
         consistent, and emulating joins means more code and slower queries.
-        The book's verdict is that no answer holds in general. For highly
-        interconnected data the document model is awkward, the relational
-        model acceptable, and graphs the most natural.</p>
+        The book's verdict is that no answer holds in general. Where data is densely interconnected, documents are awkward, relations serviceable, and graphs the most natural fit.</p>
 
         <p>On the third axis, the book corrects a word. Document databases are
         called schemaless, but code that reads the data assumes a structure,
@@ -355,8 +335,7 @@
         undeserved. Most systems run <code>ALTER TABLE</code> in a few
         milliseconds; MySQL is the notable exception, copying the whole table,
         though tools exist to work around that. The <code>UPDATE</code> is slow
-        on any large table, and then a relational application can leave the
-        column null and fill it in at read time, as a document database
+        on any large table, and then a relational application can leave the new column empty and supply the value when reading, as a document database
         would. Schema-on-read earns its keep with heterogeneous data: many
         types of object not worth a table each, or a structure dictated by
         outside systems that may change at any time. Where records should all
@@ -388,8 +367,7 @@
         to this. He called it nonsimple domains: a value in a row could
         itself be a nested relation, an arbitrarily deep tree, more than
         thirty years before JSON and XML reached SQL. The book welcomes the convergence. The
-        models complement each other, and a hybrid of the two is, in its
-        view, a good route for databases to take.</p>
+        models complement each other, and it sees a hybrid of the two as the right direction for databases.</p>
 
         <h3 id="h-declarative">Declarative against imperative</h3>
 
@@ -447,8 +425,7 @@
         failure. But two coordinated functions are harder to write than one
         query and give an optimizer less to work with. So MongoDB 2.2 added
         the declarative <b>aggregation pipeline</b>, roughly a subset of SQL in
-        JSON syntax. The book's comment: a NoSQL system may find itself
-        "accidentally reinventing SQL, albeit in disguise".</p>
+        JSON syntax. The book's comment is that such a system risks "accidentally reinventing SQL, albeit in disguise".</p>
 
         <h3 id="h-graph">Property graphs, Cypher, and graphs in SQL</h3>
 
@@ -486,10 +463,7 @@
         allergen vertices and edges. The book calls graphs good for
         evolvability.</p>
 
-        <p><b>Cypher</b>, Neo4j's declarative language, is named after a
-        character in <i>The Matrix</i>. It writes edges with arrows. The
-        query for people who emigrated from the United States to Europe
-        matches a person with a <code>BORN_IN</code> edge to some place that
+        <p><b>Cypher</b>, Neo4j's declarative language, takes its name from a character in <i>The Matrix</i>. It writes edges with arrows. The query for people born in the United States and living in Europe matches a person with a <code>BORN_IN</code> edge to some place that
         reaches the United States through zero or more <code>WITHIN</code>
         edges (<code>:WITHIN*0..</code>, like <code>*</code> in a regular
         expression), and a <code>LIVES_IN</code> edge to a place that reaches
@@ -512,8 +486,7 @@
 
         <h3 id="h-triples">Triple-stores and SPARQL</h3>
 
-        <p>The <b>triple-store</b> model, in Datomic, AllegroGraph and others,
-        is mostly the property graph in other words. Every fact is a
+        <p>Datomic, AllegroGraph and others use the <b>triple-store</b> model, which is mostly the property graph in other words. Every fact is a
         three-part statement: subject, predicate, object, as in (Jim, likes,
         bananas). The subject is a vertex. The object is either a primitive
         value, making the predicate a property, as in (lucy, age, 33), or
@@ -552,8 +525,7 @@
 
         <p><b>Datalog</b> is older than SPARQL or Cypher, studied by
         academics in the 1980s, and the book calls it the foundation the
-        later languages build on. It is the query language of Datomic, and
-        Cascalog implements it over Hadoop. It is a subset of Prolog. Facts
+        later languages build on. Datomic uses it as its query language, and Cascalog runs it on Hadoop. It is a subset of Prolog. Facts
         are written <code>predicate(subject, object)</code>, as in
         <code>within(idaho, usa)</code>. Queries are built from
         <b>rules</b> that define new predicates from facts and other rules,

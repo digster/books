@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part" data-kind="mechanism">
       <p class="eyebrow">
-        <span>Part 5 of 17</span><span>mechanism</span><span>covers the Part II opener and chapter 5 to p. 168</span><span>~19 min</span>
+        <span>Part 5 of 17</span><span>mechanism</span><span>covers the Part II opener and chapter 5 to p. 168</span><span>~20 min</span>
       </p>
 
       <h1 id="h-title">One leader, many copies, and the lag between them</h1>
@@ -54,9 +54,7 @@
 
         <h3 id="h-opener">Part II: why distribute, and how</h3>
 
-        <p>The book's second Part opens with Richard Feynman's line from the
-        Rogers Commission report: for a successful technology, reality must
-        take precedence over public relations. It then gives three reasons to
+        <p>The book's second Part opens with Richard Feynman's line from the Rogers Commission report: "For a successful technology, reality must take precedence over public relations." It then gives three reasons to
         put a database on several machines. The first is <b>scalability</b>,
         when data or load outgrows one machine. The second is <b>fault
         tolerance</b>, or high availability: surviving the loss of a machine,
@@ -93,23 +91,18 @@
         <b>Replication</b> keeps copies of the same data on several nodes, for
         redundancy and often for performance; it is chapter 5. <b>Partitioning</b>,
         also called sharding, splits a big database into subsets on different
-        nodes; it is chapter 6. The book's Figure II-1 shows a database split
-        into two partitions with two replicas of each. Transactions follow in
-        chapter 7, and the fundamental limits of distributed systems in
-        chapters 8 and 9.</p>
+        nodes; it is chapter 6. The book's Figure II-1 draws a database cut into two partitions, each held by two replicas. Transactions follow in
+        chapter 7, and chapters 8 and 9 cover what distributed systems fundamentally cannot do.</p>
 
         <h3 id="h-chapter">Chapter 5: the problem is change</h3>
 
-        <p>The chapter's epigraph is Douglas Adams. When a thing that cannot
-        possibly go wrong goes wrong, it usually turns out to be impossible to
-        get at or repair. Replication has the three purposes above: data near
+        <p>The chapter's epigraph is Douglas Adams's observation that things which cannot possibly go wrong tend, when they finally do, to be out of reach and beyond repair. Replication has the three purposes above: data near
         users, survival of failures, and more machines to serve reads. For now
         the book assumes each machine can hold the whole dataset; chapter 6
         drops that assumption. If the data never changed, replication would be
         trivial: copy it once and stop. All the difficulty lies in changes.
         Almost every distributed database replicates changes in one of three
-        ways: single-leader, multi-leader or leaderless. The principles have
-        changed little since they were studied in the 1970s, the book says;
+        ways: single-leader, multi-leader or leaderless. The principles have barely moved since researchers studied them in the 1970s, the book says;
         IBM's "Notes on Distributed Databases" dates from 1979. But mainstream
         use is recent, so ideas such as eventual consistency are widely
         misunderstood.</p>
@@ -134,13 +127,11 @@
               master–slave. One replica, the <b>leader</b> (master, primary),
               accepts all writes and applies them locally. It sends each change to
               the others, the <b>followers</b> (read replicas, secondaries, hot
-              standbys), as a <b>replication log</b> or change stream. Each
-              follower applies the writes in the same order. Reads may go to any
+              standbys), as a <b>replication log</b> or change stream, which every follower applies in the same order. Reads may go to any
               replica, writes only to the leader. It is built into PostgreSQL
               since 9.0, MySQL, Oracle Data Guard and SQL Server's AlwaysOn
               Availability Groups. MongoDB, RethinkDB and Espresso use it. So do
-              brokers such as Kafka and RabbitMQ's highly available queues, and
-              replicated block devices such as DRBD work similarly.</dd>
+              brokers such as Kafka and RabbitMQ's highly available queues, and DRBD's replicated block devices work much the same way.</dd>
               <dt>What it costs</dt>
               <dd>Every write passes through one node.</dd>
             </dl>
@@ -192,8 +183,7 @@
               <dd>Take a consistent snapshot without a global lock, which most
               databases can do because backups need it; MySQL may need a tool such
               as innobackupex. Record the exact position in the replication log
-              that the snapshot corresponds to. PostgreSQL calls it the <b>log
-              sequence number</b>, and MySQL the binlog coordinates. Copy the
+              that the snapshot corresponds to. It is the <b>log sequence number</b> in PostgreSQL and the binlog coordinates in MySQL. Copy the
               snapshot to the new node, then have it request every change since
               that position. When it has worked through the backlog it has
               <b>caught up</b>, and it follows the leader from then on.</dd>
@@ -229,15 +219,12 @@
               asynchronous replication, the new leader may lack the old one's last
               writes, and these are usually discarded, breaking clients'
               expectations of durability. Discarding is worse when other systems
-              depend on the data. In an incident at GitHub, an out-of-date MySQL
-              follower was promoted. Its autoincrementing counter lagged, so it
-              reused primary keys the old leader had already assigned. Those keys
-              were also used in a Redis store, and the mismatch disclosed some
+              depend on the data. In one incident at GitHub, a MySQL follower that had fallen behind became leader. Its autoincrementing counter lagged, so it
+              reused primary keys the old leader had already assigned. A Redis store used the same keys, and the mismatch disclosed some
               private data to the wrong users. Two nodes may both believe they
               lead, which is <b>split brain</b>. With no conflict resolution,
               data is lost or corrupted. A safety catch that shuts one down,
-              called fencing or, more emphatically, Shoot The Other Node In The
-              Head (STONITH), can shut down both if badly designed. And the
+              called fencing, or in its blunter form Shoot The Other Node In The Head (STONITH), can shut down both if badly designed. And the
               timeout cuts both ways. Too long delays recovery, while too short
               causes needless failovers during load spikes or network glitches,
               which make a struggling system worse. Some operations teams
@@ -380,8 +367,7 @@
 
         <div class="trace">
           <h3 id="h-trace" data-label="The trace">One write, one failover, three anomalies</h3>
-          <p>The scenarios are the book's: Figure 5-2's profile update with one
-          synchronous and one asynchronous follower, the GitHub failover, and
+          <p>The scenarios are the book's: Figure 5-2's profile update, with one follower synchronous and the other asynchronous, the GitHub failover, and
           the anomalies of Figures 5-3 to 5-5. The positions, keys and lags are
           this page's, and the run is a small simulation of them.</p>
           <ol>

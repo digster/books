@@ -56,17 +56,14 @@
         <h3 id="h-what">What a partition is</h3>
 
         <p>The epigraph is Grace Murray Hopper in 1962, urging that we break away
-        from the sequential and state relationships, not procedures. For very
-        large datasets or very high query throughput, replication is not
-        enough, and the data must be broken into <b>partitions</b>. The book
+        from the sequential and state relationships, not procedures. When the data or the query rate grows very large, replication is not enough, and the data must be broken into <b>partitions</b>. The book
         opens with its terminological confusion. A partition is a shard in
         MongoDB, Elasticsearch and SolrCloud, a region in HBase, a tablet in
         Bigtable, a vnode in Cassandra and Riak, and a vBucket in Couchbase.
-        The book sticks with partition as the most established term. A footnote
-        adds that this has nothing to do with network partitions, a fault that
+        The book sticks with partition as the most established term. A footnote adds that this is unrelated to network partitions, a fault that
         chapter 8 covers.</p>
 
-        <p>Each record belongs to exactly one partition, which is in effect a
+        <p>Every record lives in one partition only, which is in effect a
         small database of its own. The point is scalability. Partitions go to
         different nodes of a shared-nothing cluster, so data spreads over many
         disks and queries over many processors. A query on one partition runs
@@ -99,13 +96,11 @@
               <dt>What breaks</dt>
               <dd>Finding a record without asking everyone.</dd>
               <dt>The fix</dt>
-              <dd>Give each partition a continuous range of keys, like the
-              volumes of a paper encyclopedia. Knowing the boundaries tells you
+              <dd>Give each partition a continuous range of keys, much as a printed encyclopedia divides its volumes. Knowing the boundaries tells you
               the partition, and knowing the assignment tells you the node. In
               the book's encyclopedia, volume 1 holds A and B, while volume 12
               holds T, U, V, X, Y and Z: boundaries adapt to the data, set by an
-              administrator or by the database. Bigtable, HBase, RethinkDB and
-              MongoDB before version 2.4 work this way. Within a partition keys
+              administrator or by the database. Bigtable and HBase do this, as did RethinkDB and MongoDB before version 2.4. Within a partition keys
               stay sorted, as in an SSTable, so range scans are easy and a key can
               act as a concatenated index. A sensor network keyed by timestamp can
               fetch a month's readings in one scan.</dd>
@@ -127,8 +122,7 @@
               <dt>The fix</dt>
               <dd>Hash the key first. A good 32-bit hash turns even very similar
               strings into numbers spread evenly between 0 and
-              2<sup>32</sup> − 1. It need not be cryptographic: Cassandra and
-              MongoDB use MD5, and Voldemort uses the Fowler–Noll–Vo function. But
+              2<sup>32</sup> − 1. It need not be cryptographic: MD5 serves Cassandra and MongoDB, and Voldemort uses the Fowler–Noll–Vo function. But
               it must give the same value in every process, which Java's
               <code>Object.hashCode()</code> and Ruby's <code>Object#hash</code>
               do not. Each partition then owns a range of hashes. Evenly spaced
@@ -179,11 +173,8 @@
               <dt>What we have</dt>
               <dd>Records found by primary key, which tells you the partition.</dd>
               <dt>What breaks</dt>
-              <dd>Secondary indexes, the bread and butter of relational databases
-              and the raison d'être of search servers such as Solr and
-              Elasticsearch. They find occurrences of a value: all actions by user
-              123, all articles containing "hogwash", all red cars. Some key-value
-              stores such as HBase and Voldemort avoid them as too complex,
+              <dd>Secondary indexes, staples of relational databases and the whole purpose of search servers like Elasticsearch and Solr. They find occurrences of a value: all actions by user
+              123, all articles containing "hogwash", all red cars. Some key-value stores, HBase and Voldemort among them, leave them out as too complex,
               while Riak has started adding them. They do not map neatly onto
               partitions.</dd>
               <dt>The fix</dt>
@@ -242,8 +233,7 @@
               splits in two, like a B-tree page, and one half may move. A
               shrinking one merges with a neighbour. MongoDB since 2.4 does this
               for both range and hash partitioning. The third is
-              <b>partitioning proportionally to nodes</b>, a fixed number of
-              partitions per node, as in Cassandra and Ketama. A new node
+              <b>partitioning proportionally to nodes</b>, a set number of partitions on each node, as in Cassandra and Ketama. A new node
               randomly picks that many existing partitions, splits each and takes
               half. Cassandra's default is 256 per node, enough for the random
               splits to average out to a fair share, and Cassandra 3.0 added an
@@ -373,10 +363,8 @@
         learn of changes, and all must agree, or requests go astray. That
         agreement is consensus, hard to implement correctly (chapter 9). So many
         systems rely on a coordination service such as <b>ZooKeeper</b>. Nodes
-        register in it, it holds the authoritative mapping of partitions to
-        nodes, and routers subscribe to changes. LinkedIn's Espresso does this
-        through Helix, as do HBase, SolrCloud and Kafka. MongoDB has its own
-        config servers, with mongos daemons as the routing tier. Cassandra and
+        register in it, it keeps the definitive record of which node holds which partition, and routers subscribe to changes. LinkedIn's Espresso does this
+        through Helix, as do HBase, SolrCloud and Kafka. MongoDB uses its own config servers, and mongos daemons route requests. Cassandra and
         Riak instead spread cluster state among nodes by a <b>gossip
         protocol</b> and let any node forward requests, which puts complexity
         in the nodes and avoids an external dependency. Couchbase does not

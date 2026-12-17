@@ -61,17 +61,13 @@
 
         <p>The chapter's epigraph is from Google's Spanner paper: it is better
         for application programmers to deal with performance problems from
-        overusing transactions than to keep coding around their absence. In
-        the harsh reality of data systems, the book says, many things go
-        wrong. Database software or hardware fails mid-write. The application
+        overusing transactions than to keep coding around their absence. In real data systems, the book says, a great deal goes wrong. Database software or hardware fails mid-write. The application
         crashes halfway through. The network cuts the application off. Several
         clients overwrite each other, one reads another's half-finished update,
         and race conditions cause surprising bugs. A <b>transaction</b> groups
         several reads and writes into one logical unit that either
         <b>commits</b> entirely or <b>aborts</b> entirely, and then can safely be
-        retried. The application no longer handles partial failure. The book
-        insists transactions are not a law of nature. They were created to
-        simplify the programming model, and the database's resulting promises
+        retried. The application no longer handles partial failure. The book insists transactions are not given by nature. They were invented to make programming simpler, and the database's resulting promises
         are <b>safety guarantees</b>. Not every application needs them, and
         weakening them can buy performance or availability. To decide, one has
         to know exactly what they guarantee and what they cost.</p>
@@ -81,8 +77,7 @@
         database. Transaction support in MySQL, PostgreSQL, Oracle and SQL
         Server is, the book says, uncannily similar to it forty years on. NoSQL
         databases of the late 2000s made transactions their main casualty,
-        dropping them or redefining the word as something weaker. A belief grew
-        that transactions were the antithesis of scalability, while vendors
+        dropping them or redefining the word as something weaker. A belief spread that transactions and scalability were opposites, while vendors
         told the opposite story, that they are essential for "serious
         applications" with "valuable data". The book calls both views pure
         hyperbole.</p>
@@ -117,12 +112,9 @@
         kinds, such as foreign keys and uniqueness, but in general it just stores
         what it is given. So atomicity, isolation and durability belong to the
         database and consistency to the application, and the book concludes
-        that the C does not really belong in ACID. A footnote reports Joe
-        Hellerstein's remark that it was tossed in to make the acronym
-        work.</p>
+        that the C does not really belong in ACID. A footnote passes on Joe Hellerstein's remark that the C was added so the acronym would work.</p>
 
-        <p><b>Isolation</b> means concurrent transactions cannot step on each
-        other's toes. The book's Figure 7-1 has two clients incrementing a
+        <p><b>Isolation</b> means concurrent transactions cannot interfere with one another. The book's Figure 7-1 has two clients incrementing a
         counter, each reading, adding 1 and writing back. It should go from 42
         to 44 and goes to 43. Textbooks formalize isolation as
         <b>serializability</b>, where every transaction may pretend it is alone
@@ -162,14 +154,11 @@
         Relational databases group a transaction's operations by the client's
         TCP connection, everything between <code>BEGIN TRANSACTION</code> and
         <code>COMMIT</code>. A footnote notes that if the connection drops after
-        the commit request, the client cannot tell whether it committed. Many
-        nonrelational stores have a multi-put that can succeed for some keys and
-        fail for others.</p>
+        the commit request, the client cannot tell whether it committed. Many nonrelational stores offer a multi-put that may work for some keys and not others.</p>
 
         <p>Even one object needs protection. If the network fails after 10 KB of
         a 20 KB JSON document, or the power fails mid-overwrite, or a reader
-        catches the write half-done, the results would be incredibly confusing.
-        So storage engines almost universally make single-object writes atomic,
+        catches the write half-done, the outcome would be bewildering, so nearly every storage engine makes single-object writes atomic,
         with a log, and isolated, with a per-object lock. Some add an atomic
         increment and <b>compare-and-set</b>. These are useful, but the book
         objects when they are marketed as "lightweight transactions" or even
@@ -199,13 +188,11 @@
         <p>The book organizes isolation by example. Its summary characterizes the
         levels by six race conditions. A <b>dirty read</b> sees another
         transaction's uncommitted writes. A <b>dirty write</b> overwrites them.
-        <b>Read skew</b>, also called a nonrepeatable read, sees parts of the
-        database at different points in time. A <b>lost update</b> is two
+        <b>Read skew</b>, also called a nonrepeatable read, sees different parts of the database as of different moments. A <b>lost update</b> is two
         read-modify-write cycles where one clobbers the other. <b>Write skew</b>
         is a decision on a premise that a concurrent write makes false. A
         <b>phantom</b> is a write that changes the result of another
-        transaction's search. Against them stand read committed, snapshot
-        isolation (sometimes called repeatable read) and serializable, with
+        transaction's search. Set against them are read committed, snapshot isolation (also sold as repeatable read) and serializable, with
         read uncommitted in a footnote. Concurrency bugs from weak isolation, the
         book stresses, have caused substantial losses of money, investigations
         by financial auditors and corrupted customer data. The usual retort,
@@ -285,13 +272,10 @@
         comes after the first transaction commits. That is not a dirty write,
         but it is still wrong.</p>
 
-        <p>It is the default in Oracle 11g, PostgreSQL, SQL Server 2012 and MemSQL,
-        among others. Dirty writes are prevented with row-level locks held until
+        <p>Oracle 11g, PostgreSQL, SQL Server 2012 and MemSQL, among others, use it by default. Dirty writes are prevented with row-level locks held until
         commit, taken automatically. Dirty reads could be prevented by briefly
         taking the same lock to read, but one long write would then stall many
-        readers and make a slowdown in one part of an application spread to
-        another. So most databases remember both the old committed value and
-        the new uncommitted one, and give readers the old value until the
+        readers so that slowness in one corner of an application would spread to others. So most databases keep the last committed value beside the new uncommitted one, and give readers the old value until the
         commit. At the time of writing, a footnote says, only IBM DB2 and SQL
         Server with <code>read_committed_snapshot</code> off used read locks.
         Below read committed sits read uncommitted, which prevents dirty writes
@@ -315,8 +299,7 @@
         <p><b>Snapshot isolation</b> gives each transaction a consistent snapshot:
         everything committed when it started, and nothing later. PostgreSQL,
         MySQL with InnoDB, Oracle and SQL Server support it. Writes still take
-        locks, but reads take none, and its key principle is that readers never
-        block writers and writers never block readers. It needs several
+        locks, but reads take none, and its key principle is that "readers never block writers, and writers never block readers". It needs several
         committed versions of each object side by side, because transactions
         started at different times see different states. This is
         <b>multi-version concurrency control</b> (MVCC). Read committed under MVCC
@@ -420,8 +403,7 @@
         isolation, and PostgreSQL's repeatable read, Oracle's serializable and
         SQL Server's snapshot isolation do it. MySQL/InnoDB's repeatable read does
         not, and some authors argue that it therefore does not provide snapshot
-        isolation at all. Detection needs nothing from the application, so it is
-        less error-prone. <b>Compare-and-set</b>, in databases without
+        isolation at all. Detection asks nothing of the application, so there is less to get wrong. <b>Compare-and-set</b>, in databases without
         transactions, updates only if the value is unchanged since it was read,
         for instance setting a wiki page's content only where it still equals
         the old content. If the database lets the condition read an old
@@ -435,12 +417,8 @@
 
         <h3 id="h-skew">Write skew and phantoms</h3>
 
-        <p>The on-call doctors run above are <b>write skew</b>. It is neither a
-        dirty write nor a lost update, because Alice and Bob update different
-        rows. It is a race all the same: run serially, the second doctor would
-        have been refused. Write skew generalizes the lost update. Two
-        transactions read the same objects and then update some of them,
-        possibly different ones; when they update the same one, it is a dirty
+        <p>The on-call doctors run above are <b>write skew</b>. It is not a dirty write and not a lost update, since Alice and Bob change different rows. It is a race all the same: run serially, the second doctor would
+        have been refused. Write skew generalizes the lost update. Two transactions read the same objects, then each updates some of them, possibly not the same ones; when they update the same one, it is a dirty
         write or lost update. Most defences fail here. Atomic single-object
         operations do not cover several objects. Lost-update detection does not
         catch write skew in PostgreSQL's repeatable read, MySQL's repeatable read,
@@ -461,8 +439,7 @@
         return. The doctors' case can lock the rows it read. The others check
         for the absence of rows, and <code>FOR UPDATE</code> has nothing to lock.
         A write in one transaction that changes another's search result is a
-        <b>phantom</b>. Snapshot isolation hides phantoms from read-only queries,
-        but in read-write transactions they cause write skew. One last resort
+        <b>phantom</b>. Snapshot isolation keeps phantoms away from read-only queries; in transactions that also write, they produce write skew. One last resort
         is <b>materializing conflicts</b>: create rows to lock in advance, for
         instance one per room per 15-minute slot for the next six months. That
         turns the phantom into a lock on real rows. The book calls it hard,

@@ -64,10 +64,7 @@
         nodes accept writes, each acting as a follower of the others.
         <b>Leaderless</b> replication lets any replica accept writes directly.
         Its summary of the trade is that single-leader is popular because it
-        is easy to understand and has no conflicts to resolve. The other two
-        survive faulty nodes, network interruptions and latency spikes better,
-        at the cost of being harder to reason about and giving only very weak
-        consistency guarantees. For multi-datacentre deployments it compares
+        is easy to understand and has no conflicts to resolve. The other two cope better with failed nodes, broken links and bursts of latency, but are harder to reason about and promise only very weak consistency. For multi-datacentre deployments it compares
         single and multi-leader on three criteria of its own: performance,
         tolerance of datacentre outages, and tolerance of network
         problems.</p>
@@ -152,9 +149,7 @@
         problems, the public internet between datacentres is less reliable than
         a local network, and a single leader, writing synchronously over that
         link, is sensitive to it, while asynchronous multi-leader replication
-        rides out interruptions. Some databases do this natively. Others use
-        tools such as Tungsten Replicator for MySQL, BDR for PostgreSQL or
-        GoldenGate for Oracle. But the same data may be changed concurrently
+        rides out interruptions. Some databases do this natively. Others rely on add-ons: Tungsten Replicator for MySQL, BDR for PostgreSQL, GoldenGate for Oracle. But the same data may be changed concurrently
         in two datacentres, so conflicts must be resolved. And because the
         feature is often retrofitted, it interacts badly with autoincrementing
         keys, triggers and integrity constraints, so the book calls it
@@ -164,17 +159,13 @@
         laptop and other devices must let you read and add meetings with or
         without a connection, and synchronize later. Each device's local
         database is a leader, and synchronization is asynchronous multi-leader
-        replication with lag of hours or days. Architecturally this is the
-        datacentre case taken to the extreme: each device is a "datacenter", as the book puts it,
-        and the network between them is extremely unreliable. The book observes
-        that the rich history of broken calendar sync shows how hard it is to
-        get right. CouchDB is designed for this mode.</p>
+        replication with lag of hours or days. Architecturally it is the data-centre case pushed to its limit, with every device treated as a "datacenter", in the book's word,
+        and the network between them is extremely unreliable. The book points to the long record of calendar sync going wrong as evidence of how hard this is. CouchDB is designed for this mode.</p>
 
         <p><b>Collaborative editing.</b> Etherpad and Google Docs let several
         people edit at once. Each edit applies instantly to the editor's local
         copy, in the browser, and replicates asynchronously. To guarantee no
-        conflicts, a user would lock the document before editing, which is
-        single-leader replication with transactions on the leader. For faster
+        conflicts, a user would lock the document before editing, amounting to single-leader replication with transactions at the leader. For faster
         collaboration, the unit of change shrinks to a keystroke and locks
         disappear, which brings back every problem of multi-leader
         replication.</p>
@@ -191,8 +182,7 @@
 
         <p>The simplest strategy is <b>conflict avoidance</b>: route all writes
         to a given record through the same leader. If users edit only their own
-        data, each can have a home datacentre, near them, and from any one
-        user's point of view the system is single-leader. Because many
+        data, each can have a home datacentre, near them, and to any one user the system looks single-leader. Because many
         implementations handle conflicts poorly, this is frequently
         recommended. It breaks down when the home must change, because a
         datacentre failed or the user moved.</p>
@@ -200,8 +190,7 @@
         <p>Otherwise the replicas must <b>converge</b>. Applying writes in
         arrival order would leave the title C on one leader and B on the
         other, and every replication scheme must end with the replicas equal.
-        The book lists four ways. Give each write a unique ID, such as a
-        timestamp, a random number, a UUID or a hash, and keep the highest.
+        The book lists four ways. Give each write a unique ID, a timestamp, say, or a UUID, a hash or a random number, and keep the highest.
         With timestamps this is <b>last write wins</b> (LWW), popular and
         dangerously prone to data loss. Let writes from a higher-numbered
         replica win, which also loses data. Merge the values, for instance by
@@ -232,8 +221,7 @@
         characters. The book expects them in more databases.</p>
 
         <p>Not every conflict is as obvious as two titles. In a meeting-room
-        booking system, two bookings of the same room at the same time on
-        different leaders conflict even if each checked availability first.
+        booking system, two bookings of one room for one slot, made on different leaders, conflict even if each checked availability first.
         The book has no ready answer here, and points ahead to chapters 7 and
         12.</p>
 
@@ -248,13 +236,11 @@
         nodes it has visited, and a node ignores writes already tagged with its
         own. One failed node can break a circle or star until someone
         reconfigures it, usually by hand. All-to-all is more fault-tolerant
-        but lets messages overtake each other on faster links. Client A inserts
-        a row on leader 1, and client B updates it on leader 3, but leader 2
+        but lets messages overtake each other on faster links. Client A inserts a row through leader 1 and client B updates it through leader 3, but leader 2
         may receive the update first, an update to a row it does not have.
         That is a causality problem like Part 5's consistent prefix. Timestamps
         cannot fix it, because clocks cannot be trusted, which is chapter 8.
-        <b>Version vectors</b> can. The book notes that at the time of writing
-        PostgreSQL BDR did not order writes causally, and Tungsten Replicator
+        <b>Version vectors</b> can. The book notes that, when it was written, PostgreSQL BDR gave no causal ordering of writes, and Tungsten Replicator
         did not even try to detect conflicts. Its advice is to read the
         documentation and test what you rely on.</p>
 
@@ -262,8 +248,7 @@
 
         <p>Some of the earliest replicated systems had no leader. The idea faded
         while relational databases dominated, and returned when Amazon used it
-        in its in-house <b>Dynamo</b>. Riak, Cassandra and Voldemort are
-        open-source datastores modelled on it, hence <b>Dynamo-style</b>. A
+        in its in-house <b>Dynamo</b>. Riak, Cassandra and Voldemort, open-source stores modelled on it, are therefore called <b>Dynamo-style</b>. A
         footnote warns that Amazon's later DynamoDB is a different design,
         based on single-leader replication. Either the client sends each write
         to several replicas, or a coordinator node does it for the client
@@ -271,8 +256,7 @@
         has profound consequences.</p>
 
         <p>Take three replicas, one of them rebooting for an update. There is no
-        failover. The client (user 1234) sends the write to all three in
-        parallel, two acknowledge, and two of three is deemed enough. When the
+        failover. The client, user 1234, sends its write to the three replicas at once, two acknowledge, and two of three is deemed enough. When the
         third returns it is stale, so reads also go to several replicas, and
         version numbers decide which answer is newest. Two mechanisms repair
         the stale node. <b>Read repair</b> works when a client reading from
@@ -286,8 +270,7 @@
 
         <h3 id="h-quorums">Quorums, and why they are not guarantees</h3>
 
-        <p>Generalize. With <i>n</i> replicas, a write must be confirmed by
-        <i>w</i> nodes and a read must query <i>r</i>. If <i>w</i> + <i>r</i>
+        <p>Generalize. With <i>n</i> replicas, each write needs confirmation from <i>w</i> nodes and each read asks <i>r</i>. If <i>w</i> + <i>r</i>
         &gt; <i>n</i>, the nodes written and the nodes read overlap, so at
         least one read reply is current. These are <b>quorum</b> reads and
         writes, with <i>r</i> and <i>w</i> as the minimum votes for validity. A
@@ -311,9 +294,7 @@
         the new value may fail and be restored from an old one, dropping below
         <i>w</i>. And timing can defeat even correct operation, as chapter 9
         shows. So the book's advice is to treat <i>w</i> and <i>r</i> as dials on
-        the probability of staleness, not absolute guarantees. Leaderless
-        databases do not usually give read-your-writes, monotonic reads or
-        consistent prefix reads either. Stronger guarantees take transactions
+        the probability of staleness, not absolute guarantees. Nor do leaderless databases usually offer read-your-writes, monotonic reads or consistent prefix reads. Stronger guarantees take transactions
         or consensus. Monitoring is harder too. A leader's lag is its log
         position minus a follower's, but leaderless writes have no order. With
         only read repair, a rarely read value can be ancient, and the book wants
@@ -364,8 +345,7 @@
         key once, as with Cassandra's recommended UUID keys.</p>
 
         <p>So what is concurrency? Operation A <b>happens before</b> B if B knows
-        about A, depends on it or builds upon it. Two operations are concurrent
-        if neither happens before the other. Exact time is irrelevant. People
+        about A, depends on it or builds upon it. Operations are concurrent when neither happened before the other. Exact time is irrelevant. People
         compare this with relativity, where distant events cannot affect each
         other faster than light allows. In computers, a slow or broken network
         can make operations concurrent even when they are far apart in time.
@@ -422,8 +402,7 @@
         counters it has seen from the others. The set of them is a <b>version
         vector</b>, sent to clients on read and returned on write; Riak encodes it
         as a string it calls the causal context. It tells overwrites from
-        concurrent writes, and it makes it safe to read from one replica and
-        write to another. The most interesting variant, the book says, is the
+        concurrent writes, and lets a client safely read from one replica and write to another. The most interesting variant, the book says, is the
         dotted version vector used in Riak 2.0. A version vector is sometimes
         called a vector clock, which is not quite the same; for comparing
         replica states, version vectors are the right structure.</p>

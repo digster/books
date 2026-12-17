@@ -63,8 +63,7 @@
         theorem, cloud services, MapReduce and real-time, usually with
         exclamation marks. The book does not mock the words. It reads them
         as a sign of real enthusiasm, produced by real changes, and lists six
-        of those changes. Internet companies such as Google, Yahoo!, Amazon,
-        Facebook, LinkedIn, Microsoft and Twitter were handling so much data
+        of those changes. Google, Yahoo!, Amazon, Facebook, LinkedIn, Microsoft, Twitter and other internet companies were handling so much data
         and traffic that they had to invent new tools. Businesses wanted to
         test ideas cheaply, which meant short development cycles and data
         models that could change. Free and open-source software had become
@@ -143,8 +142,7 @@
         database-like durability. Second, many applications now need more
         than any one tool can do, so they split the work among several tools
         and stitch them together with application code. A cache such as
-        Memcached, or a search server such as Elasticsearch or Solr, kept
-        beside the main database is usually the application's job to keep in
+        Memcached, or a search server (Elasticsearch, Solr) kept beside the main database is usually the application's job to keep in
         step. Figure 1-1 in the book shows one arrangement. Application code
         behind an API checks an in-memory cache before the primary database,
         sends searches to a full-text index, and hands asynchronous work,
@@ -183,8 +181,7 @@
           </li>
           <li id="j2">
             <span class="joint-name">Scalability</span>
-            <p>As the system grows, in data volume, traffic or complexity,
-            there are reasonable ways of coping with the growth. The book
+            <p>When the system grows, in data, in traffic or in complexity, there are reasonable ways of coping with the growth. The book
             makes this precise in two steps: describe the load with a few
             numbers, then describe performance under that load.</p>
           </li>
@@ -224,8 +221,7 @@
         <h3 id="h-reliability">Reliability: faults that must not become failures</h3>
 
         <p>The book starts from what users expect. An application should do
-        what they asked, tolerate their mistakes, perform well enough under
-        the expected load and data volume, and keep out unauthorized access.
+        what they asked, tolerate their mistakes, perform well enough at the load and data sizes expected, and keep out unauthorized access.
         If that is "working correctly", reliability is roughly continuing to
         work correctly when things go wrong. Things going wrong are
         <b>faults</b>, and systems that cope with them are
@@ -263,8 +259,7 @@
         them, virtual machines can disappear without warning, because the
         platform values flexibility over the reliability of any single
         machine. So systems are moving to tolerate the loss of whole machines
-        in software. That also helps operations: a system that survives a
-        missing machine can be patched one node at a time, a <b>rolling
+        in software. That also helps operations: a system that survives a missing machine can have its nodes patched in turn, a <b>rolling
         upgrade</b>, with no planned downtime.</p>
 
         <aside class="note">
@@ -309,17 +304,13 @@
         cannot reach users. Test at every level, from unit tests to whole
         systems. Make recovery fast: quick rollback of configuration, gradual
         rollout of new code, and tools to recompute data when an old
-        computation proves wrong. Monitor in detail, which other engineering
-        fields call telemetry; once a rocket has left the ground, telemetry
-        is how anyone knows what is happening to it. And manage and train
+        computation proves wrong. Monitor in detail, what other engineering fields call telemetry, the only way anyone knows what a rocket is doing once it has launched. And manage and train
         people well, which the book leaves to other books.</p>
 
         <p>Why bother, outside nuclear plants and air traffic control?
         Because ordinary software has consequences too: lost productivity and
         legal exposure from bugs in business software, lost revenue and
-        reputation from outages of shops. The book's example is a parent who
-        has stored every picture and video of their children in your photo
-        application. How would they feel if the database were corrupted, and
+        reputation from outages of shops. The book's example is a parent whose photo application holds every picture and video of their children. How would they feel if the database were corrupted, and
         would they know how to restore a backup? Sometimes cutting
         reliability to save development or operating cost is the right call,
         the book says. It only has to be a conscious one.</p>
@@ -330,16 +321,12 @@
         reason is more load: ten thousand concurrent users becoming a hundred
         thousand, or a million becoming ten million, or far more data. The
         book's first point about scalability is that it is not a label. It is
-        meaningless to say a system "is scalable" or "doesn't scale". The
-        real questions are what options you have if the system grows in a
-        particular way, and how you add resources to handle the extra
+        meaningless to say a system "is scalable" or "doesn't scale". The real questions are which options remain when the system grows along some particular dimension, and how you add resources to handle the extra
         load.</p>
 
         <p>To ask them you must first describe the current load, with a few
         numbers the book calls <b>load parameters</b>. Which numbers depends
-        on the system. It might be requests per second to a web server, the
-        ratio of reads to writes in a database, the number of users active
-        at once in a chat room, or the hit rate of a cache. Sometimes the
+        on the system. It might be a web server's requests per second, a database's mix of reads and writes, how many users a chat room has active at once, or the hit rate of a cache. Sometimes the
         average is what matters, and sometimes a few extreme cases dominate.
         The book's worked example, Twitter's home timeline, is walked through
         all three joints <a href="#h-walk">below</a>. Its lesson for this
@@ -352,8 +339,7 @@
         usual measure is <b>throughput</b>, records per second or the time a
         job takes on a dataset of given size. For online systems it is
         <b>response time</b>, the time from a client sending a request to
-        receiving the answer. The book is careful with words here. Response
-        time is what the client sees. It includes the <b>service time</b>
+        receiving the answer. The book is careful with words here. Response time is the client's view. It includes the <b>service time</b>
         spent processing plus network and queueing delays. <b>Latency</b>,
         strictly, is only the time a request spends waiting, latent, to be
         handled.</p>
@@ -363,10 +349,7 @@
         <p>Response time is not a number but a distribution. The same request
         repeated gives a slightly different time on every try, and in a real
         system with varied requests the spread is wide. Some slow requests
-        are slow because they do more work. Others are slow by accident, for
-        instance a context switch to a background process, a lost packet and
-        a TCP retransmission, a garbage-collection pause, a page fault that
-        reads from disk, or, in one case the book cites, mechanical vibration
+        are slow because they do more work. Others are slow by accident, for instance the CPU switching to some background process, a packet lost and resent by TCP, a pause for garbage collection, a page fault that waits on disk, or, in one case the book cites, mechanical vibration
         in the server rack.</p>
 
         <p>So the book recommends <b>percentiles</b> over the mean. The mean
@@ -422,10 +405,7 @@
         minute. The simple way is to keep every response time in the window
         and sort it every minute. Cheaper approximations exist, and the book
         names forward decay, t-digest and HdrHistogram. It also gives a
-        warning that is easy to ignore: averaging percentiles, whether over
-        time or across machines, is mathematically meaningless. The right way
-        to combine response-time data is to add the histograms and read the
-        percentile from the sum.</p>
+        warning that is easy to ignore: averaging percentiles, over time or across machines, means nothing mathematically. To combine response times, add up the histograms and take the percentile from the total.</p>
 
         <h3 id="h-coping">Coping with load</h3>
 
@@ -446,8 +426,7 @@
         operators less.</p>
 
         <p>State is the hard part. Spreading stateless services over many
-        machines is easy, and the book says the common wisdom until recently
-        was to keep the database on one node and scale it up until cost or
+        machines is easy, and the book says that, until recently, received wisdom kept the database on one node and scale it up until cost or
         availability forced otherwise. It expects that wisdom may change as
         distributed tools improve, perhaps to the point where distributed data
         systems become the default even for modest workloads. That is why
@@ -462,16 +441,11 @@
         is two systems with the same throughput that look nothing alike.
         One handles 100,000 requests a second of 1 kilobyte each, the other
         3 requests a minute of 2 gigabytes each. Both move 100 megabytes a
-        second, a figure this page has checked. A scalable architecture is
-        built on assumptions about which operations will be common and which
-        rare, and those assumptions are the load parameters. If they are
-        wrong, the scaling work is at best wasted and at worst harmful,
+        second, a figure this page has checked. A scalable architecture rests on guesses about which operations will be frequent and which rare, and those assumptions are the load parameters. If they are wrong, the scaling effort is wasted, or worse, does harm,
         which is why an early-stage start-up or an unproven product should
         put iterating quickly ahead of scaling for imagined load. What makes
         the subject teachable anyway is that even very specific scalable
-        architectures are built from general-purpose building blocks arranged
-        in familiar patterns, and those blocks and patterns are the rest of
-        the book.</p>
+        architectures are assembled from general-purpose components in recurring arrangements, and those components and arrangements are the rest of the book.</p>
 
         <h3 id="h-maintainability">Maintainability: operability, simplicity, evolvability</h3>
 
@@ -484,9 +458,7 @@
         one. The book names three design principles for that.</p>
 
         <p><b>Operability</b> means making life easy for operations. The book
-        cites a 2012 post by Jay Kreps for the observation that good
-        operations can often work around bad software, but good software
-        cannot run reliably under bad operations. Its account of what an
+        cites a 2012 post by Jay Kreps for the observation that a good operations team can often compensate for bad software, while good software run badly will not be reliable. Its account of what an
         operations team does follows James Hamilton's paper on running
         internet-scale services, and runs from watching health and restoring
         service, through diagnosis, patching and capacity planning, to
@@ -512,8 +484,7 @@
         it, but arises only from the implementation. Removing it need not
         remove function. The best tool for that is <b>abstraction</b>, a clean
         surface over a great deal of hidden detail. High-level languages hide
-        machine code, registers and system calls. SQL hides on-disk and
-        in-memory data structures, concurrent clients, and the inconsistencies
+        machine code, registers and system calls. SQL hides the data structures in memory and on disk, clients acting at once, and the inconsistencies
         a crash leaves behind. Good abstractions are hard to find, the book
         admits, and in distributed systems in particular it is unclear how to
         package the good algorithms into abstractions that keep complexity
@@ -565,8 +536,7 @@
             time is a reliability failure caused by load. That is the book's
             link between the joints: in a scalable system, it says, you add
             capacity to stay reliable under high load.</li>
-            <li><strong>Approach 2: work at write time.</strong> Keep a cache
-            of each user's home timeline, like a mailbox. When someone posts,
+            <li><strong>Approach 2: work at write time.</strong> Keep a cached home timeline per user, a kind of mailbox. When someone posts,
             look up their followers and insert the tweet into each of their
             timeline caches. A read is now cheap, because its result was
             computed in advance. This wins because tweets are posted about
@@ -592,8 +562,7 @@
             separately and merged in at read time, as in approach 1. The
             book says this gives consistently good performance.</li>
             <li><strong>Joint 3, maintainability: changing the design.</strong>
-            The book asks, under evolvability, how one would refactor the
-            architecture from approach 1 to approach 2. The case shows why
+            The book asks, under evolvability, how the architecture could be moved from the first approach to the second. The case shows why
             the question matters. The system had to change shape twice as its
             load grew: from reading to writing, then to a mix chosen per
             user. The book promises to return to the example in chapter 12.</li>
