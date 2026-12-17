@@ -9,17 +9,17 @@
     "Databases",
     "Distributed systems"
   ],
-  "parts": 1,
+  "parts": 2,
   "parts_planned": 17,
   "kinds": {
     "claim": 1,
     "mechanism": 0,
-    "terrain": 0
+    "terrain": 1
   },
-  "words": 9832,
-  "reading_minutes": 56,
+  "words": 16355,
+  "reading_minutes": 93,
   "chapters_covered": {
-    "full": 3,
+    "full": 4,
     "condensed": 0,
     "folded": 0,
     "read_it": 0

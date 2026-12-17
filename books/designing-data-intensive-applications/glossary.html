@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~6 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~10 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -46,17 +46,20 @@
           leaves. The book's chief tool against accidental complexity. See
           <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-access-path">Access path</dt>
+          <dd>In the network (CODASYL) model, the chain of links an application follows from a root record to reach the record it wants. Choosing paths by hand made 1970s databases fast and their code inflexible; a relational query optimizer chooses them automatically. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
           <dt id="g-accidental-complexity">Accidental complexity</dt>
           <dd>Complexity that is not part of the problem the software solves,
           as its users see it, but comes only from how it was built. The term
           is Moseley and Marks's. Removing it need not remove any function.
           See <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
 
-          <dt id="g-data-intensive">Data-intensive</dt>
-          <dd>Said of an application whose main challenge is its data: the
-          quantity, the complexity or the speed of change. The opposite is
-          compute-intensive, where processor cycles are the bottleneck. See
-          <a href="01-reliable-scalable-maintainable.html#h-preface">Part&nbsp;1</a>.</dd>
+          <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
+          <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-codasyl">CODASYL, or the network model</dt>
+          <dd>The 1970s data model standardized by the Conference on Data Systems Languages. It generalized the hierarchical tree by letting a record have several parents, linked by pointer-like references reached only through access paths. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
 
           <dt id="g-data-system">Data system</dt>
           <dd>The book's umbrella term for databases, queues, caches, search
@@ -64,6 +67,24 @@
           It also covers the composite system an application builds by
           stitching several of them together behind its own API. See
           <a href="01-reliable-scalable-maintainable.html#h-system">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-data-intensive">Data-intensive</dt>
+          <dd>Said of an application whose main challenge is its data: the
+          quantity, the complexity or the speed of change. The opposite is
+          compute-intensive, where processor cycles are the bottleneck. See
+          <a href="01-reliable-scalable-maintainable.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-datalog">Datalog</dt>
+          <dd>A query language from 1980s research, a subset of Prolog, used by Datomic and Cascalog. Facts are written <code>predicate(subject, object)</code>; rules derive new predicates from facts and other rules, recursively, so complex queries are built a small piece at a time. See <a href="02-data-models-and-query-languages.html#h-datalog">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-declarative">Declarative</dt>
+          <dd>Saying what result is wanted, not the steps to get it. A declarative query leaves the database's optimizer free to choose indexes, join order and parallel execution, and to improve without breaking queries. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-denormalize">Denormalize</dt>
+          <dd>To add deliberate duplication to normalized data, usually to speed up reads, at the cost of keeping the copies consistent. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-document-model">Document model</dt>
+          <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
           <dt id="g-elastic">Elastic</dt>
           <dd>Able to add computing resources automatically when load rises,
@@ -99,11 +120,23 @@
           fault can be tolerated, never all. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-graph">Graph</dt>
+          <dd>Data made of vertices (nodes or entities) and edges (relationships or arcs) between them. The most natural model when anything may be related to anything. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
           <dt id="g-hol-blocking">Head-of-line blocking</dt>
           <dd>Fast requests made slow by waiting in a queue behind slow
           ones. It is why response time must be measured at the client, and
           why it accounts for much of the tail. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-hierarchical-model">Hierarchical model</dt>
+          <dd>Data as a tree of records nested within records, the model of IBM's IMS (1968). Strong on one-to-many relationships, with no joins and poor many-to-many support, and in that respect like today's document databases. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-impedance-mismatch">Impedance mismatch</dt>
+          <dd>The awkward translation between objects in application code and the tables, rows and columns of a relational database. The term is borrowed from electronics. Object-relational mappers narrow it without closing it. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-join">Join</dt>
+          <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
           <dt id="g-latency">Latency and response time</dt>
           <dd>Response time is what the client sees: service time plus
@@ -119,11 +152,20 @@
           Scalability can only be discussed once they are fixed. See
           <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-locality">Locality</dt>
+          <dd>Storing together data that is often needed together, as a document stores a whole tree. It makes whole reads fast and partial updates costly, and relational systems can buy it too (Spanner's interleaved tables, Bigtable's column families). In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
           <dt id="g-maintainability">Maintainability</dt>
           <dd>The third of the book's three concerns: everyone who works on
           the system over time can do so productively. Made of operability,
           simplicity and evolvability. See
           <a href="01-reliable-scalable-maintainable.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-mapreduce">MapReduce</dt>
+          <dd>A programming model, popularized by Google, in which a query is two pure functions: <code>map</code> emits key–value pairs and <code>reduce</code> combines the values for each key. Neither declarative nor fully imperative. Treated in full in chapter 10. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-normalized">Normalized</dt>
+          <dd>Structured without duplication, so a fact changed in one place is changed everywhere; references by ID rather than repeated text are the usual means. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
           <dt id="g-operability">Operability</dt>
           <dd>How easy a system makes routine operations: visibility into its
@@ -137,6 +179,15 @@
           beat. The median is p50. High percentiles such as p99 and p999 are
           the tail. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-polyglot">Polyglot persistence</dt>
+          <dd>The expectation that relational databases will continue alongside a variety of nonrelational stores, each used where it fits. See <a href="02-data-models-and-query-languages.html#h-scheme">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-property-graph">Property graph</dt>
+          <dd>A graph whose vertices and edges each carry an ID and key–value properties, and whose edges carry a label and know their tail and head vertices, as in Neo4j, Titan and InfiniteGraph, queried with Cypher. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-query-optimizer">Query optimizer</dt>
+          <dd>The part of a database that decides how to execute a declarative query: which indexes, which join methods, in what order. The book's key insight: built once, it serves every application. See <a href="02-data-models-and-query-languages.html#h-rel">Part&nbsp;2</a>.</dd>
 
           <dt id="g-reliability">Reliability</dt>
           <dd>The first of the book's three concerns: continuing to work
@@ -163,6 +214,15 @@
           architectures usually mix the two. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-schema">Schema, schema-on-read and schema-on-write</dt>
+          <dd>A schema describes data's fields and types. Schema-on-write enforces it when data is stored, as relational databases do; schema-on-read leaves it implicit, to be interpreted by the code that reads, as document databases do. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
+          <dd>Statements of expected performance and availability, often in
+          percentiles. The book's example: median under 200 ms, p99 under one
+          second, up 99.9% of the time. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
           <dt id="g-shared-nothing">Shared-nothing</dt>
           <dd>An architecture of independent nodes, each with its own
           processors, memory and disks, coordinating only over an ordinary
@@ -170,11 +230,8 @@
           glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
-          <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
-          <dd>Statements of expected performance and availability, often in
-          percentiles. The book's example: median under 200 ms, p99 under one
-          second, up 99.9% of the time. See
-          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+          <dt id="g-sparql">SPARQL</dt>
+          <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
           <dt id="g-tail-latency">Tail latency, and its amplification</dt>
           <dd>Tail latencies are the high percentiles of response time. When
@@ -188,6 +245,9 @@
           usual measure for batch systems, where online systems are measured
           by response time. See
           <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-triple-store">Triple-store</dt>
+          <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
         </dl>
       </section>
     </article>
