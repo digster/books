@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Afterword — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="How Operating Systems: Three Easy Pieces landed, the critique that names it, what has held up and what has moved since, what the book is for and what its reputation suggests it covers but does not, and where to go next.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a> /
+    <span>Afterword</span>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Afterword</span><span>the site speaking</span><span>~13 min</span>
+      </p>
+
+      <h1 id="h-title">Afterword: the free textbook that became the default, and what has moved underneath it</h1>
+
+      <section id="preamble">
+        <h2 id="h-preamble">A note on what this page is</h2>
+        <p>The twenty-two parts transmit the book, with the site's judgments
+        confined to their notes. This page gathers the judgments that concern the
+        book as a whole: how it was received, the strongest objection to what it
+        teaches, what has held up and what has moved, what it is for, and where
+        to go after it. Where a part's notes already settle a detail, this page
+        points to them rather than saying it twice. It is written in December
+        2026, against version 1.10 (2023), about eighteen years after the first
+        chapters were written for a Wisconsin class.</p>
+      </section>
+
+      <section id="reception">
+        <h2 id="h-reception">How it landed</h2>
+
+        <p>A textbook's reception is measured in adoption more than in reviews,
+        and by that measure <i>Three Easy Pieces</i> became the default free text
+        for the subject. The authors' own figures are in Part 1's notes, rising
+        to a million chapter downloads a month by the current preface. Beyond
+        them, Remzi Arpaci-Dusseau's 2017 article on the book in USENIX's
+        <a href="https://www.usenix.org/publications/login/spring2017/arpaci-dusseau"><i>;login:</i></a>
+        reported hundreds of teachers telling him they used it in their classes.
+        When the two authors received ACM SIGOPS's 2018 Mark Weiser Award, for
+        their research, the
+        <a href="https://www.cs.wisc.edu/2018/10/17/arpaci-dusseaus-win-2018-acm-sigops-mark-weiser-award/">university's announcement</a>
+        cited the book as well, free online and used at hundreds of
+        institutions. Course pages bear this out: Cornell's CS&nbsp;4410, for
+        one, lists it as one of its two free texts. The Open Source Society
+        University's self-study computer-science curriculum builds its
+        operating-systems course on the book and its homework. Community
+        translations exist in Chinese and Japanese, and the authors host a
+        Korean one by Youjip Won, whom the preface thanks.</p>
+
+        <p>What it does not have is a critical literature. There are reader
+        reviews, and they say much the same thing, that it reads like someone
+        explaining rather than like a textbook. There is almost no scholarly
+        reviewing, which is normal for a course text. The one place the research
+        literature names the book in order to disagree with it is the subject of
+        the next section.</p>
+
+        <p>The reason it spread is the one it was written for, price. In the
+        same article Arpaci-Dusseau traces the book to 2007, when a student in
+        Wisconsin's CS&nbsp;537 asked whether the course's textbook was really
+        necessary, then admitted to not being able to afford it. It cost over
+        $100. The preface hopes the book will be the first of a new wave of free
+        materials, or failing that, one free book, which is better than none.
+        Its quality is what kept it. A free book that read badly would have
+        stayed a curiosity.</p>
+      </section>
+
+      <section id="critiques">
+        <h2 id="h-critiques">The strongest critiques</h2>
+
+        <h3 id="h-fork">Fork, and "simply got it right"</h3>
+
+        <p>In 2019 four systems researchers, Andrew Baumann, Jonathan Appavoo,
+        Orran Krieger and Timothy Roscoe, published
+        <a href="https://www.microsoft.com/en-us/research/publication/a-fork-in-the-road">"A fork() in the road"</a>
+        at HotOS. They argue that <code>fork</code> is an anachronism that should
+        be deprecated, and they blame part of its survival on teaching. Every OS
+        textbook they reviewed, six of them, covers it uncritically or
+        favourably. To show what students are taught, the paper quotes two
+        sources, a Harvard course's problem set and this book's chapter 5, in
+        version 1.00: <code>fork</code> and <code>exec</code>
+        together are "simple and immensely powerful", and the UNIX designers
+        "simply got it right". The argument, and Ulrich Drepper's partial
+        defence, are in Part 2's notes.</p>
+
+        <p>What matters here is how the book answered. Version 1.10 keeps the
+        sentence and adds the paper to the chapter's references, as "A fun paper
+        full of fork()ing rage" to read for an opposing view of the UNIX process
+        API. The paper's acknowledgements, for their part, thank Remzi
+        Arpaci-Dusseau among those who gave feedback. So the disagreement is
+        between colleagues who read each other, and the book points its readers
+        to the case against it. It still teaches <code>fork</code> as the right
+        design, though. A student who stops at the chapter's text learns the
+        verdict the paper set out to overturn, and learns that there was a
+        dispute only by reading the references.</p>
+
+        <h3 id="h-frame">What the three pieces leave outside</h3>
+
+        <p>No reviewer has made this case at length, so it is this page's
+        reckoning. The book is candid about its scope. Chapter 2's summary says
+        that, for lack of time, it leaves networking to the networking class and
+        graphics to the graphics class, and that it treats security only as
+        protection. Earlier in that chapter it names energy efficiency,
+        security and mobility as goals an OS may have, and then builds a frame
+        with room for none of them. The frame has paid for that. Security
+        arrived in 2020 as six chapters by another author, Peter Reiher, beside
+        the book rather than in it (Part 1's notes). Virtualization of whole
+        machines lives in an online appendix whose promised chapter on hardware
+        support has not been written (Part 22). Real-time and energy-aware
+        scheduling are absent (Part 3). Kernel structure, monolithic against
+        microkernel, gets a paragraph and three references. None of this makes
+        the frame wrong. Virtualization, concurrency and persistence are the
+        core, and the book teaches the core better than anything else free.
+        But "three easy pieces" is a claim about what an operating system
+        <em>is</em>, and Part 1 treated it as one. What has grown up around
+        operating systems since, containers, sandboxes, accelerators and
+        battery-driven scheduling among it, fits the frame no better than
+        security did.</p>
+
+        <h3 id="h-age">The machines in the examples are old</h3>
+
+        <p>Again this page's reckoning. The book's worked systems are the ones in
+        which each idea first became clear: 32-bit addresses and 4&nbsp;KB pages,
+        a MIPS software-managed TLB, VAX/VMS, the 1984 Fast File System, the
+        1991 log-structured file system, NFS version 2, AFS, and disks from the
+        Cheetah and Barracuda lines. As pedagogy that is defensible, and the
+        authors defend it implicitly by citing the original papers throughout:
+        the preface wants readers to meet ideas where they came from, not as if
+        they had always been there. And the text is maintained. The 2023
+        revision of the scheduling chapter notes that EEVDF has replaced CFS as
+        Linux's default, and the virtual-memory chapter anticipated five-level
+        page tables before they shipped. But the updates arrive as sentences at
+        the end of explanations built on the older systems, so a reader cannot
+        always tell from the main text which details are still current. The
+        parts' notes found the mechanisms intact everywhere, and the named
+        instances moved in about a dozen places (see
+        <a href="#h-not-held">below</a>).</p>
+
+        <h3 id="h-half">Half a course</h3>
+
+        <p>The authors say it themselves. The way to learn the subject is to do
+        it, through the homework simulators and the projects, and the printed
+        chapters are the explaining half. The projects need C. Learners who
+        take the book on their own often have to learn the language first,
+        which is why the OSSU curriculum offers a longer route that starts with
+        C. That is no defect in the chapters, but it is a fact about what
+        reading them, or these pages, gets you.</p>
+      </section>
+
+      <section id="held-up">
+        <h2 id="h-held-up">What has held up</h2>
+
+        <p><b>The method.</b> Every chapter turns on a crux, and works its way
+        up through designs that fail, with the cost named at each turn. That
+        is the shape these pages call the ratchet, and the book is the reason it
+        is so easy to find in this material. It ages well because it teaches why
+        a mechanism exists, which survives a change of hardware, as well as what
+        the mechanism is, which does not.</p>
+
+        <p><b>The concurrency chapters.</b> Mesa semantics and the
+        <code>while</code> loop are universal, and modern libraries package the
+        loop (Part 11's notes). The study of real concurrency bugs, mostly
+        atomicity and order violations rather than deadlock, is still the right
+        thing to show a beginner (Part 12). Coffman's four conditions, with a
+        remedy attacking each, are still how deadlock is taught.</p>
+
+        <p><b>Persistence, where the authors are primary researchers.</b> The
+        storage chapters draw on the authors' own Wisconsin lab, and its
+        warnings came true after publication. Applications do get
+        crash consistency wrong: PostgreSQL's 2018 discovery that
+        <code>fsync</code> can fail and leave data unwritten is in Part 15's
+        notes. File systems' ordering promises proved fragile (Part 17's notes).
+        The log-structured design came back on flash as F2FS (Part 18), and the
+        failure taxonomy of Part 19 still describes how storage loses data. Even
+        the NFS chapter's three-second attribute cache is still the Linux
+        client's default minimum (Part 21). This is the book's strongest third, and a reader
+        choosing what to trust should know it.</p>
+
+        <p><b>The free model.</b> The preface's bet was that a free,
+        single-voiced book, deliberately not open source, could replace
+        expensive texts. It paid: this is the free text courses reach for, and
+        the single voice is the main reason it reads as well as it does.</p>
+      </section>
+
+      <section id="not-held">
+        <h2 id="h-not-held">What has moved, or was wrong</h2>
+
+        <p>The details below are already in the parts' notes; this list only
+        gathers them. In every case the principle the chapter teaches stands,
+        and the named instance has changed.</p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Where the world has moved past the book's examples, and where the parts say so</caption>
+            <thead>
+              <tr><th scope="col">The book's example</th><th scope="col">What changed</th><th scope="col">Where</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">The periodic timer tick</th><td>Linux skips ticks on idle processors by default</td><td><a href="02-the-process.html#h-notes">Part 2</a></td></tr>
+              <tr><th scope="row">CFS, taught at length</th><td>EEVDF from Linux 6.6, as the chapter's newest sentences say</td><td><a href="03-scheduling.html#h-notes">Part 3</a></td></tr>
+              <tr><th scope="row">A heap grown by <code>brk</code>; purify and valgrind</th><td>glibc maps large requests with <code>mmap</code>; compilers build in AddressSanitizer</td><td><a href="04-address-spaces.html#h-notes">Part 4</a></td></tr>
+              <tr><th scope="row">Four-level x86 paging, five and six predicted</th><td>Five levels shipped; six have not</td><td><a href="06-paging.html#h-notes">Part 6</a>, <a href="08-complete-vm-systems.html#h-notes">Part 8</a></td></tr>
+              <tr><th scope="row">Swap at 10&nbsp;ms a fault</th><td>Faults to flash are far cheaper, though still dominant</td><td><a href="07-beyond-physical-memory.html#h-notes">Part 7</a></td></tr>
+              <tr><th scope="row">Linux's 2Q page replacement</th><td>Multi-generation LRU, from Linux 6.1</td><td><a href="08-complete-vm-systems.html#h-notes">Part 8</a></td></tr>
+              <tr><th scope="row">Linux's big kernel lock</th><td>Removed in 2.6.39</td><td><a href="10-locks.html#h-notes">Part 10</a></td></tr>
+              <tr><th scope="row">Asynchronous I/O</th><td>io_uring, from Linux 5.1</td><td><a href="12-concurrency-bugs-and-events.html#h-notes">Part 12</a></td></tr>
+              <tr><th scope="row">The anticipatory scheduler; 512-byte sectors</th><td>Removed from Linux; 4K sectors underneath</td><td><a href="13-devices-and-disks.html#h-notes">Part 13</a></td></tr>
+              <tr><th scope="row">Software techniques for x86 virtualization</th><td>Hardware support, then nested paging</td><td><a href="22-the-appendices.html#h-notes">Part 22</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Outright errors are few and small: BSD expanded as the "Berkeley
+        Systems Distribution" (Part 1's notes), and a monitors figure captioned
+        with the opposite semantics to the one it shows (Part 22's notes). The
+        pages found no wrong mechanism: where the parts replayed the book's own
+        worked examples, the results matched the book.</p>
+      </section>
+
+      <section id="what-for">
+        <h2 id="h-what-for">What the book is genuinely for</h2>
+
+        <p>It is the best available first explanation of how an operating system
+        does its three central jobs, and it costs nothing. For a student it is
+        the course text. For a self-taught programmer it is the most readable
+        route to the ideas that sit under every performance surprise: why a
+        process's memory is cheap until it is touched, why a TLB miss matters, why
+        a lock convoy forms, why <code>fsync</code> is slow and why skipping it is
+        dangerous. For a working engineer it is the place to recover the model
+        behind a system they already use. Its reference lists are worth something
+        in their own right, hidden at the end of each chapter: a curated,
+        annotated path into the field's original papers.</p>
+
+        <p><b>What its reputation implies it covers but does not.</b> Called "the"
+        free operating-systems book, it is easy to assume it is a general one.
+        It is a UNIX book in the C and POSIX tradition; Windows appears only in
+        passing. It is not a kernel-development book: it explains what a kernel
+        does, not how to build, boot or debug one, and the xv6 projects are where
+        that starts. It does not cover the network stack, security beyond
+        protection (except in Reiher's separate chapters), graphics,
+        containers, real-time or energy. Its virtual machine chapter stops
+        before the hardware every current hypervisor uses. The book says most of
+        this itself, in chapter 2 and its appendices; the reputation says less.</p>
+      </section>
+
+      <section id="next">
+        <h2 id="h-next">Where to go next</h2>
+
+        <p><b>To do the other half:</b> the authors' homework simulators,
+        collected in the
+        <a href="https://github.com/remzi-arpacidusseau/ostep-homework">ostep-homework</a>
+        repository, and the projects in
+        <a href="https://github.com/remzi-arpacidusseau/ostep-projects">ostep-projects</a>.
+        These pages carry the explanations and not the practice, and on the
+        book's own account the practice is where the subject is learned.</p>
+
+        <p><b>To read a whole kernel:</b> MIT's
+        <a href="https://pdos.csail.mit.edu/6.1810/xv6">xv6</a>, now on RISC-V, with
+        its short commentary book. Processes and traps, paging, locks and a
+        logging file system are all there, in a kernel small enough to read
+        whole.</p>
+
+        <p><b>For the interface at full depth:</b> Michael Kerrisk's <i>The Linux
+        Programming Interface</i> (No Starch, 2010), whose 1,552 pages are to
+        chapters 5, 26–27 and 39 what a reference is to a tutorial.</p>
+
+        <p><b>For a second textbook with a different emphasis:</b> Thomas Anderson
+        and Michael Dahlin's <i>Operating Systems: Principles and Practice</i>
+        (Recursive Books, 2nd edition, 2014), another modern first-course text and
+        the natural second opinion on anything this one explains.</p>
+
+        <p><b>For virtualization as it is now built:</b> Bugnion, Nieh and
+        Tsafrir's <i>Hardware and Software Support for Virtualization</i> (Morgan
+        &amp; Claypool, 2017), which the book's own appendix recommends as the
+        place to learn how modern systems do it.</p>
+
+        <p><b>For the dispute:</b> the
+        <a href="https://www.microsoft.com/en-us/research/publication/a-fork-in-the-road">fork paper</a>,
+        and Lampson's "Hints for Computer Systems Design", which the book cites
+        in several places and which is the clearest statement of the engineering
+        taste the book shares.</p>
+
+        <p>And within this shelf: the book's last piece, on distribution, stops
+        at NFS and AFS. Martin Kleppmann's <i>Designing Data-Intensive
+        Applications</i>, on this site's list to read, picks up there, with
+        replication, partitioning and consensus. When that readthrough lands it
+        will be linked from here.</p>
+      </section>
+
+      <section id="verdict">
+        <h2 id="h-verdict">The one-paragraph verdict</h2>
+        <p><i>Operating Systems: Three Easy Pieces</i> is the rare free textbook
+        that won on quality as well as price. Its method, a crux and then a climb
+        through designs that fail, teaches why each mechanism exists, and that
+        has kept the explanations sound while the examples aged. It is best where
+        its authors are researchers, in persistence, and thinnest where the
+        field has grown since its frame was set, in security, virtualization
+        hardware and everything around the three pieces. It also teaches one
+        contested design as settled, with the opposing paper cited at the end
+        of the chapter. Read it for the mechanisms, check its named systems
+        against the present, and do the projects.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="22-the-appendices.html"><span class="dir">Previous</span><span class="lbl">Part 22 · The appendices</span></a>
+      <a rel="next" href="glossary.html"><span class="dir">Next</span><span class="lbl">Glossary</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="index.html">Operating Systems: Three Easy Pieces</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
