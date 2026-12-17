@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~4 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~7 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -40,95 +40,227 @@
 
         <dl>
           <dt id="g-abstraction">Abstraction</dt>
-          <dd>A simpler interface that hides the layer beneath it, as C hides
-          assembly and assembly hides logic gates. The first design goal of
-          an operating system, and the way each of the book's pieces opens:
-          the abstraction first, then the mechanisms and policies that
-          provide it. See <a href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+          <dd>A simpler interface that hides the layer beneath it, as
+          C hides assembly and assembly hides logic gates. The
+          first design goal of an operating system, and the way
+          each of the book's pieces opens: the abstraction first,
+          then the mechanisms and policies that provide it. See <a
+          href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
 
           <dt id="g-address-space">Address space</dt>
-          <dd>A running program's private view of memory. Two processes can
-          use the same address and each see their own value, because the OS
-          maps each address space separately onto physical memory. First met
-          in <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+          <dd>A running program's private view of memory. Two
+          processes can use the same address and each see their
+          own value, because the OS maps each address space
+          separately onto physical memory. First met in <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
 
           <dt id="g-atomic">Atomic</dt>
-          <dd>Executed all at once, with no other thread able to see or act
-          on a half-finished state. Adding one to a shared counter takes three
-          instructions (load, add, store) and is not atomic, which is why two
-          threads lose updates. See
-          <a href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+          <dd>Executed all at once, with no other thread able to see
+          or act on a half-finished state. Adding one to a shared
+          counter takes three instructions (load, add, store) and
+          is not atomic, which is why two threads lose updates.
+          See <a
+          href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
 
           <dt id="g-batch">Batch processing</dt>
-          <dd>The earliest mode of use: jobs set up and run one after another
-          by a human operator, with nobody at the machine. See
-          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+          <dd>The earliest mode of use: jobs set up and run one after
+          another by a human operator, with nobody at the machine.
+          See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
           <dt id="g-concurrency">Concurrency</dt>
-          <dd>The second piece: the problems that arise when many things
-          happen at once against shared state, first inside the operating
-          system and then in multi-threaded programs. See
-          <a href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+          <dd>The second piece: the problems that arise when many
+          things happen at once against shared state, first inside
+          the operating system and then in multi-threaded
+          programs. See <a
+          href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-context-switch">Context switch</dt>
+          <dd>Making the return-from-trap land in a different process:
+          the OS saves the current process's kernel registers in
+          its process structure, loads the next one's, and
+          switches to its kernel stack. The hardware has already
+          saved the user registers on the trap. See <a
+          href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-cooperative">Cooperative scheduling</dt>
+          <dd>Trusting processes to give the processor back, by system
+          calls, an explicit <code>yield</code>, or an illegal act
+          that traps. It fails on an infinite loop, whose only
+          cure is a reboot. Early Macintosh systems and the Xerox
+          Alto worked this way. See <a
+          href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
 
           <dt id="g-crux">Crux (plural cruces)</dt>
-          <dd>The book's boxed statement of the single most important problem a
-          chapter must solve, given before the solution. See
-          <a href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
+          <dd>The book's boxed statement of the single most important
+          problem a chapter must solve, given before the solution.
+          See <a
+          href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-exec"><code>exec</code></dt>
+          <dd>The Unix call that replaces the calling process's
+          program with another: new code and static data, fresh
+          heap and stack, same process. A successful call never
+          returns. See <a
+          href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
           <dt id="g-file-system">File system</dt>
-          <dd>The part of the OS that stores files on persistent devices,
-          deciding where data goes, recording it in its own structures, and
-          ordering writes so that a crash leaves a recoverable state. See
-          <a href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+          <dd>The part of the OS that stores files on persistent
+          devices, deciding where data goes, recording it in its
+          own structures, and ordering writes so that a crash
+          leaves a recoverable state. See <a
+          href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fork"><code>fork</code></dt>
+          <dd>The Unix call that creates a process as a near copy of
+          its caller. Both return from the same call; the parent
+          gets the child's process identifier and the child gets
+          zero. See <a
+          href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
           <dt id="g-isolation">Isolation</dt>
-          <dd>Keeping processes from affecting one another or the OS. The
-          chapter calls it one of the main principles underlying an operating
-          system, and the basis of protection. See
-          <a href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+          <dd>Keeping processes from affecting one another or the OS.
+          The chapter calls it one of the main principles
+          underlying an operating system, and the basis of
+          protection. See <a
+          href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
 
           <dt id="g-kernel-mode">Kernel mode and user mode</dt>
-          <dd>The two privilege levels of the processor. Applications run in
-          user mode, where the hardware forbids I/O and direct access to
-          physical memory; the OS runs in kernel mode, with the whole machine.
-          See <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+          <dd>The two privilege levels of the processor. Applications
+          run in user mode, where the hardware forbids I/O and
+          direct access to physical memory; the OS runs in kernel
+          mode, with the whole machine. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-kernel-stack">Kernel stack</dt>
+          <dd>A stack each process has inside the kernel, onto which
+          the hardware saves the process's user registers on a
+          trap or interrupt, and from which return-from-trap
+          restores them. See <a
+          href="02-the-process.html#h-figure">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-lde">Limited direct execution</dt>
+          <dd>The book's name for how the OS virtualizes the
+          processor: run the program directly on the hardware, but
+          first set up user mode, the trap table and the timer so
+          that the OS gets control back. See <a
+          href="02-the-process.html#h-lde">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-machine-state">Machine state</dt>
+          <dd>What a program can read or change while running: its
+          address space, its registers (including the program
+          counter and stack pointer) and its I/O state, such as
+          open files. The inventory that defines a process. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
 
           <dt id="g-mechanism-policy">Mechanism and policy</dt>
-          <dd>A mechanism is how the OS does something, such as switching
-          from one program to another; a policy decides which to do, such as
-          which program runs next. The book keeps them apart throughout. See
-          <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+          <dd>A mechanism is how the OS does something, such as
+          switching from one program to another; a policy decides
+          which to do, such as which program runs next. The book
+          keeps them apart throughout. See <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
 
           <dt id="g-multiprogramming">Multiprogramming</dt>
-          <dd>Loading several jobs into memory and switching among them, so
-          that the processor is not idle while one waits for slow I/O. See
-          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+          <dd>Loading several jobs into memory and switching among
+          them, so that the processor is not idle while one waits
+          for slow I/O. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
           <dt id="g-persistence">Persistence</dt>
-          <dd>The third piece: keeping data safe on devices that outlive power
-          and crashes. Unlike processor and memory, storage is not given to
-          each program privately; files are meant to be shared. See
-          <a href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+          <dd>The third piece: keeping data safe on devices that
+          outlive power and crashes. Unlike processor and memory,
+          storage is not given to each program privately; files
+          are meant to be shared. See <a
+          href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-process">Process</dt>
+          <dd>A running program: the OS's abstraction of the
+          processor, described by its machine state. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-pcb">Process list and process control block</dt>
+          <dd>The OS's list of all processes, and the structure
+          describing one of them: memory, kernel stack, state,
+          identifier, parent, open files and saved register
+          context. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-process-states">Running, ready, blocked</dt>
+          <dd>The three states of the book's simple model. Ready and
+          running are swapped by the OS at will; a process that
+          starts I/O is blocked until it completes, and then only
+          ready. See <a
+          href="02-the-process.html#h-states">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-scheduler">Scheduler</dt>
+          <dd>The part of the OS that decides, whenever it regains
+          control, whether to keep running the current process or
+          switch, and to which. Its policies are Part&nbsp;3.
+          First met in <a
+          href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-signal">Signal</dt>
+          <dd>A message the OS delivers to a process, sent with
+          <code>kill</code> or by keystrokes such as control-c
+          (<code>SIGINT</code>) and control-z
+          (<code>SIGTSTP</code>); a process can catch one with
+          <code>signal</code>. See <a
+          href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-superuser">Superuser (root)</dt>
+          <dd>The one user who can control every process and run
+          commands such as <code>shutdown</code>; the book advises
+          being root rarely. See <a
+          href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
 
           <dt id="g-system-call">System call</dt>
-          <dd>The controlled way a program asks the OS for something. A trap
-          instruction jumps to a handler the OS registered in advance and at
-          the same moment raises the privilege level, unlike a procedure call.
-          The book credits it to the Atlas. See
-          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+          <dd>The controlled way a program asks the OS for something.
+          A trap instruction jumps to a handler the OS registered
+          in advance and at the same moment raises the privilege
+          level, unlike a procedure call. The book credits it to
+          the Atlas. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-time-sharing">Time sharing and space sharing</dt>
+          <dd>Sharing a resource by turns (the processor) or by
+          division (disk blocks). Time sharing is how the OS gives
+          each process the illusion of its own processor. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-timer-interrupt">Timer interrupt</dt>
+          <dd>An interrupt raised by a timer device every few
+          milliseconds, which halts the running process and runs a
+          handler the OS registered at boot, so the OS regains
+          control without the process's cooperation. See <a
+          href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-trap-table">Trap table and system-call number</dt>
+          <dd>The table of handler addresses the OS gives the hardware
+          at boot, by a privileged instruction; and the number a
+          program puts in an agreed place to say which system call
+          it wants, since it may not name an address. See <a
+          href="02-the-process.html#h-turn-1">Part&nbsp;2</a>.</dd>
 
           <dt id="g-trap">Trap, trap handler, return-from-trap</dt>
-          <dd>The instruction that enters the OS while raising privilege; the
-          OS code it jumps to; and the instruction that returns to the program
-          while lowering privilege again. See
-          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+          <dd>The instruction that enters the OS while raising
+          privilege; the OS code it jumps to; and the instruction
+          that returns to the program while lowering privilege
+          again. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
           <dt id="g-virtualization">Virtualization</dt>
-          <dd>The first piece, and the one the book calls the crux of its
-          problem: turning a physical resource into a more general, easier
-          virtual form of itself, so that one processor looks like many and
-          one memory looks like many private ones. See
-          <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+          <dd>The first piece, and the one the book calls the crux of
+          its problem: turning a physical resource into a more
+          general, easier virtual form of itself, so that one
+          processor looks like many and one memory looks like many
+          private ones. See <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-zombie">Zombie</dt>
+          <dd>A process that has exited but not been cleaned up, kept
+          so that its parent can read its return code with
+          <code>wait</code>. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
         </dl>
       </section>
     </article>
