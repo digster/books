@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 8 · Complete virtual memory systems — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 23–24 of Operating Systems: Three Easy Pieces: VAX/VMS and Linux as complete virtual memory systems — segmented FIFO, clustering, demand zeroing, copy-on-write, kernel logical and virtual memory, four-level tables, huge pages, the page cache and 2Q, and the security turn from NX and ASLR to Meltdown and KPTI.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 8 of 22</span><span>mechanism</span><span>covers chapters 23–24</span><span>~22 min</span>
+      </p>
+
+      <h1 id="h-title">Complete virtual memory systems: VAX/VMS and Linux, end to end</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The end of the first piece. Parts 4 to 7 built virtual memory one
+        mechanism at a time. Chapter 23 shows two whole systems: one of the
+        first modern virtual memory managers, VAX/VMS, from the 1970s and early
+        1980s, and Linux. Chapter 24's dialogue closes the piece. <em>Assumes
+        Parts 5–7</em>: the hybrid of paging and segments, multi-level tables,
+        the TLB and replacement.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-vms">VAX/VMS: software around the hardware's flaws</a></li>
+            <li><a href="#h-ratchet">The ratchet</a></li>
+            <li><a href="#h-space">A real address space</a></li>
+            <li><a href="#h-figure">Two address spaces</a></li>
+            <li><a href="#h-trace">The trace: segmented FIFO</a></li>
+            <li><a href="#h-linux">Linux</a></li>
+            <li><a href="#h-security">Security, from NX to Meltdown</a></li>
+            <li><a href="#h-dialogue">Chapter 24: the summary dialogue</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <p>The crux asks what features a complete virtual memory system needs,
+        and how they help performance, security and the rest. The chapter
+        argues that even fifty-year-old ideas are worth knowing. Physicists take
+        that for granted, it says, but in a technology-driven field like
+        computer science it has to be said out loud.</p>
+
+        <h3 id="h-vms">VAX/VMS: software around the hardware's flaws</h3>
+
+        <p>Digital Equipment Corporation, a giant of the minicomputer era
+        later brought down, the book says, by bad decisions and the PC,
+        introduced the VAX-11 architecture in the late 1970s. It came in
+        several implementations, among them the VAX-11/780 and the less powerful
+        VAX-11/750. Its operating system, VMS, had Dave Cutler among its
+        principal architects; he later led the development of Microsoft's
+        Windows NT. VMS had to run well on everything from the cheapest VAXen
+        (the book notes the proper plural) to the most powerful. An aside calls
+        this the <b>curse of generality</b>, a curse Linux carries today from
+        phones to datacenters. The book's frame for VMS is that it is an
+        excellent example of software hiding the flaws of its hardware. The
+        hardware: a 32-bit virtual address space per process and 512-byte
+        pages, so a 23-bit VPN and a 9-bit offset. The top two bits of the VPN
+        select a segment, which makes the VAX a hybrid of paging and
+        segmentation, like the one in Part 6.</p>
+
+        <h3 id="h-ratchet">The ratchet</h3>
+
+        <p>The book does not number these; it presents them as a sequence of
+        problems with the hardware and the software's answers. The turns and the
+        layout are this page's, in the book's order.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Tiny pages, enormous tables: split the space</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>512-byte pages, chosen for historical reasons.</dd>
+              <dt>What breaks</dt>
+              <dd>Linear page tables. On this page's arithmetic, a linear table
+              for one 2&nbsp;GB half of the address space, with 4-byte entries,
+              would be 16&nbsp;MB. The designers' first goal was not to
+              overwhelm memory with page tables.</dd>
+              <dt>The fix</dt>
+              <dd>Segment the user half, <b>process space</b>, in two, each with
+              its own page table and base and bounds registers: <b>P0</b> holds
+              the program and a heap growing down; <b>P1</b> holds the stack,
+              growing up. The unused space between them needs no entries. The
+              upper half is <b>system space</b> (S), of which only half is used,
+              holding protected OS code and data shared by every process.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Two page tables per process, still possibly large.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Page tables in kernel virtual memory</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Two user page tables per process, in physical memory.</dd>
+              <dt>What breaks</dt>
+              <dd>Memory pressure, still.</dd>
+              <dt>The fix</dt>
+              <dd>Allocate user page tables in the kernel's own <em>virtual</em>
+              memory, in segment S, so that under severe pressure their pages
+              can be swapped to disk like any others.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Translation gets worse. To find a P0 or P1 entry, the
+              hardware may first have to translate the page-table address
+              through the <b>system page table</b>, which lives in physical
+              memory, and only then fetch the entry and then the data. The VAX's
+              hardware-managed TLB usually, hopefully, avoids all of it.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">No reference bit: segmented FIFO</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A VAX PTE with a valid bit, a 4-bit protection field, a modify
+              (dirty) bit, five bits reserved for the OS and the frame number,
+              and no reference bit.</dd>
+              <dt>What breaks</dt>
+              <dd>LRU and clock, which need to know which pages are in use. The
+              designers also feared <b>memory hogs</b>, and a global policy like
+              LRU does not share memory fairly between processes.</dd>
+              <dt>The fix</dt>
+              <dd><b>Segmented FIFO</b> (Turner and Levy, 1981). Each process
+              may keep at most its <b>resident set size</b> (RSS) of pages, on
+              its own FIFO list. When it exceeds its RSS, its first-in page is
+              evicted, which needs no hardware help at all. To make up for
+              FIFO's weakness, evicted pages go first to one of two global
+              <b>second-chance lists</b>: a clean-page free list or a dirty-page
+              list. Another process needing a frame takes the first page off the
+              clean list. But if the original process faults on its page before
+              that happens, it takes the page back from the list, with no disk
+              access. The bigger the lists, the closer segmented FIFO comes to
+              LRU. An aside gives the alternative: Babaoglu and Joy showed in
+              1981 that protection bits can emulate a reference bit. Mark pages
+              inaccessible, note which ones trap, and restore their protection.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Memory held on the lists; a per-process RSS to set.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Tiny pages, inefficient swapping: clustering</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Dirty pages written to swap one 512-byte page at a time.</dd>
+              <dt>What breaks</dt>
+              <dd>Disk efficiency: disks do far better with large transfers.</dd>
+              <dt>The fix</dt>
+              <dd><b>Clustering</b>: gather large batches from the global dirty list
+              and write them to disk in one go, which also makes them clean.
+              Because a page may go anywhere in swap, the OS is free to group
+              them. The book notes most modern systems do the same.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Dirty pages wait for a batch.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Do the work only if it is needed</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>An OS that does work eagerly: zeroing a new heap page as soon as
+              it is added, copying an address space as soon as it is asked to.</dd>
+              <dt>What breaks</dt>
+              <dd>Wasted work, when the page is never touched or the copy is never
+              written.</dd>
+              <dt>The fix</dt>
+              <dd>Two lazy tricks, both now standard. <b>Demand zeroing</b>: a new
+              page is entered in the page table as inaccessible, with a mark in
+              the OS's reserved bits, and only when it is first touched does the
+              OS find a frame, zero it and map it. The zeroing is needed for
+              security, since otherwise a process could read another's old data.
+              <b>Copy-on-write</b> (COW), which goes back at least to TENEX: to
+              copy a page between address spaces, map it read-only into both.
+              Only when one side writes does it trap, and the OS then makes that
+              side a private copy. It saves memory for shared libraries, and in
+              Unix it rescues <code>fork</code>, which would otherwise copy a
+              whole address space that <code>exec</code> is about to overwrite.
+              A tip praises laziness, in operating systems and in life, though
+              not to the point of handing in your OS project late and making a
+              professor sad.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A trap on the first touch or the first write,
+              instead of work up front.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <h3 id="h-space">A real address space</h3>
+
+        <p>VMS also shows what a real address space looks like, beyond the code,
+        heap and stack of the book's examples. <b>Page 0 is invalid</b>, so
+        that dereferencing a null pointer is caught. An aside traces that
+        through the machinery: <code>*p = 10</code> with <code>p</code> null is a
+        virtual address 0, a TLB miss, an invalid PTE, a trap, and on Unix a
+        signal that kills the process unless it is caught. More importantly,
+        <b>the kernel is mapped into every address space</b>. At a context
+        switch the OS changes the P0 and P1 registers but not the S registers,
+        so the same kernel appears in every process. That makes the kernel's
+        life easy. Given a pointer from a <code>write</code> call, it can simply
+        copy from it. Swapping page tables would be hard if the kernel lived
+        wholly in physical memory, and moving data in and out would be painful
+        if the kernel had an address space of its own. The kernel looks to
+        applications almost like a library, a protected one. The protection
+        comes from the PTE's protection field, which says what privilege level
+        the processor must be at to touch the page, so user code reaching for
+        kernel data traps.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 300" role="img" aria-labelledby="as-title as-desc">
+            <title id="as-title">The VAX/VMS and 32-bit Linux address spaces</title>
+            <desc id="as-desc">Both begin with an invalid page 0. VAX/VMS: user code
+            and heap in P0 up to 2 to the 30, stack in P1 up to 2 to the 31, and
+            system space above with trap tables, kernel data, code and heap, then
+            an unused quarter. Linux: user code, heap and stack up to 0xC0000000,
+            then kernel logical memory, directly mapped to the start of physical
+            memory, and kernel virtual memory.</desc>
+            <text x="0" y="14" class="fig-label">VAX/VMS</text>
+            <rect x="0" y="22" width="190" height="20" class="fig-box"/>
+            <text x="8" y="36" class="fig-sub">page 0: invalid</text>
+            <rect x="0" y="42" width="190" height="50" class="fig-box-hi"/>
+            <text x="8" y="60" class="fig-sub">P0: user code, heap</text>
+            <text x="8" y="78" class="fig-sub">(own page table)</text>
+            <rect x="0" y="92" width="190" height="50" class="fig-box-hi"/>
+            <text x="8" y="110" class="fig-sub">P1: user stack</text>
+            <text x="8" y="128" class="fig-sub">(own page table)</text>
+            <rect x="0" y="142" width="190" height="66" class="fig-box"/>
+            <text x="8" y="160" class="fig-sub">S: trap tables, kernel</text>
+            <text x="8" y="178" class="fig-sub">data, code, heap; user</text>
+            <text x="8" y="196" class="fig-sub">page tables live here</text>
+            <rect x="0" y="208" width="190" height="40" class="fig-box"/>
+            <text x="8" y="232" class="fig-sub">unused</text>
+            <text x="194" y="94" class="fig-sub">2³⁰</text>
+            <text x="194" y="146" class="fig-sub">2³¹</text>
+
+            <text x="230" y="14" class="fig-label">32-bit Linux</text>
+            <rect x="230" y="22" width="190" height="20" class="fig-box"/>
+            <text x="238" y="36" class="fig-sub">page 0: invalid</text>
+            <rect x="230" y="42" width="190" height="100" class="fig-box-hi"/>
+            <text x="238" y="64" class="fig-sub">user code, heap</text>
+            <text x="238" y="84" class="fig-sub">…</text>
+            <text x="238" y="104" class="fig-sub">user stack</text>
+            <text x="238" y="128" class="fig-sub">ends at 0xC0000000</text>
+            <rect x="230" y="142" width="190" height="50" class="fig-box"/>
+            <text x="238" y="160" class="fig-sub">kernel logical (kmalloc):</text>
+            <text x="238" y="178" class="fig-sub">direct map from phys 0</text>
+            <rect x="230" y="192" width="190" height="56" class="fig-box"/>
+            <text x="238" y="212" class="fig-sub">kernel virtual (vmalloc):</text>
+            <text x="238" y="230" class="fig-sub">not contiguous in phys</text>
+            <text x="0" y="276" class="fig-sub">In both, the kernel half is the same in every process;</text>
+            <text x="0" y="294" class="fig-sub">only the user half's tables change at a context switch.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The two address spaces of chapter 23,
+          after its Figures 23.1 and 23.2, drawn side by side for this page. Both
+          leave page 0 invalid to catch null pointers, and both map the kernel
+          into every process, which is the design the security section revisits
+          when Meltdown arrives.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Segmented FIFO with second-chance lists</h3>
+
+          <p>The policy is the book's; the scenario is this page's, built to
+          exercise every rule the chapter gives, and it was run in a small
+          simulator. Process P has an RSS of 3. Process Q also runs. There are
+          five frames, F1–F5.</p>
+
+          <ol>
+            <li><b>P touches a, b, c</b>: three faults, three disk reads, into
+            F1–F3. P's FIFO is a, b, c. P then <b>writes b</b>, which sets b's
+            modify bit.</li>
+            <li><b>P touches d.</b> P is at its RSS, so its first-in page, a, which
+            is clean, goes to the end of the <b>clean list</b>. d is read into
+            F4. P's FIFO is b, c, d. Disk reads so far: 4.</li>
+            <li><b>P touches e.</b> First-in b is dirty, so it goes to the <b>dirty
+            list</b>. e is read into F5. P's FIFO is c, d, e; clean list a; dirty
+            list b. Disk reads: 5.</li>
+            <li><b>Q faults on x.</b> No frame is free, so Q takes the first page
+            off the clean list, a, and reuses its frame, F1. Page a is now really
+            gone from memory. Disk reads: 6.</li>
+            <li><b>P faults on b</b>, the page it lost at step 3. b is still on
+            the dirty list, so P takes it back with <span class="val">no disk
+            I/O</span>. To stay within its RSS, P sends its first-in, c (clean),
+            to the clean list. P's FIFO is d, e, b. Disk reads: still 6.</li>
+            <li><b>Q faults on y</b> and takes c's frame from the clean list.
+            Disk reads: 7.</li>
+            <li><b>P faults on a</b>, which went at step 4: a real disk read. P
+            first sends d to the clean list, and since nothing else is free, a
+            lands in d's old frame. Disk reads: 8.</li>
+            <li><b>P writes e, then touches f.</b> e, now dirty, goes to the
+            dirty list, and the clean list is empty. The dirty list is written to
+            swap in <b>one clustered write</b>, which makes e clean, and its
+            frame goes to f. Disk reads: 9.</li>
+          </ol>
+
+          <p>The fifth step is the point: a FIFO policy evicted a page that was
+          about to be used, and the second-chance list undid the mistake for
+          free. With bigger lists, more mistakes are undone, which is why
+          Turner and Levy found segmented FIFO approaching LRU. With empty lists,
+          as in step 7, it is plain FIFO again.</p>
+        </div>
+
+        <h3 id="h-linux">Linux</h3>
+
+        <p>Linux, the book says, was built by real engineers solving real
+        problems in production, and its virtual memory system accumulated
+        features accordingly. The chapter looks at Linux on x86, its most
+        important deployment.</p>
+
+        <p><b>The address space.</b> Like VMS, a user portion that changes at
+        every switch and a kernel portion that does not, reachable only from
+        kernel mode. A footnote adds: until recent security changes. Classic
+        32-bit Linux splits at <span class="val">0xC0000000</span>,
+        three-quarters of the way up, leaving the kernel the top gigabyte. The
+        kernel has two kinds of virtual address. <b>Kernel logical
+        addresses</b>, from <code>kmalloc</code>, hold most kernel structures,
+        such as page tables and per-process kernel stacks. They are never
+        swapped, and they are <em>directly mapped</em> onto the start of physical
+        memory, so 0xC0000000 is physical 0, 0xC0000FFF is physical 0xFFF, and so
+        on. Converting is trivial, and anything contiguous there is contiguous in
+        physical memory, which device transfers by DMA need. <b>Kernel virtual
+        addresses</b>, from <code>vmalloc</code>, are contiguous only virtually.
+        That makes large buffers easier to find, and on 32-bit Linux it was
+        what let the kernel use more than about 1&nbsp;GB of memory. On 64-bit
+        Linux that need is less urgent.</p>
+
+        <p><b>Page tables.</b> x86 dictates them: a hardware-managed, multi-level
+        table per process, a privileged register pointing at the top, and the
+        OS involved only at creation, deletion and context switch. The move to
+        64-bit x86 brought a four-level table. Only the low 48 bits of an
+        address are used: a 12-bit offset for 4&nbsp;KB pages and four 9-bit
+        indices, P1 to P4, while the top 16 bits play no part. The book's own
+        <code>pmap</code> listing (below) supplies real addresses to split.
+        This page did the arithmetic. libc's code at
+        <span class="val">0x00007f4e7cf06000</span> has P1 254, P2 313, P3 487,
+        P4 262 and offset 0; the stack at 0x00007f4e7d932000 shares P1 and P2
+        and differs at P3 (492) and P4 (306); the shell's code at 0x400000 is P1
+        0, P2 0, P3 2, P4 0. The book foresees five and six levels, and marvels
+        at a single lookup needing six translations.</p>
+
+        <p><b>Huge pages.</b> x86 supports 2&nbsp;MB and 1&nbsp;GB pages, which
+        Linux calls huge pages. The point is not smaller tables but TLB
+        behaviour. Research the book cites (Basu and colleagues, 2013) found
+        some big-memory applications spending 10% of their cycles on TLB misses.
+        Huge pages cut that, shorten the miss path and can speed allocation.
+        Linux added them <b>incrementally</b>. At first only applications that
+        asked, through <code>mmap</code> or <code>shmget</code>, got them,
+        which suited large databases. Later came <b>transparent huge
+        pages</b>, which the OS uses on its own initiative, usually 2&nbsp;MB.
+        A tip makes a virtue of the slow approach. The costs are internal
+        fragmentation, swapping that can multiply the I/O, and sometimes slow
+        allocation. The book concludes that 4&nbsp;KB is no longer the
+        universal answer it was.</p>
+
+        <p><b>The page cache.</b> Linux keeps one <b>unified</b> page cache for
+        memory-mapped files, file data and metadata read through
+        <code>read</code> and <code>write</code>, and <b>anonymous memory</b>
+        (heap and stack, backed by swap rather than a file), all in a hash table.
+        It tracks clean and dirty pages, and background threads (called
+        <code>pdflush</code>) write dirty data back after a time or when too
+        many pages are dirty. For replacement, Linux uses a form of <b>2Q</b>.
+        Plain LRU is subverted by one common pattern: a process reading a file
+        nearly the size of memory evicts everything else, and keeps none of the
+        file usefully. So a page goes first onto an <b>inactive list</b> and is
+        promoted to an <b>active list</b> only if it is touched again; victims
+        come from the inactive list, and the active list is kept to about
+        two-thirds of the cache. A big scan churns through the inactive list
+        and never disturbs the active one. The lists are kept in clock-like
+        approximate order, not true LRU. An aside on <b>memory mapping</b> notes
+        that every Linux process uses <code>mmap</code> without calling it,
+        because executables and libraries are loaded that way. The book's
+        <code>pmap</code> of the <code>tcsh</code> shell shows the binary (372K,
+        read-execute), an anonymous heap (1,780K), libc (1,792K), libcrypt,
+        libtinfo, the dynamic linker and a 16K stack.</p>
+
+        <h3 id="h-security">Security, from NX to Meltdown</h3>
+
+        <p>The biggest difference between modern and ancient systems, the
+        chapter says, is the emphasis on security. The classic threat is a
+        <b>buffer overflow</b>: code that copies its input into a 100-byte buffer
+        with an unbounded <code>strcpy</code> trusts the input to be short. A
+        careful attacker can make it long enough to overwrite memory with code
+        of their own, taking over a program or, through the kernel, gaining
+        <b>privilege escalation</b>. The book's footnote points to the famous
+        article by the hacker Elias Levy, "Aleph One". The first defence is the
+        <b>NX</b> (no-execute) bit, introduced by AMD into x86 and matched by
+        Intel's XD bit: a page with it set cannot run code, so code injected onto
+        the stack cannot run. Attackers answered with <b>return-oriented
+        programming</b>, which the book calls brilliant. It strings together
+        small "gadgets", fragments of code already in the address space (the
+        C library is full of them), by overwriting return addresses so that
+        each return jumps to the next gadget. Its earlier form was
+        return-to-libc. The defence against that is <b>address space layout
+        randomization</b> (ASLR), which places code, heap and stack at random.
+        The book's three-line program printing a stack address shows
+        0x7ffd3e55d2b4, then 0x7ffe1033b8f4, then 0x7ffe45522e94 on successive
+        runs. The kernel does the same, as <b>KASLR</b>.</p>
+
+        <p>Then the chapter dates itself: August 2018, with the systems world
+        "turned upside down" by <b>Meltdown</b> and <b>Spectre</b>. Four groups
+        found them at about the same time, and the book calls Spectre the
+        more problematic. Modern processors run instructions
+        <b>speculatively</b>, guessing what will execute next and undoing
+        the guesses that prove wrong. The undoing restores registers but not
+        everything: traces remain in caches and branch predictors, and the
+        attacks read even memory the MMU was supposed to protect through them.
+        One response is <b>kernel page-table isolation</b> (KPTI): stop mapping
+        most of the kernel into every process and switch to a separate kernel
+        page table on entry. That ends the VMS-era design of Figure 1, at the
+        cost of performance, since switching page tables is expensive. "Ah, the
+        costs of security: convenience and performance." Turning speculation off
+        would make systems thousands of times slower, the chapter says, so KPTI
+        fixes only some of the problem, and it is an interesting time to be
+        alive if security is your thing.</p>
+
+        <p>The summary sends readers to Levy and Lipman's short paper on VMS as
+        an example of what the book's source material is like. It lists what
+        Linux inherited, including copy-on-write on <code>fork</code>, demand
+        zeroing through mapping <code>/dev/zero</code>, and a background swap
+        daemon. And it ends with a line from David Mitchell's <i>Cloud Atlas</i>,
+        on an ocean being a multitude of drops.</p>
+
+        <h3 id="h-dialogue">Chapter 24: the summary dialogue</h3>
+
+        <p>The Student gulps at the amount of material and asks how to
+        remember it for the exam. The Professor hopes that is not the reason.
+        His example of why it matters is from graduate school: his group's memory
+        measurements sometimes came out far slower than the data's fit in the
+        second-level cache allowed. A professor glanced at the graph and said
+        one word, "TLB". The Student says what his mental model now holds. Every
+        address a program can see is virtual, which used to seem cool and now
+        seems frustrating. The TLB truly makes virtual memory possible, and a
+        working set beyond its coverage would be hard to watch. The page table
+        is just a data structure, from arrays to trees to pageable tables. And
+        translation structures must be flexible enough for what programmers do
+        with their address spaces, which base and bounds was not. He found the
+        mechanisms more interesting than the policies, since the best policy
+        answer is to buy more memory. He then asks for some, and the Professor
+        hands over a few bucks: "Go and get yourself some DRAM,
+        cheapskate."</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What each feature of a complete system costs</caption>
+            <thead>
+              <tr><th scope="col">Feature</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Page tables in kernel virtual memory (VMS)</th><td class="currency">a possible extra translation through the system table on a TLB miss</td><td>When page tables are big enough to need swapping</td></tr>
+              <tr><th scope="row">Segmented FIFO with an RSS</th><td class="currency">memory on the second-chance lists; an RSS to tune</td><td>When there is no reference bit, or hogs must be contained</td></tr>
+              <tr><th scope="row">Clustering dirty pages</th><td class="currency">dirty pages wait for a batch</td><td>Always with disks, and more so with small pages</td></tr>
+              <tr><th scope="row">Demand zeroing; copy-on-write</th><td class="currency">a trap on the first touch or first write</td><td>Nearly always: much allocated or copied memory is never used or written</td></tr>
+              <tr><th scope="row">Kernel mapped in every process</th><td class="currency">exposure to speculative attacks</td><td>Was always; since Meltdown, only the barest minimum</td></tr>
+              <tr><th scope="row">Huge pages</th><td class="currency">internal fragmentation; amplified swap I/O</td><td>Big-memory workloads losing cycles to TLB misses</td></tr>
+              <tr><th scope="row">2Q page cache</th><td class="currency">two lists to balance</td><td>Whenever large scans would flush a hot set</td></tr>
+              <tr><th scope="row">NX, ASLR, KASLR</th><td class="currency">compatibility, some complexity</td><td>Always, on networked machines</td></tr>
+              <tr><th scope="row">KPTI</th><td class="currency">a page-table switch on every entry to the kernel</td><td>On processors open to Meltdown</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Read top to bottom, the table moves from VMS's problem of too little
+        memory to Linux's problems of too much memory and too little trust.
+        The mechanisms of Parts 4 to 7 survive throughout; what changes is the
+        price each one pays.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>A case-study chapter in a reflective, slightly elegiac register: DEC's
+        demise, the curse of generality, old ideas worth knowing. It turns
+        conversational and admiring for the security section ("Amazing!", ROP
+        called brilliant), and it is unusually candid about its own date ("As we
+        write these words (August, 2018)"). The tips are life advice as much as
+        engineering: be lazy, but not too lazy; prefer incrementalism to
+        revolution. The dialogue's TLB anecdote is the book's best argument for
+        its own method of building mental models.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The chapter describes rather than argues. Its claims about VMS are
+        drawn from Levy and Lipman's paper and Turner and Levy's on segmented
+        FIFO, which the book cites for the result that big second-chance lists
+        approach LRU without reproducing it. The Linux material is a selection
+        of features, reported as they stood around 2018, without measurements
+        of its own. The 10% TLB figure is Basu and colleagues'. The page cache's
+        two-thirds active list comes from a 2004 book on Linux memory management.
+        The frame of VMS as software hiding hardware flaws is the book's
+        interpretation, and a persuasive one. The security narrative is reported
+        accurately as of its date, and the chapter says plainly that the story
+        was still unfolding.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Linux's replacement has moved on.</b> The chapter's 2Q
+        description is accurate for the lists it names. Linux's documentation
+        from version 6.1 also describes an alternative, the <b>multi-generation
+        LRU</b>, which groups pages into generations of similar recency. In it,
+        the two youngest generations play the part of the active list.</p>
+        <p><b>Six levels have not arrived; five have.</b> The chapter's
+        prediction of five levels came true: Linux supports five-level paging
+        on x86, as Part 6's notes record. The kernel documentation also says
+        that, to avoid breaking programs, Linux does not hand out addresses
+        above the old 47-bit user range unless a program asks for them.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A complete virtual memory system combines the earlier mechanisms
+        with a set of tricks. VMS split its space into P0, P1 and S, kept user
+        page tables in swappable kernel memory, replaced pages by segmented FIFO
+        with clean and dirty second-chance lists, clustered its writes, and
+        zeroed and copied lazily. Linux maps the kernel into every process (until
+        KPTI), has directly mapped and virtually mapped kernel memory, walks
+        four-level tables, offers huge pages, keeps a unified page cache with 2Q,
+        and defends itself with NX, ASLR and KPTI. That ends the first piece.
+        Part 9 begins the second: threads, which share an address space, and
+        what goes wrong when they do.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="07-beyond-physical-memory.html"><span class="dir">Previous</span><span class="lbl">Part 7 · Beyond physical memory</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~20 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~22 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -65,6 +65,11 @@
           it is demoted. Under the final Rule 4 it is counted
           across every time the job gives up the processor. See <a
           href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-anon">Anonymous memory</dt>
+          <dd>Heap and stack pages, backed by swap rather than a named
+          file. See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
 
           <dt id="g-atomic">Atomic</dt>
           <dd>Executed all at once, with no other thread able to see
@@ -196,11 +201,23 @@
           Alto worked this way. See <a
           href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-cow">Copy-on-write (COW)</dt>
+          <dd>Sharing a page read-only between address spaces and
+          copying it only when one side writes. It makes
+          <code>fork</code> cheap. See <a
+          href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
           <dt id="g-crux">Crux (plural cruces)</dt>
           <dd>The book's boxed statement of the single most important
           problem a chapter must solve, given before the solution.
           See <a
           href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-curse">Curse of generality</dt>
+          <dd>An OS that must run well everywhere runs no one
+          installation especially well: VMS across the VAX family,
+          Linux from phones to datacenters. See <a
+          href="08-complete-vm-systems.html#h-vms">Part&nbsp;8</a>.</dd>
 
           <dt id="g-dangling">Dangling pointer, double free, invalid free</dt>
           <dd>Using memory after freeing it; freeing it twice; freeing
@@ -213,6 +230,12 @@
           time when the guess is good (code page P + 1 with P).
           Denning's page-selection policy. See <a
           href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-demand-zero">Demand zeroing</dt>
+          <dd>Mapping a new page as inaccessible and zeroing a frame
+          for it only when it is first touched. The zeroing is for
+          security. See <a
+          href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
 
           <dt id="g-dirty">Dirty (modified) bit</dt>
           <dd>Set when a page is written. A dirty page must be written
@@ -286,6 +309,12 @@
           the high one is reached, clustering its writes. See <a
           href="07-beyond-physical-memory.html#h-turn-4">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-huge-pages">Huge pages</dt>
+          <dd>Linux's name for x86's 2&nbsp;MB and 1&nbsp;GB pages,
+          used to cut TLB misses; first on request, then
+          transparently. See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
+
           <dt id="g-internal-frag">Internal fragmentation</dt>
           <dd>Space wasted inside an allocated unit, such as the
           unused middle of an address space given a fixed-size
@@ -310,6 +339,13 @@
           underlying an operating system, and the basis of
           protection. See <a
           href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-kernel-logical">Kernel logical and kernel virtual addresses</dt>
+          <dd>Linux's two kinds of kernel memory: directly mapped onto
+          the start of physical memory (<code>kmalloc</code>,
+          contiguous, usable for DMA), or contiguous only
+          virtually (<code>vmalloc</code>). See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
 
           <dt id="g-kernel-mode">Kernel mode and user mode</dt>
           <dd>The two privilege levels of the processor. Applications
@@ -359,6 +395,13 @@
           keeps them apart throughout. See <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-kpti">Meltdown, Spectre and KPTI</dt>
+          <dd>Attacks of 2018 that read protected memory through
+          traces left by speculative execution; kernel page-table
+          isolation answers part of them by no longer mapping most
+          of the kernel into every process. See <a
+          href="08-complete-vm-systems.html#h-security">Part&nbsp;8</a>.</dd>
+
           <dt id="g-leak">Memory leak</dt>
           <dd>Memory never freed. Harmless in a short program, whose
           pages the OS reclaims at exit; fatal in a long-running
@@ -403,6 +446,13 @@
           a weight. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-nx-aslr">NX bit, ROP and ASLR</dt>
+          <dd>No-execute pages stop injected code from running;
+          return-oriented programming answers by chaining existing
+          code fragments; address space layout randomization (and
+          KASLR for the kernel) answers that. See <a
+          href="08-complete-vm-systems.html#h-security">Part&nbsp;8</a>.</dd>
+
           <dt id="g-optimal">Optimal replacement (Belady's MIN)</dt>
           <dd>Evict the page used furthest in the future. Unbuildable,
           but the yardstick for every real policy. See <a
@@ -413,6 +463,14 @@
           slot of physical memory that holds one. Any page can go
           in any frame. See <a
           href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-page-cache">Page cache and 2Q</dt>
+          <dd>Linux's unified cache of file pages and anonymous
+          memory, replaced by a form of 2Q: pages enter an
+          inactive list and are promoted to an active list on a
+          second touch, so a large scan cannot flush the hot set.
+          See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
 
           <dt id="g-page-fault">Page fault</dt>
           <dd>An access to a valid page that is not in memory, served
@@ -482,6 +540,13 @@
           per page). A read-execute code segment can be shared
           among processes safely. See <a
           href="05-segmentation-and-free-space.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
+          <dd>VMS's per-process cap on pages in memory, enforced by
+          evicting the process's first-in page to a global clean
+          or dirty second-chance list, from which the process can
+          reclaim it without disk I/O. See <a
+          href="08-complete-vm-systems.html#h-turn-3">Part&nbsp;8</a>.</dd>
 
           <dt id="g-response-time">Response time</dt>
           <dd>The time from a job's arrival to its first run. The

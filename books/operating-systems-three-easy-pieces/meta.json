@@ -8,17 +8,17 @@
     "Computer systems",
     "Operating systems"
   ],
-  "parts": 7,
+  "parts": 8,
   "parts_planned": 22,
   "kinds": {
     "claim": 1,
-    "mechanism": 6,
+    "mechanism": 7,
     "terrain": 0
   },
-  "words": 38513,
-  "reading_minutes": 220,
+  "words": 42671,
+  "reading_minutes": 244,
   "chapters_covered": {
-    "full": 23,
+    "full": 25,
     "condensed": 0,
     "folded": 0,
     "read_it": 0
