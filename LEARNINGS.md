@@ -328,3 +328,15 @@ book's heading" matched from the comment and rewrote the exemplar's numbers.
 
 **Rule:** locate a shelf card by its own `<h3 id="h-book-SLUG">` and walk
 outwards to its `<article>`; never by the first match of a class.
+
+## `check.py | grep` hides the checker's exit status
+
+A commit was chained after `uv run tools/check.py | grep failure`. The
+checker reported one failure (a one-word drift between `meta.json` and the
+pages, after a heading was edited), but `grep` matched the summary line and
+succeeded, so the `&&` went on to commit and push. It was caught only by
+reading the output afterwards.
+
+**Rule:** gate a commit on the checker's own exit status (`uv run
+tools/check.py && git commit …`), and re-measure after any edit to a page's
+text, however small, since `words` in `meta.json` must match exactly.

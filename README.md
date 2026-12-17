@@ -24,7 +24,7 @@ Read it before writing any book content.
 
 ## Status
 
-**Bootstrap complete (Task A), two books on the shelf.** The tree, the
+**Bootstrap complete (Task A), three books on the shelf.** The tree, the
 stylesheet, the three part templates, the book-index template and the site
 chrome are built and verified.
 
@@ -41,6 +41,16 @@ book's third part, is `condensed`. It was written without the whole book in
 hand (`sourcing: "mixed"`): chapter 3 from the text, the rest from the
 publisher's chapter records, Scott's own restatements and close reviews. Its
 index says plainly where that left parts shorter than their chapters.
+
+The third, and the first written entirely from the text, is
+**Remzi H. and Andrea C. Arpaci-Dusseau, *Operating Systems: Three Easy
+Pieces* (version 1.10)** (`sourcing: "text"`): twenty-two parts, 112,207
+words across its folder, eighteen mechanism parts, three terrain parts and
+one claim part. All sixty coverage rows are `full`: the preface, the 51
+chapters and the eight online appendices. Peter Reiher's security chapters,
+published beside the book, are outside its contents and not covered. Every
+trace and worked example was executed from scripts kept outside the
+repository, and every mechanism part has a figure drawn for it.
 
 ---
 
