@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 10 · Locks — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 28–29 of Operating Systems: Three Easy Pieces: building a lock from interrupts, test-and-set, compare-and-swap, LL/SC and fetch-and-add, then yield, park and futex, priority inversion and two-phase locks; and lock-based counters, lists, queues and hash tables — with the ticket lock and the approximate counter traced.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 10 of 22</span><span>mechanism</span><span>covers chapters 28–29</span><span>~24 min</span>
+      </p>
+
+      <h1 id="h-title">Locks: from one atomic instruction to a lock that sleeps</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 9 showed that a three-instruction update can be cut in two by
+        a context switch, and asked for a way to make a critical section behave
+        as one atomic instruction. This part builds that, the <b>lock</b>, from
+        the hardware up. It then uses locks to make counters, lists, queues and
+        hash tables safe for threads, and asks what that costs. <em>Assumes
+        Part 9</em>, and Part 2's interrupts and scheduler.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-basics">Chapter 28: what a lock is, and how to judge one</a></li>
+            <li><a href="#h-ratchet">The ratchet</a></li>
+            <li><a href="#h-figure">The ticket lock</a></li>
+            <li><a href="#h-trace">The trace: test-and-set against a ticket</a></li>
+            <li><a href="#h-code">A ticket lock that runs</a></li>
+            <li><a href="#h-inversion">Priority inversion</a></li>
+            <li><a href="#h-structures">Chapter 29: lock-based data structures</a></li>
+            <li><a href="#h-trace-2">The trace: the approximate counter</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-basics">Chapter 28: what a lock is, and how to judge one</h3>
+
+        <p>Programmers put locks around critical sections so that each runs as
+        if it were one atomic instruction. The canonical example is
+        <code>balance = balance + 1</code> between <code>lock(&amp;mutex)</code>
+        and <code>unlock(&amp;mutex)</code>. A lock is just a variable. It is
+        either <b>available</b> (unlocked, free) or <b>acquired</b> (locked,
+        held) by exactly one thread, its <b>owner</b>. It may also hide other
+        information, such as who holds it or a queue of waiters. Calling
+        <code>lock</code> on a free lock takes it; calling it on a held lock does
+        not return until the lock is free and this caller has it. When the
+        owner unlocks, one waiter, if there is one, eventually gets the lock.
+        Locks hand programmers back a little control over scheduling: whatever
+        the OS does, at most one thread is ever inside the locked code. POSIX
+        calls a lock a <b>mutex</b>, for mutual exclusion, and passes it as an
+        argument so that different data can have different locks. One big
+        lock is <b>coarse-grained</b>; many small ones are <b>fine-grained</b>
+        and let more threads into locked code at once.</p>
+
+        <p>Before building one, the chapter sets three criteria. <b>Mutual
+        exclusion</b>: does it work? <b>Fairness</b>: does every contending
+        thread get a fair chance, or can one starve? <b>Performance</b>, in
+        three cases: one thread with no contention, several threads contending
+        on one processor, and threads on several processors. The crux asks how
+        to build an efficient lock, and what the hardware and the OS must
+        provide.</p>
+
+        <h3 id="h-ratchet">The ratchet</h3>
+
+        <p>The chapter is the book's most explicit escalation. Each section's
+        lock fails on one of the three criteria, and the next section fixes it.
+        The turns are its sections in its order; the four-move layout is this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Disable interrupts</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>One of the earliest solutions, for single processors:
+              <code>lock</code> disables interrupts and <code>unlock</code>
+              re-enables them. Nothing can interrupt the critical section, so it
+              runs as if atomic, and it is easy to see why it works.</dd>
+              <dt>What breaks</dt>
+              <dd>Three things. It hands every thread a privileged operation:
+              a greedy program could lock at the start and keep the
+              processor forever, and a buggy one could lock and loop, leaving a
+              restart as the only cure. It does nothing on a multiprocessor,
+              where other processors keep running. And interrupts left off too
+              long are lost: the OS might never learn that a disk read
+              finished.</dd>
+              <dt>The fix</dt>
+              <dd>Keep it for the one place it fits, inside the OS, which trusts
+              itself and sometimes masks interrupts to protect its own
+              structures. Everywhere else, build a lock from memory.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Trust, multiprocessors, interrupts.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">A flag, with ordinary loads and stores</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A <code>flag</code> variable. <code>lock</code> waits while the
+              flag is 1, then sets it to 1; <code>unlock</code> sets it to 0.</dd>
+              <dt>What breaks</dt>
+              <dd>Correctness. Thread 1 tests the flag and sees 0, an interrupt
+              switches to thread 2, which tests, sees 0 and sets it to 1, and
+              then thread 1 sets it to 1 as well. Both are inside. The book
+              calls this what professionals call "bad". Performance suffers too:
+              the waiter <b>spin-waits</b>, testing a value that cannot change,
+              and on one processor the holder cannot even run while it does. A
+              tip gives the method for finding such failures: think like a
+              <b>malicious scheduler</b> that interrupts at the worst moment. An
+              unlikely interleaving that is possible is enough to show a lock
+              broken.</dd>
+              <dt>The fix</dt>
+              <dd>Hardware support, which the earliest multiprocessors had. The
+              Burroughs B5000 in the early 1960s had an indivisible
+              read-and-write instruction, and today all systems do.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A special instruction in the instruction set.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Test-and-set: a working spin lock</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The test and the set as two separate steps.</dd>
+              <dt>What breaks</dt>
+              <dd>The gap between them, as in turn 2.</dd>
+              <dt>The fix</dt>
+              <dd><b>Test-and-set</b>, also called <b>atomic exchange</b>, which
+              is <code>ldstub</code> on SPARC and a locked <code>xchg</code> on x86.
+              It stores a new value and returns the old one in one atomic step.
+              <code>lock</code> loops on <code>TestAndSet(&amp;flag, 1)</code>
+              until it returns 0. If the lock was free, the caller sees 0 and
+              has set the flag in the same instant; if it was held, the caller
+              sees 1 and has changed nothing. This is a <b>spin lock</b>. On one
+              processor it needs a preemptive scheduler, or a spinning thread
+              would never give the processor up. Against the criteria: it is
+              correct. It is not fair: a thread may spin forever while others
+              win, and the trace below shows one. Its performance is poor on one
+              processor, where if the holder is preempted each of the other N − 1
+              threads may spin away a whole time slice. On several processors it
+              is reasonable, when the critical section is short and the holder
+              is running elsewhere.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Fairness, and wasted time slices on one processor.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Compare-and-swap, and load-linked / store-conditional</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A spin lock built on test-and-set.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing new. These are other primitives that architectures
+              offer, and the book shows each can build the same lock.</dd>
+              <dt>The fix</dt>
+              <dd><b>Compare-and-swap</b> (compare-and-exchange on x86) writes a
+              new value only if memory still holds the expected one, and returns
+              what it found. <code>CompareAndSwap(&amp;flag, 0, 1)</code> in a
+              loop is a spin lock. The chapter calls it more powerful than
+              test-and-set, a power used later for lock-free structures.
+              <b>Load-linked</b> and <b>store-conditional</b> (on MIPS, and
+              similar on Alpha, PowerPC and ARM) work as a pair. The store succeeds
+              only if nothing has written the address since the load. Two
+              threads that both load 0 cannot both store 1: the second store
+              fails, and that thread tries again. The book credits a student,
+              David Capel, with a one-line version that relies on
+              short-circuiting <code>||</code>. A tip on Lauer's law, after Hugh
+              Lauer's account of building the Pilot OS, praises less code: given
+              twice the time, the same people would produce as good a system in
+              half the code.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Built as simple spin locks, exactly what turn 3 cost.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Fetch-and-add: a ticket lock</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Correct spin locks that can starve a waiter.</dd>
+              <dt>What breaks</dt>
+              <dd>Fairness: nothing orders the spinners.</dd>
+              <dt>The fix</dt>
+              <dd><b>Fetch-and-add</b> atomically increments a value and returns
+              its old value. The <b>ticket lock</b>, from Mellor-Crummey and Scott
+              (1991), uses two integers, <code>ticket</code> and
+              <code>turn</code>. To lock, a thread does a fetch-and-add on
+              <code>ticket</code>, and the value it gets back is its own turn
+              number. It then spins until <code>turn</code> equals it. To
+              unlock, the holder adds one to <code>turn</code>. Every thread that
+              has taken a ticket will get in, in ticket order, once those ahead
+              of it are done. It is a shop counter's numbered tickets, in hardware.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Still spinning. The book's crux now: with two threads on
+              one processor, if the holder is interrupted, the waiter spins a
+              whole time slice checking a value that cannot change, and with N
+              threads, N − 1 slices go to waste. Hardware alone cannot fix
+              that; the OS must help.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Just yield, baby</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Locks that work, even fairly, but spin.</dd>
+              <dt>What breaks</dt>
+              <dd>Time slices burned on spinning.</dd>
+              <dt>The fix</dt>
+              <dd>When the lock is held, give up the processor: test-and-set in a
+              loop that calls <code>yield</code>, a system call moving the caller
+              from running to ready. The section title borrows Al Davis's "Just win,
+              baby", and the book adds that it cites a book about him without
+              recommending it. With two threads on one processor this works
+              well.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">With 100 threads contending and the holder
+              preempted, each of the other 99 runs, finds the lock held and yields,
+              which is 99 context switches. That beats 99 wasted slices, but a
+              switch is not cheap. And starvation is back: a thread can yield
+              forever while others come and go.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">Queues: sleep instead of spin</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Locks that leave the next owner to chance, that is, to the
+              scheduler.</dd>
+              <dt>What breaks</dt>
+              <dd>Waste and starvation, whenever the scheduler chooses badly.</dd>
+              <dt>The fix</dt>
+              <dd>Take control of who gets the lock next: keep a <b>queue</b> of
+              waiters, and put them to sleep. The book uses Solaris's two calls,
+              <code>park()</code>, which puts the caller to sleep, and
+              <code>unpark(threadID)</code>, which wakes a given thread. The lock
+              has a <code>flag</code>, a <code>guard</code> and a queue. The guard
+              is a test-and-set spin lock around the lock's own bookkeeping, held
+              for only a few instructions, never for the user's critical section.
+              To lock: take the guard. If the flag is 0, set it and release the
+              guard. Otherwise add yourself to the queue, release the guard and
+              park. To unlock: take the guard. If no one is queued, clear the flag;
+              otherwise unpark the first waiter <em>without</em> clearing the flag,
+              because the lock passes straight from the releaser to the woken
+              thread, which has no guard and so could not set it. The book asks
+              what would go wrong if the guard were released after
+              <code>park</code> instead of before, and hints at something bad. There
+              is also the <b>wakeup/waiting race</b>. A thread about to park can be
+              interrupted, the holder can release the lock and unpark it before it
+              sleeps, and then it parks forever. Solaris adds
+              <code>setpark()</code>: call it before releasing the guard, and a
+              <code>park</code> that follows an early unpark returns at once.
+              Alternatively the kernel could take the guard and release it
+              atomically with the sleep.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">System calls to sleep and wake, and a short spin on
+              the guard.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-8">The futex, and two-phase locks</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A sleeping lock, which pays a system call whenever there is any
+              contention.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing, but the common case, an uncontended lock, should cost
+              almost nothing.</dd>
+              <dt>The fix</dt>
+              <dd>Linux's <b>futex</b>. Each futex is a memory location with an
+              in-kernel queue. <code>futex_wait(address, expected)</code> sleeps
+              only if the location still holds <code>expected</code>, which
+              closes the wakeup race inside the kernel, and
+              <code>futex_wake(address)</code> wakes one waiter. The book prints
+              glibc's mutex, from <code>lowlevellock.h</code> in the nptl library.
+              One integer holds everything: bit 31 says whether the lock is held,
+              so a held lock is negative, and the other bits count waiters.
+              Uncontended, locking is one atomic bit test-and-set and unlocking
+              one atomic add that leaves zero, with no system call. Contended
+              threads increment the count and sleep in <code>futex_wait</code>,
+              and the unlocker wakes one. This is a <b>two-phase lock</b>, an
+              idea traced to Dahm locks in the early 1960s: spin briefly, since
+              the lock may be about to be released, then sleep. Linux's spins
+              once; a generalisation would spin for a set time first.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Nothing uncontended; a system call under
+              contention; and tuning, since how long to spin depends on hardware,
+              thread count and workload. The book calls one general-purpose lock for
+              every use a challenge.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <p>An aside goes back before hardware help. In the 1960s Dijkstra posed
+        the problem to friends, and the mathematician Theodorus Jozef Dekker
+        solved it for two threads with ordinary loads and stores. G. L. Peterson
+        later refined that, in 1981. Peterson's version uses a <code>flag</code> per
+        thread, announcing intent, and a <code>turn</code> variable that each
+        thread politely gives to the other before waiting. The book calls the
+        enthusiasm for such algorithms a gift to theory-minded researchers
+        that became useless once hardware support was assumed. They do not
+        even work on modern hardware, whose memory consistency is relaxed,
+        and the book adds them to "the dustbin of history".</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 220" role="img" aria-labelledby="tk-title tk-desc">
+            <title id="tk-title">A ticket lock</title>
+            <desc id="tk-desc">A ticket dispenser showing next ticket 3 and a turn
+            display showing 1. Thread A held ticket 0 and has left. Thread B holds
+            ticket 1, equal to turn, and is in the critical section. Thread C holds
+            ticket 2 and spins until turn reaches 2. Lock is a fetch-and-add on
+            ticket; unlock adds one to turn.</desc>
+            <rect x="0" y="10" width="130" height="56" rx="4" class="fig-box"/>
+            <text x="65" y="32" class="fig-label" text-anchor="middle">ticket</text>
+            <text x="65" y="56" class="fig-val" text-anchor="middle">3</text>
+            <text x="0" y="84" class="fig-sub">lock: my = FetchAndAdd(&amp;ticket)</text>
+            <rect x="290" y="10" width="130" height="56" rx="4" class="fig-box-hi"/>
+            <text x="355" y="32" class="fig-label" text-anchor="middle">turn</text>
+            <text x="355" y="56" class="fig-val" text-anchor="middle">1</text>
+            <text x="250" y="84" class="fig-sub">unlock: turn = turn + 1</text>
+
+            <rect x="0" y="110" width="120" height="50" rx="4" class="fig-box"/>
+            <text x="60" y="130" class="fig-label" text-anchor="middle">A · 0</text>
+            <text x="60" y="150" class="fig-sub" text-anchor="middle">done, left</text>
+            <rect x="150" y="110" width="120" height="50" rx="4" class="fig-box-hi"/>
+            <text x="210" y="130" class="fig-label" text-anchor="middle">B · 1</text>
+            <text x="210" y="150" class="fig-sub" text-anchor="middle">1 = turn: inside</text>
+            <rect x="300" y="110" width="120" height="50" rx="4" class="fig-box"/>
+            <text x="360" y="130" class="fig-label" text-anchor="middle">C · 2</text>
+            <text x="360" y="150" class="fig-sub" text-anchor="middle">spins: 2 ≠ 1</text>
+            <text x="0" y="190" class="fig-sub">Whatever the scheduler does, C enters after B and before</text>
+            <text x="0" y="208" class="fig-sub">anyone who takes ticket 3: the order is fixed at lock time.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The ticket lock of the book's Figure 28.7,
+          drawn for this page as the numbered tickets of a shop counter. One
+          fetch-and-add hands out a place in line; the lock is free for exactly
+          the thread whose number equals <code>turn</code>. Spinning remains, but
+          starvation does not.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Test-and-set against a ticket, under the same hostile scheduler</h3>
+
+          <p>The locks are the book's (Figures 28.3 and 28.7). The schedule is this
+          page's: the malicious scheduler of the book's tip, which after every
+          release lets A or C try first and B last. Three threads, A, B and C, each
+          want the lock repeatedly. Both runs were simulated.</p>
+
+          <ol>
+            <li><b>Test-and-set, round 1.</b> A calls
+            <code>TestAndSet(&amp;flag, 1)</code> and gets 0: it holds the lock.
+            B and C each get 1 and spin.</li>
+            <li><b>A unlocks</b> (flag = 0). The scheduler runs C first: its
+            test-and-set returns <span class="val">0</span>, and C holds the lock.
+            B's next attempt returns 1.</li>
+            <li><b>C unlocks</b>, and A, wanting the lock again, is run before B: A
+            wins. Then C, then A, round after round. In seventeen scheduling
+            steps, A acquires the lock <span class="val">3</span> times, C
+            <span class="val">3</span> and B <span class="val">0</span>. Nothing in
+            the lock remembers that B has been waiting longest, so B can starve
+            indefinitely.</li>
+            <li><b>Ticket lock, same threads.</b> A, B and C each do
+            <code>FetchAndAdd(&amp;ticket)</code> on arrival and get tickets
+            <span class="val">0</span>, <span class="val">1</span> and
+            <span class="val">2</span>; ticket is now 3, and turn is 0.</li>
+            <li><b>The scheduler prefers C</b>, and C runs first, but C's ticket is 2
+            and turn is 0, so C spins. A's ticket equals turn: A enters.</li>
+            <li><b>A unlocks</b>: turn = 1. C runs first again, and spins, since 2 ≠
+            1. B's ticket is 1: B enters. When B unlocks, turn = 2, and C enters. The
+            order is A, B, C, fixed by the fetch-and-adds, whatever the scheduler
+            prefers.</li>
+          </ol>
+
+          <p>The ticket lock does not stop C from wasting its time slices spinning,
+          which turns 6 to 8 address. What it guarantees is that every thread that
+          has taken a ticket will be served.</p>
+        </div>
+
+        <h3 id="h-code">A ticket lock that runs</h3>
+
+        <p>The ticket lock, reimplemented for this page with Python threads.
+        <code>itertools.count</code> stands in for the hardware's fetch-and-add:
+        its <code>next</code> is a single step that no other Python thread can
+        interrupt. The critical section is deliberately widened with a yield in
+        the middle, so that a race is almost certain without the lock.</p>
+
+<pre><code class="language-python"><span class="k">import</span> itertools, threading, time
+
+<span class="k">class</span> TicketLock:
+    <span class="k">def</span> __init__(self):
+        self.ticket = itertools.count()          <span class="c"># fetch-and-add on "ticket"</span>
+        self.turn = <span class="n">0</span>
+    <span class="k">def</span> lock(self):
+<span class="hl">        my = next(self.ticket)                   <span class="c"># take a number, atomically</span></span>
+        <span class="k">while</span> self.turn != my:                  <span class="c"># spin until it is called...</span>
+            time.sleep(<span class="n">0</span>)                         <span class="c"># ...yielding while we wait</span>
+    <span class="k">def</span> unlock(self):
+        self.turn += <span class="n">1</span>                           <span class="c"># only the holder ever writes turn</span>
+
+lk, counter = TicketLock(), <span class="n">0</span>
+<span class="k">def</span> worker(n):
+    <span class="k">global</span> counter
+    <span class="k">for</span> _ <span class="k">in</span> range(n):
+        lk.lock(); v = counter; time.sleep(<span class="n">0</span>); counter = v + <span class="n">1</span>; lk.unlock()
+
+threads = [threading.Thread(target=worker, args=(<span class="n">2000</span>,)) <span class="k">for</span> _ <span class="k">in</span> range(<span class="n">4</span>)]
+[t.start() <span class="k">for</span> t <span class="k">in</span> threads]; [t.join() <span class="k">for</span> t <span class="k">in</span> threads]
+print(counter)                                   <span class="c"># 8000</span>
+</code></pre>
+
+        <p>Run, it printed 8,000. The same loop with the lock calls removed printed
+        2,001: almost every update was lost, because each thread yields between
+        reading and writing the counter. The <code>unlock</code> needs no atomic
+        instruction, because only the thread holding the lock ever changes
+        <code>turn</code>.</p>
+
+        <h3 id="h-inversion">Priority inversion</h3>
+
+        <p>An aside gives a second reason to avoid spin locks, one of
+        correctness. The book calls <b>priority inversion</b> an intergalactic
+        scourge, found on Earth, in Apple's <code>OSSpinLock</code>, and on Mars,
+        in the Mars Pathfinder rover. Take two threads where T2 has higher
+        priority and always runs when it can. T1 runs only while T2 is blocked,
+        takes a spin lock, and is preempted when T2 unblocks. T2 then spins
+        forever for a lock that T1 will never be scheduled to release, and the
+        system hangs. Avoiding spin locks is not enough. With three threads, T1
+        (low) holds a lock, T3 (high) waits for it, and T2 (middle) runs instead
+        of T1. T3 is stuck behind lowly T2: "Having high priority just ain't
+        what it used to be." The remedies are to avoid spin locks in the
+        two-thread case, <b>priority inheritance</b> in general (a waiting
+        high-priority thread lends its priority to the holder), or simply giving
+        all threads the same priority.</p>
+
+        <h3 id="h-structures">Chapter 29: lock-based data structures</h3>
+
+        <p>Making a data structure usable by threads makes it <b>thread
+        safe</b>, and where the locks go decides both correctness and speed.
+        The chapter samples four structures and points to Moir and Shavit's
+        survey for the thousands of papers beyond.</p>
+
+        <p><b>Counters.</b> The simplest thread-safe counter takes one lock in
+        every routine, like an object whose methods lock automatically (a
+        <i>monitor</i>, Part 22). It is correct, and if it is fast enough, the
+        chapter says, you are done. It is not fast. On an iMac with four 2.7&nbsp;GHz
+        Intel i5 processors, one thread does a million updates in about
+        <span class="val">0.03&nbsp;s</span>, but two threads doing a million
+        each take <span class="val">over 5&nbsp;s</span>, and four take longer
+        still. Ideally, with <b>perfect scaling</b>, four threads would take as
+        long as one. A 2010 analysis of Linux on many cores found real
+        workloads suffering for want of scalable counters. One remedy is the
+        <b>approximate counter</b>, which the chapter takes from an LWN article.
+        It keeps one local counter per processor, each with its own lock, and a
+        global counter with its lock. A thread adds to its own processor's
+        local counter, so processors do not contend. When a local counter reaches
+        a threshold <i>S</i>, its value is moved to the global counter and the
+        local one is reset. Reading the global counter is cheap and
+        approximate: it lags by at most the number of processors times
+        <i>S</i>. With <i>S</i> = 1,024, four threads making four million updates
+        take hardly longer than one thread making a million. A second
+        experiment varies <i>S</i>. Small values are accurate and slow, large
+        ones fast and approximate. That accuracy-for-performance trade is the
+        whole point.</p>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">The approximate counter, S = 5</h3>
+
+          <p>The book's own table (its Figure 29.3): four processors' local counters
+          L1–L4 and the global G, threshold 5. The page replayed the increments
+          the table implies and reproduced every row.</p>
+
+          <ol>
+            <li><b>Steps 1–5.</b> Increments land on L3 and L4, then L1 and L3,
+            L1 and L3, L1 and L4, and L1, L2 and L4. The locals stand at
+            <span class="val">4, 1, 3, 3</span>. G is still 0, though 11
+            increments have happened.</li>
+            <li><b>Step 6.</b> L1 reaches 5, the threshold: under the global lock,
+            G += 5 (<span class="val">G = 5</span>) and L1 resets to 0. L4 rises
+            to 4.</li>
+            <li><b>Step 7.</b> L2 and L3 rise to 2 and 4; L4 reaches 5 and is
+            transferred: <span class="val">G = 10</span>, L4 = 0.</li>
+            <li><b>The reading.</b> Sixteen increments have been made; a reader of
+            G sees 10, a lag of 6. No local counter can hold more than 4 without
+            being flushed, so the lag here can never exceed 4 × 4 = 16, just
+            inside the book's looser bound of processors × <i>S</i> = 20.</li>
+          </ol>
+        </div>
+
+        <p><b>Linked lists.</b> The basic concurrent list locks the whole list in
+        <code>insert</code> and <code>lookup</code>. Its trap is control flow: if
+        <code>malloc</code> fails inside the locked region, the code must also
+        unlock before returning. The book reports that nearly 40% of bugs in a
+        study of Linux kernel patches were on such rarely taken paths, which
+        prompted the authors' own work removing memory-failure paths from a Linux
+        file system. The rewrite calls <code>malloc</code>, which is thread-safe,
+        <em>before</em> taking the lock, so only the pointer updates are
+        locked, and gives <code>lookup</code> a single exit. A tip generalises:
+        be wary of locks and early returns. To scale a list, researchers tried
+        <b>hand-over-hand locking</b> (lock coupling): a lock per node, taking
+        the next node's lock before releasing the current one. It allows
+        several traversals at once, but in practice taking and releasing a lock
+        at every node costs more than one big lock. The book wonders whether a
+        hybrid, locking every so many nodes, would do better.</p>
+
+        <p><b>Queues.</b> Rather than one big lock, the chapter shows Michael
+        and Scott's queue, with a <b>head lock</b> for dequeue and a <b>tail
+        lock</b> for enqueue. A <b>dummy node</b>, allocated at initialisation,
+        keeps head and tail from ever needing each other's lock. A queue that
+        makes a thread wait when it is empty or full is the next part's
+        subject. <b>Hash tables.</b> Build one from the concurrent lists, 101
+        buckets each with its own lock, and it "scales magnificently". With four
+        threads each doing 10,000 to 50,000 inserts, it barely slows, while a
+        single-lock list slows steadily. The summary's lessons: watch locks
+        around control flow, more concurrency is not necessarily faster (a tip
+        says to build both and measure), and avoid premature optimisation. A
+        final tip, Knuth's law ("Premature optimization is the root of all
+        evil"), says to start with one big lock and refine only if needed. Sun's
+        OS and Linux both began on multiprocessors with a single kernel lock;
+        Linux named its the <b>big kernel lock</b> and replaced it with many
+        smaller ones, while Sun built a new system, Solaris, designed for
+        concurrency from the start.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each lock, and each lock-based structure, against the chapter's three criteria</caption>
+            <thead>
+              <tr><th scope="col">Design</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Disabling interrupts</th><td class="currency">trust; useless on multiprocessors; lost interrupts</td><td>Only inside the OS, briefly</td></tr>
+              <tr><th scope="row">Test-and-set, CAS, LL/SC spin lock</th><td class="currency">fairness; up to N − 1 wasted slices on one processor</td><td>Short critical sections on several processors</td></tr>
+              <tr><th scope="row">Ticket lock</th><td class="currency">still spins</td><td>When fairness matters and waits are short</td></tr>
+              <tr><th scope="row">Yield</th><td class="currency">a context switch per failed attempt; starvation</td><td>Few threads on one processor</td></tr>
+              <tr><th scope="row">Queue with park/unpark</th><td class="currency">system calls; a short guard spin; the wakeup race (setpark)</td><td>Long or unpredictable waits</td></tr>
+              <tr><th scope="row">Futex, two-phase</th><td class="currency">none uncontended; a system call contended; spin-time tuning</td><td>General-purpose locks: the common case is cheap</td></tr>
+              <tr><th scope="row">One lock per structure</th><td class="currency">scalability (0.03&nbsp;s to over 5&nbsp;s for the counter)</td><td>First, and for good if it is fast enough</td></tr>
+              <tr><th scope="row">Approximate counter</th><td class="currency">accuracy: reads lag by up to CPUs × S</td><td>Counters updated far more than read</td></tr>
+              <tr><th scope="row">Hand-over-hand list</th><td class="currency">a lock per node visited</td><td>Rarely; it seldom beats one lock</td></tr>
+              <tr><th scope="row">Lock per bucket</th><td class="currency">a lock per bucket</td><td>Hash tables: it scales</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two chapters reach the same conclusion from opposite ends. The
+        hardware primitive and the OS's sleep mechanism together make a lock
+        that is fast when uncontended and fair when contended. Whether a
+        structure needs more than one such lock is a question for measurement,
+        not taste.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The locks chapter is a puzzle book. It asks the reader again and
+        again to work out the code before reading on ("Do it!"), and it credits
+        a student's shorter solution. Its jokes are pop references (Al Davis,
+        "intergalactic scourge") and a footnote urging readers to buy ten
+        printed copies, one to throw at an enemy. The data-structures chapter is
+        more sober, driven by measurements on the authors' iMac, and it ends on
+        named laws of restraint: Lauer's, Knuth's.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The correctness arguments are established: the flag's failure by an
+        explicit interleaving, and each hardware lock by a short argument a
+        reader can check. The fairness claims are argued, not demonstrated; the
+        starvation trace above is this page's. The performance claims rest on
+        the authors' four-core iMac. The counter's 0.03&nbsp;s against over 5&nbsp;s is
+        measured, but on one machine and one benchmark. Hand-over-hand locking's
+        poor showing is asserted from experience. The 40% figure for bugs on
+        rare paths comes from a cited study, and the futex code is presented
+        to be read, not analysed line by line.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The big kernel lock is gone.</b> The tip describes Linux replacing
+        its one kernel lock with many. That work finished in Linux 2.6.39, in 2011,
+        whose merge coverage at LWN reports the big kernel lock removed after
+        many years of work by many developers.</p>
+        <p><b>Spinning is not dead.</b> The chapter's arc runs from spinning to
+        sleeping, and a reader could take spin locks as obsolete. They are not.
+        The book's own Linux mutex spins first, and kernels still use spin locks
+        for very short critical sections on multiprocessors, the case turn 3 says
+        they suit. The paper the summary recommends, by David and colleagues
+        (2013), compares many locking strategies on modern multiprocessors and
+        is the place to see the trade-offs measured.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A lock is judged on mutual exclusion, fairness and performance. It is
+        built on one atomic instruction (test-and-set, compare-and-swap,
+        LL/SC or fetch-and-add); made fair by tickets; and made efficient by
+        queues and sleeping (park/unpark, the futex), with a brief spin first. Spin
+        locks risk priority inversion. Lock-based structures start with one
+        lock and are refined only when measurement says so: approximate counters,
+        Michael and Scott's two-lock queue, a lock per hash bucket. Part 11
+        adds the other half: waiting for a condition, not just for a
+        lock.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="09-threads-and-races.html"><span class="dir">Previous</span><span class="lbl">Part 9 · Threads and races</span></a>
+      <a rel="next" href="11-condition-variables-and-semaphores.html"><span class="dir">Next</span><span class="lbl">Part 11 · Condition variables and semaphores</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

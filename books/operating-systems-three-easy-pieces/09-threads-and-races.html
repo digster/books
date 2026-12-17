@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 9 · Threads and races — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 25–27 of Operating Systems: Three Easy Pieces: the thread, why use one, the shared counter that comes out wrong, race conditions, critical sections and mutual exclusion, and the POSIX thread API — with the book's race replayed instruction by instruction and every interleaving counted.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 9 of 22</span><span>mechanism</span><span>covers chapters 25–27</span><span>~18 min</span>
+      </p>
+
+      <h1 id="h-title">Threads and races: three instructions that were never one</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The second piece, concurrency, begins. Part 1 showed its problem in
+        miniature: two threads adding to one counter and getting the wrong
+        total. This part explains the thread, takes that failure apart
+        instruction by instruction, names the concepts the rest of the piece
+        depends on, and gives the POSIX interface for threads, locks and
+        condition variables. <em>Assumes Part 2</em> (the context switch and the
+        timer) <em>and Part 4</em> (the address space).</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue">Chapter 25: peaches on a table</a></li>
+            <li><a href="#h-thread">Chapter 26: the thread</a></li>
+            <li><a href="#h-ratchet">The ratchet</a></li>
+            <li><a href="#h-figure">Two stacks in one address space</a></li>
+            <li><a href="#h-trace">The trace: the book's race, step by step</a></li>
+            <li><a href="#h-code">Every interleaving, counted</a></li>
+            <li><a href="#h-terms">The four terms, and why this is in an OS course</a></li>
+            <li><a href="#h-api">Chapter 27: the thread API</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue">Chapter 25: peaches on a table</h3>
+
+        <p>The Professor reaches for a peach, and the Student groans. When the
+        Student asks about the four pillars, the Professor says that was an
+        older version of the book. This time there are many peaches on a table
+        and many people who want them. If each eater spots a peach and reaches
+        for it, two may go for the same one, and one comes away empty-handed. The
+        Student proposes a line: one eater at a time takes a peach. That is
+        correct but slow; grabbing all at once was fast but wrong. The best
+        approach would be both fast and correct, and the Professor says the
+        Student has just described concurrency. In a program, the eaters are
+        <b>threads</b>, independent agents running in one program, and the
+        peaches are locations in memory. Why study it in an OS course? Because
+        the OS must give programs primitives like locks and condition
+        variables, and because the OS was the first concurrent program and
+        must guard its own memory, or "strange and terrible things will
+        happen".</p>
+
+        <h3 id="h-thread">Chapter 26: the thread</h3>
+
+        <p>The new abstraction is for a single process. A classic process has
+        one point of execution, one program counter. A <b>multi-threaded</b>
+        program has several, each running its own instruction stream. Each
+        thread is like a separate process except in one respect: threads
+        share an address space, and so can reach the same data. A thread has
+        its own program counter and its own registers, so switching between
+        threads on one processor is a context switch. Its state is saved in a
+        <b>thread control block</b> (TCB), as a process's was in its PCB, with
+        one difference: the address space stays the same, so there is no page
+        table to switch. Each thread also needs its own <b>stack</b> for its
+        calls, locals and return values, which the chapter calls
+        <b>thread-local storage</b>. The neat layout of earlier parts, heap at
+        one end and stack at the other, each free to grow, is spoiled: stacks
+        now sit scattered through the address space (Figure 1). This is usually
+        fine, since stacks are small except in heavily recursive programs.</p>
+
+        <p>Why use threads at all? There are two reasons, and the second is the
+        subtler. <b>Parallelism</b>: work on a large array can be split across
+        processors, one thread per processor, which the chapter calls
+        <b>parallelization</b>. <b>Avoiding blocking</b>: while one thread waits
+        for a disk, a network message or even a page fault, another can
+        compute or issue more I/O, overlapping I/O with work inside one program
+        as multiprogramming did across programs. That is why web servers and
+        databases use threads. Processes could do either job, but threads
+        share memory, which makes sharing data natural. Processes suit
+        logically separate tasks that share little.</p>
+
+        <p>The first example program, <code>t0.c</code>, has <code>main</code>
+        create two threads that print "A" and "B", then wait for each with
+        <code>pthread_join</code>. Three threads run in all: main, T1 and T2. The
+        chapter draws three possible schedules. In one, main creates both and
+        waits, then T1 prints A and T2 prints B. In another, each thread runs
+        the moment it is created. In a third, B appears before A, because a
+        thread created first need not run first. Creating a thread is like a
+        function call, except that the "callee" runs independently, perhaps
+        before the create returns and perhaps much later, as the scheduler
+        decides. Computers were hard enough to understand without this, the
+        chapter says, and with concurrency it gets much worse.</p>
+
+        <h3 id="h-ratchet">The ratchet</h3>
+
+        <p>Chapter 26's sections climb from threads to the two problems the rest
+        of the piece solves. The turns are its sections in order; the
+        layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Threads that share data</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Threads in one address space, which is the point of them.</dd>
+              <dt>What breaks</dt>
+              <dd>Shared data. In <code>t1.c</code>, two threads each add 1 to a
+              global counter ten million times, so the answer should be
+              20,000,000. Sometimes it is. Other runs, even on one processor,
+              print <span class="val">19,345,221</span> and then
+              <span class="val">19,221,041</span>: wrong, and wrong differently
+              each time. ("Perhaps your professors have been lying to you?")</dd>
+              <dt>The fix</dt>
+              <dd>First, understand it. A tip says to know your tools, here the
+              disassembler <code>objdump</code>. The increment is three x86
+              instructions: <code>mov 0x8049a1c, %eax</code> loads the counter
+              into a register, <code>add $0x1, %eax</code> adds one, and
+              <code>mov %eax, 0x8049a1c</code> stores it back. A timer interrupt
+              can fall between any two of them, and each thread's
+              <code>eax</code> is its own, saved and restored by the context
+              switch. Two threads can each load the same old value and each
+              store the same new one. This is the heart of the problem, which
+              the book calls <b>uncontrolled scheduling</b>.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Lost updates, silently, at a rate that depends on
+              timing. On this page's arithmetic, the two runs lost 654,779 and
+              778,959 increments, 3.3% and 3.9%.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Wishing for atomicity</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A three-instruction update that can be interrupted part-way.</dd>
+              <dt>What breaks</dt>
+              <dd>Correctness, whenever a switch lands inside it.</dd>
+              <dt>The fix</dt>
+              <dd>The wish is for one super-instruction, <code>memory-add
+              0x8049a1c, $0x1</code>, that the hardware guarantees is
+              <b>atomic</b>. An interrupt then finds it either not started or
+              finished, with no state in between. ("Hardware can be a beautiful
+              thing, no?") A tip generalises atomicity as "all or nothing",
+              the idea behind database <b>transactions</b> and behind the
+              journaling and copy-on-write that file systems use to survive
+              crashes. But a special instruction for every update cannot work.
+              Nobody wants an "atomic update of B-tree" instruction. So the plan
+              is to ask the hardware for a few useful instructions and, with the
+              OS's help, build general <b>synchronization primitives</b> from
+              them. The crux asks what hardware and OS support that needs. The
+              book promises it will make the reader's head hurt, and advises a
+              break when it does.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Everything in Part 10: what a lock is made of and
+              what it costs to wait for one.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Waiting for another</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The problem of atomicity, which is not the only kind of
+              interaction between threads.</dd>
+              <dt>What breaks</dt>
+              <dd>Threads that must wait for each other: a thread that has to
+              sleep until some other thread, or a finished disk I/O, wakes
+              it.</dd>
+              <dt>The fix</dt>
+              <dd>A second family of mechanisms for sleeping and waking, the
+              condition variables of Part 11. The chapter promises the reader
+              will reread that chapter until it makes sense.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Deferred to Part 11.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 262" role="img" aria-labelledby="ts-title ts-desc">
+            <title id="ts-title">Single-threaded and multi-threaded address spaces</title>
+            <desc id="ts-desc">Two 16 KB address spaces. On the left, code at the top,
+            heap below it growing down, free space, and one stack at the bottom
+            growing up. On the right, the same code and heap, but two stacks: stack 1
+            at the bottom and stack 2 in the middle of the free space, so neither
+            region can grow freely.</desc>
+            <text x="0" y="14" class="fig-label">One thread</text>
+            <rect x="0" y="22" width="170" height="26" class="fig-box"/>
+            <text x="8" y="40" class="fig-sub">code</text>
+            <rect x="0" y="48" width="170" height="30" class="fig-box"/>
+            <text x="8" y="68" class="fig-sub">heap ↓</text>
+            <rect x="0" y="78" width="170" height="122" class="fig-box"/>
+            <text x="85" y="144" class="fig-sub" text-anchor="middle">(free)</text>
+            <rect x="0" y="200" width="170" height="30" class="fig-box-hi"/>
+            <text x="8" y="220" class="fig-sub">stack ↑</text>
+
+            <text x="230" y="14" class="fig-label">Two threads</text>
+            <rect x="230" y="22" width="170" height="26" class="fig-box"/>
+            <text x="238" y="40" class="fig-sub">code (shared)</text>
+            <rect x="230" y="48" width="170" height="30" class="fig-box"/>
+            <text x="238" y="68" class="fig-sub">heap ↓ (shared)</text>
+            <rect x="230" y="78" width="170" height="40" class="fig-box"/>
+            <text x="315" y="102" class="fig-sub" text-anchor="middle">(free)</text>
+            <rect x="230" y="118" width="170" height="30" class="fig-box-hi"/>
+            <text x="238" y="138" class="fig-sub">stack (2) ↑</text>
+            <rect x="230" y="148" width="170" height="52" class="fig-box"/>
+            <text x="315" y="178" class="fig-sub" text-anchor="middle">(free)</text>
+            <rect x="230" y="200" width="170" height="30" class="fig-box-hi"/>
+            <text x="238" y="220" class="fig-sub">stack (1) ↑</text>
+            <text x="0" y="250" class="fig-sub">Registers and stacks are per thread; everything else is shared.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> A single-threaded and a two-threaded
+          address space, after the book's Figure 26.1, redrawn for this page. Each
+          thread needs its own stack, so a second stack must be placed in the free
+          space. Code, heap and globals are shared, and so is the counter in the
+          trace below.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">The book's race, step by step</h3>
+
+          <p>The interleaving and values are the book's (its Figure 26.7):
+          the increment's three instructions at addresses 100, 105 and 108
+          (x86 instructions vary in length, so the first <code>mov</code> takes
+          five bytes and the <code>add</code> three), and the counter at
+          0x8049a1c holding 50. The page replayed it in a small simulator.</p>
+
+          <ol>
+            <li><b>T1</b> executes <code>mov 0x8049a1c, %eax</code> at 100.
+            Its PC is now 105; its <span class="val">eax = 50</span>; counter = 50.</li>
+            <li><b>T1</b> executes <code>add $0x1, %eax</code> at 105. PC 108;
+            <span class="val">eax = 51</span>; counter still 50.</li>
+            <li><b>A timer interrupt.</b> The OS saves T1's PC and registers,
+            including its <code>eax</code> of 51, in T1's thread control block,
+            and restores T2's. T2's PC is 100.</li>
+            <li><b>T2</b> loads: its own <span class="val">eax = 50</span>, since
+            the counter in memory has not changed. It adds: eax = 51. It stores:
+            counter = <span class="val">51</span>, PC 113.</li>
+            <li><b>Another interrupt.</b> The OS saves T2 and restores T1, at PC
+            108 with eax = 51.</li>
+            <li><b>T1</b> executes the store it was about to make: counter =
+            <span class="val">51</span>. Two increments have run, and the
+            counter has risen by one. The correct result was 52.</li>
+          </ol>
+
+          <p>Neither thread did anything wrong by its own lights. Each loaded,
+          added and stored, and each register held exactly what that thread put
+          there. The fault is that the counter was read by T2 between T1's read and
+          T1's write, a window three instructions wide.</p>
+        </div>
+
+        <h3 id="h-code">Every interleaving, counted</h3>
+
+        <p>How likely is the bad outcome? The book does not say. This page
+        counted it. Two threads each running the three instructions once can be
+        interleaved in 20 ways: choose which three of the six slots are
+        T1's. The enumeration below runs all twenty.</p>
+
+<pre><code class="language-python"><span class="c"># Every interleaving of two increments (load, add, store), counter starting at 50.</span>
+<span class="k">from</span> itertools <span class="k">import</span> combinations
+<span class="k">def</span> run(order, counter=<span class="n">50</span>):
+    eax, step = {<span class="n">1</span>: <span class="n">0</span>, <span class="n">2</span>: <span class="n">0</span>}, {<span class="n">1</span>: <span class="n">0</span>, <span class="n">2</span>: <span class="n">0</span>}      <span class="c"># private registers per thread</span>
+    <span class="k">for</span> t <span class="k">in</span> order:
+        <span class="k">if</span>   step[t] == <span class="n">0</span>: eax[t] = counter         <span class="c"># mov counter, %eax</span>
+        <span class="k">elif</span> step[t] == <span class="n">1</span>: eax[t] += <span class="n">1</span>              <span class="c"># add $1, %eax</span>
+<span class="hl">        <span class="k">else</span>:              counter = eax[t]         <span class="c"># mov %eax, counter</span></span>
+        step[t] += <span class="n">1</span>
+    <span class="k">return</span> counter
+results = [run([<span class="n">1</span> <span class="k">if</span> i <span class="k">in</span> slots <span class="k">else</span> <span class="n">2</span> <span class="k">for</span> i <span class="k">in</span> range(<span class="n">6</span>)])
+           <span class="k">for</span> slots <span class="k">in</span> combinations(range(<span class="n">6</span>), <span class="n">3</span>)]
+print(results.count(<span class="n">52</span>), results.count(<span class="n">51</span>))       <span class="c"># 2 18</span>
+</code></pre>
+
+        <p>Only 2 of the 20 orderings give 52: those in which one thread's whole
+        increment finishes before the other's begins. In the other 18, the
+        second load comes before the first store, and an update is lost. The
+        reason <code>t1.c</code> still gets 20 million most of the time is that
+        a timer interrupt only occasionally lands inside those three
+        instructions. But it has ten million chances per thread to do so. The
+        highlighted line is the one that discards the other thread's work.</p>
+
+        <h3 id="h-terms">The four terms, and why this is in an OS course</h3>
+
+        <p>An aside sets out four terms so central that the book calls them out
+        on their own. A <b>critical section</b> is code that accesses a shared
+        resource, usually a variable or data structure, and must not be run by
+        more than one thread at a time. A <b>race condition</b> (or <b>data
+        race</b>) arises when several threads enter it at about the same time
+        and both update the shared data, with a surprising result. A program with
+        races is <b>indeterminate</b>: its output varies from run to run with
+        the scheduling. The cure is <b>mutual exclusion</b>, a guarantee that
+        only one thread at a time is inside the critical section. Nearly all
+        of these terms, the chapter notes, were coined by Edsger Dijkstra, whose
+        1968 "Cooperating Sequential Processes" it recommends as an amazingly
+        clear statement of the problem. He won the Turing Award partly for this
+        work, and the piece will hear more of him.</p>
+
+        <p>Why is this in an OS course? History, the chapter answers: the OS
+        was the first concurrent program. Its example: two processes each call
+        <code>write</code> to append to the same file. Each must allocate a new
+        block, record it in the file's inode and update the file's size. An
+        interrupt can come at any moment, so the code that touches the
+        allocation bitmap and the inode is a critical section. So is the code
+        for page tables, process lists, file-system structures and virtually
+        every other kernel structure.</p>
+
+        <h3 id="h-api">Chapter 27: the thread API</h3>
+
+        <p>An interlude, meant as a reference; the following chapters introduce
+        locks and condition variables more slowly. <b>Creation</b>:
+        <code>pthread_create</code> takes four arguments. They are a
+        <code>pthread_t</code> to fill in, attributes such as stack size or
+        priority (usually <code>NULL</code> for the defaults), a function
+        pointer to start running in, and a single <code>void *</code> argument
+        to pass it. The <code>void *</code> type is the trick: the start routine
+        takes and returns a <code>void *</code>, so anything can be passed in and
+        anything returned. The book's example packs two integers, 10 and 20, into
+        a structure and passes a pointer to it. <b>Completion</b>:
+        <code>pthread_join</code> waits for a given thread and collects its
+        <code>void *</code> return value, through a pointer to where to put it.
+        The book's thread returns a heap-allocated structure holding 1 and 2.
+        A simpler version passes the number 100 itself as the argument and gets
+        101 back. The chapter warns never to return a pointer to the thread's
+        own stack, since the stack is gone once the thread returns. Its
+        <code>oops</code> example does exactly that, and a footnote notes
+        <code>gcc</code> will likely warn. Creating a thread and joining it at
+        once is a strange way to do things, the book observes: there is an easier
+        way, a procedure call. And not every program joins. A web server's
+        workers may run forever, while a parallel computation joins before its
+        next stage.</p>
+
+        <p><b>Locks</b>: <code>pthread_mutex_lock</code> and
+        <code>pthread_mutex_unlock</code> around a critical section. If no
+        thread holds the lock, the caller takes it; otherwise it does not return
+        until it has the lock. The chapter's first version of this code is
+        broken in two ways. The lock is not initialised: use
+        <code>PTHREAD_MUTEX_INITIALIZER</code> or
+        <code>pthread_mutex_init</code>, and later
+        <code>pthread_mutex_destroy</code>. And it does not check return codes.
+        Locking can fail like any library call, and an unchecked failure could
+        let two threads in, so at least wrap the calls in functions that
+        assert success, as the book's <code>Pthread_mutex_lock</code> does.
+        <code>pthread_mutex_trylock</code> fails at once if the lock is held, and
+        <code>pthread_mutex_timedlock</code> gives up after a timeout; a timeout
+        of zero makes it trylock. Both are generally to be avoided, though they
+        will be useful against deadlock.</p>
+
+        <p><b>Condition variables</b>: <code>pthread_cond_wait(cond, mutex)</code>
+        and <code>pthread_cond_signal(cond)</code>, always called with an
+        associated lock held. The waiter checks a variable, <code>ready</code>,
+        in a <code>while</code> loop and waits while it is 0. The signaller takes
+        the lock, sets <code>ready = 1</code>, signals and unlocks. Two details
+        matter. Wait takes the lock as an argument because it <em>releases</em>
+        it while the caller sleeps, or the signaller could never get in, and it
+        reacquires the lock before returning. And the check is a
+        <code>while</code>, not an <code>if</code>, because some
+        implementations can wake a thread spuriously, so waking is a hint,
+        not a fact. The tempting shortcut, spinning on a plain flag with
+        <code>while (ready == 0) ;</code>, wastes processor time and is easy to get
+        wrong. The book cites a 2010 study by Xiong and colleagues, "Ad Hoc
+        Synchronization Considered Harmful", which found roughly half of such
+        hand-made synchronizations buggy. Compile with <code>-pthread</code>;
+        <code>man -k pthread</code> lists over a hundred more calls. The
+        chapter ends with guidelines. Keep thread interactions simple and few.
+        Initialise locks and condition variables. Check return codes, or risk
+        screaming, pulling out your hair, or both. Be careful passing arguments
+        and return values. Remember that each thread has its own stack. Always
+        signal with condition variables. Read the manual pages.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Threads against processes, and the price of sharing</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Threads instead of processes</th><td class="currency">no isolation between them; every shared access a possible race</td><td>For parallel work on shared data, or overlapping I/O within one program</td></tr>
+              <tr><th scope="row">A thread switch</th><td class="currency">registers saved to a TCB; no page-table change</td><td>Cheaper than a process switch, which also changes the address space</td></tr>
+              <tr><th scope="row">A stack per thread</th><td class="currency">address space, and the neat two-ended layout</td><td>Always; deep recursion needs a big stack</td></tr>
+              <tr><th scope="row">No synchronization</th><td class="currency">lost updates: 18 of 20 interleavings of two increments are wrong</td><td>Never, for shared mutable data</td></tr>
+              <tr><th scope="row">Spinning on a flag</th><td class="currency">processor time; a high bug rate (about half, per Xiong et al.)</td><td>Never; use a condition variable</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Threads buy sharing and pay with determinism. Everything in the next
+        three parts tries to buy determinism back cheaply: atomic hardware
+        instructions, locks built on them, and ways to sleep instead of spin.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The concurrency piece opens in the book's most theatrical register:
+        "Uh oh" in a figure caption, "(gasp)" at the wrong answer, the
+        suggestion that professors have been lying, and a head that should hurt
+        before it understands. The tone is deliberately alarmed, as though
+        determinism had been taken away from the reader, which it has. The API
+        chapter returns to the weary-practitioner voice of Part 4's memory API,
+        warning about hair-pulling and not checking return codes.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The race is established completely: two real runs with wrong
+        totals, the disassembly, and an instruction-by-instruction trace that
+        can be checked. The interleaving count is the page's addition; the
+        book shows one bad ordering, not how many there are. The two reasons for
+        threads are argued, not measured, and the claim about ad hoc
+        synchronization rests on one study. The <code>while</code>-not-<code>if</code>
+        rule is justified here only by spurious wakeups; Part 11 gives the
+        stronger reason.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The "memory-add" instruction exists for counters.</b> The chapter
+        wishes for an atomic add and then says that in general there will be no
+        such instruction, which is right for B-trees. For a single counter, real
+        processors do provide one: x86 can make an add atomic with a lock prefix,
+        and C11's <code>atomic_fetch_add</code> exposes it. The book meets
+        the same idea as fetch-and-add in Part 10, where it becomes the basis of
+        the ticket lock.</p>
+        <p><b><code>volatile</code> is not synchronization.</b> The book's
+        counter is declared <code>volatile</code>, which stops the compiler
+        keeping it in a register, so every iteration really loads it from
+        memory and stores it back. It makes the increment no more atomic. The chapter's own output shows it is
+        no fix.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A thread is a program counter, registers and a stack, sharing an
+        address space with its siblings and switched by saving a TCB. Shared
+        updates made of several instructions race, because a switch can fall
+        between them: only 2 of the 20 interleavings of two increments are
+        right. The vocabulary is critical section, race condition, indeterminate
+        and mutual exclusion. The two needs are atomicity and waiting. The POSIX
+        interface is create and join, mutex lock and unlock, and condition wait
+        (which releases the lock) and signal, in a <code>while</code> loop.
+        Part 10 builds the lock from the hardware up.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="08-complete-vm-systems.html"><span class="dir">Previous</span><span class="lbl">Part 8 · Complete VM systems</span></a>
+      <a rel="next" href="10-locks.html"><span class="dir">Next</span><span class="lbl">Part 10 · Locks</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

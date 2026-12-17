@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 11 · Condition variables and semaphores — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 30–31 of Operating Systems: Three Easy Pieces: condition variables, Mesa semantics and why the check is a while loop, the bounded buffer built up turn by turn, covering conditions; then Dijkstra's semaphore as lock and as ordering, the semaphore bounded buffer and its deadlock, reader-writer locks, the dining philosophers, throttling and Zemaphores — with two runs traced.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 11 of 22</span><span>mechanism</span><span>covers chapters 30–31</span><span>~29 min</span>
+      </p>
+
+      <h1 id="h-title">Condition variables and semaphores: waiting for something to become true</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 10 built locks, which make threads take turns. Locks cannot make
+        one thread wait until another has done something: a child has finished,
+        a buffer has room, memory has been freed. This part builds that second
+        kind of synchronization twice, first as the <b>condition variable</b>
+        and then as Dijkstra's <b>semaphore</b>, which does the work of both
+        locks and condition variables. <em>Assumes Parts 9 and 10</em>, including
+        Part 9's first look at <code>pthread_cond_wait</code>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-basics">Chapter 30: what a condition variable is</a></li>
+            <li><a href="#h-ratchet">The ratchet: a bounded buffer</a></li>
+            <li><a href="#h-figure">The working buffer</a></li>
+            <li><a href="#h-trace">The trace: one condition variable against two</a></li>
+            <li><a href="#h-sema">Chapter 31: the semaphore</a></li>
+            <li><a href="#h-ratchet-2">The ratchet again, with semaphores</a></li>
+            <li><a href="#h-rwlock">Reader-writer locks</a></li>
+            <li><a href="#h-philosophers">The dining philosophers</a></li>
+            <li><a href="#h-trace-2">The trace: five philosophers</a></li>
+            <li><a href="#h-zem">Throttling, and building a semaphore</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-basics">Chapter 30: what a condition variable is</h3>
+
+        <p>The chapter opens on the smallest case. A parent creates a child
+        thread and wants to print "parent: end" only after the child has printed
+        "child". The obvious answer is a shared variable: the child sets
+        <code>done = 1</code>, and the parent loops on <code>while (done == 0)
+        ;</code>. That works, and it burns the processor for as long as the
+        child takes. The crux says spinning is grossly inefficient and in some
+        cases incorrect, and asks how a thread should wait for a condition
+        instead.</p>
+
+        <p>The answer is a <b>condition variable</b>: an explicit queue that a
+        thread can put itself on when the program's state is not what it needs
+        (it <em>waits</em> on the condition), and from which another thread,
+        having changed that state, can wake one waiter or more (it
+        <em>signals</em>). The book traces the idea to Dijkstra's "private
+        semaphores" and the name to Hoare's 1974 work on monitors. In POSIX the
+        type is <code>pthread_cond_t</code>, and the two calls are
+        <code>pthread_cond_wait(c, m)</code> and
+        <code>pthread_cond_signal(c)</code>.</p>
+
+        <p>Wait takes a mutex, and that is the important detail. The caller
+        must hold the lock when it calls wait. Wait releases the lock and puts
+        the caller to sleep as one atomic step, and when the thread is woken it
+        reacquires the lock before returning. The atomic release closes the race
+        between deciding to sleep and actually sleeping, the same race Part 10's
+        <code>setpark</code> closed for locks.</p>
+
+        <p>The join built this way has three pieces. The child's
+        <code>thr_exit</code> takes the lock, sets <code>done = 1</code>, signals
+        and unlocks. The parent's <code>thr_join</code> takes the lock, and
+        <em>while</em> <code>done</code> is 0 waits, then unlocks. The book walks
+        the two orders. If the parent runs first, it finds <code>done</code> 0
+        and sleeps, releasing the lock. The child later sets the flag and
+        signals, and the parent returns from wait with the lock held. If the
+        child runs first, it sets the flag and signals nobody. The parent then
+        finds <code>done</code> already 1 and never waits.</p>
+
+        <p>Then the book removes each piece in turn to show it was needed.
+        <b>Without the state variable</b>, join is just lock, wait, unlock, and
+        exit is lock, signal, unlock. If the child runs first, its signal finds
+        no sleeper and is lost, and the parent then waits forever. A signal is
+        not stored anywhere. The variable <code>done</code> records what the
+        threads actually care about, and the sleeping, waking and locking are
+        all built around it. <b>Without the lock</b> (a version that cannot be
+        written with the real interface, as a footnote admits), the parent checks
+        <code>done</code>, sees 0, and is interrupted just before it sleeps. The
+        child sets the flag and signals nobody, and the parent then sleeps
+        forever. A tip draws the rule: hold the lock when you signal. That is
+        sometimes strictly unnecessary, but always safe. Holding it when you wait
+        is not advice at all, because wait's semantics require it. The third
+        piece, the <code>while</code>, needs a harder example.</p>
+
+        <h3 id="h-ratchet">The ratchet: a bounded buffer</h3>
+
+        <p>The harder example is the <b>producer/consumer</b> or <b>bounded
+        buffer</b> problem, which Dijkstra posed and which, the book says, led
+        him and his colleagues to invent the general semaphore. Producers put
+        items into a buffer, and consumers take them out. A multi-threaded web
+        server's queue of HTTP requests is one, and so is the in-kernel buffer
+        between <code>grep foo file.txt</code> and <code>wc -l</code> in a shell
+        pipe, with grep the producer and wc the consumer. The chapter starts
+        with a buffer of one integer and a <code>count</code> of 0 or 1.
+        <code>put</code> asserts that count is 0, and <code>get</code> asserts that
+        it is 1. Locking the two routines is not enough: a consumer that finds
+        the buffer empty must wait for it to fill. The chapter then repairs one
+        version after another. The turns are its sections in its order; the
+        four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">One condition variable and an <code>if</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>One lock, <code>mutex</code>, and one condition variable,
+              <code>cond</code>. The producer locks (line p1), waits on
+              <code>cond</code> <em>if</em> count is 1 (p2–p3), puts (p4), signals
+              (p5) and unlocks (p6). The consumer mirrors it at c1–c6, waiting if
+              count is 0. With one producer and one consumer, it works.</dd>
+              <dt>What breaks</dt>
+              <dd>A second consumer, as in the book's Figure 30.9. Tc1 finds the
+              buffer empty and sleeps. The producer Tp puts a value and signals,
+              which moves Tc1 to ready but does not run it. Tp loops, finds the
+              buffer full and sleeps. Before Tc1 runs, Tc2 locks, sees count 1,
+              takes the value and signals. When Tc1 finally returns from wait,
+              holding the lock, it goes straight on to <code>get</code>, finds
+              nothing there, and the assertion fires. The signal told Tc1 the
+              state had changed. By the time it ran, the state had changed
+              back.</dd>
+              <dt>The fix</dt>
+              <dd>Change the <code>if</code> to a <code>while</code>, in both
+              threads. A woken thread now rechecks the condition with the lock
+              held, and goes back to sleep if it is false. The reason is a matter
+              of semantics. A signal is only a <b>hint</b> that the state may
+              have changed. That reading is called <b>Mesa semantics</b>, after
+              Lampson and Redell's 1980 paper on monitors in the Mesa language.
+              The alternative, <b>Hoare semantics</b>, guarantees that the woken
+              thread runs at once and finds the state as the signaller left it,
+              but is harder to build. "Virtually every system ever built employs
+              Mesa semantics", the book says, so the rule is: always use
+              <code>while</code>. Sometimes the recheck is unnecessary, but it is
+              always safe, and the book says to "just do it and be happy". A
+              later tip adds that <code>while</code> also covers
+              <b>spurious wakeups</b>, where an implementation wakes two threads
+              for one signal, as the Linux manual page for
+              <code>pthread_cond_signal</code> describes.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">One recheck per wakeup: nearly nothing. This is
+              the stronger reason for the <code>while</code> rule that Part 9
+              promised.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">One condition variable and a <code>while</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Figure 30.10: the same code with <code>while</code>. Two
+              consumers can no longer take a value that is not there.</dd>
+              <dt>What breaks</dt>
+              <dd>The book asks the reader to find the second bug before reading
+              on ("DO IT!"). It lies in there being only one condition variable,
+              shared by both kinds of thread. A consumer that empties the buffer
+              signals <code>cond</code>, and the thread it wakes may be the
+              other consumer rather than the producer. That consumer finds the
+              buffer empty and sleeps, and the producer, the one thread with work
+              to do, is never woken. All three threads end up asleep. The book's
+              Figure 30.11 gives the run step by step, and the trace below
+              replays it.</dd>
+              <dt>The fix</dt>
+              <dd>Two condition variables, <code>empty</code> and
+              <code>fill</code>. Producers wait on <code>empty</code> and signal
+              <code>fill</code>. Consumers wait on <code>fill</code> and signal
+              <code>empty</code>. A consumer can now never wake a consumer, nor a
+              producer a producer: signalling is directed.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A second condition variable, and the discipline
+              of naming, for each signal, the kind of thread it is meant for.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">One slot</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Figure 30.12: two condition variables, <code>while</code> loops
+              and a single-entry buffer. It is correct.</dd>
+              <dt>What breaks</dt>
+              <dd>Not correctness but concurrency. Every item forces a
+              handoff: the producer cannot make a second item until a consumer
+              has taken the first, so with one producer and one consumer
+              almost every item costs a sleep, a wakeup and a context switch, and
+              several producers or consumers can never work at once.</dd>
+              <dt>The fix</dt>
+              <dd>A buffer of <code>MAX</code> slots used as a ring:
+              <code>put</code> writes at <code>fill_ptr</code> and advances it
+              modulo <code>MAX</code>, <code>get</code> reads at
+              <code>use_ptr</code> and advances it, and <code>count</code> rises
+              and falls between them. A producer now sleeps only when
+              <code>count == MAX</code>, and a consumer only when
+              <code>count == 0</code>. That solves the producer/consumer
+              problem; "time to sit back and drink a cold one."</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Memory for <code>MAX</code> items, bought back in
+              fewer context switches and in producers and consumers that overlap.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Signal can only wake one, and does not know whom</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Correct directed signalling, where the signaller knows which
+              kind of thread to wake. The chapter's last example, from Lampson
+              and Redell's Pilot paper, has no such kinds. It is a simplified
+              memory allocator. <code>allocate(size)</code> waits while
+              <code>bytesLeft &lt; size</code>, and <code>free(ptr, size)</code>
+              adds the bytes back and signals.</dd>
+              <dt>What breaks</dt>
+              <dd>Start with no bytes free. Ta calls <code>allocate(100)</code>
+              and sleeps, then Tb calls <code>allocate(10)</code> and sleeps.
+              Tc calls <code>free(50)</code> and signals once. If the woken thread
+              is Ta, it rechecks, finds 50 &lt; 100 and sleeps again, while Tb,
+              which 50 bytes would satisfy, is never woken. The thread that frees
+              cannot know which waiter to wake.</dd>
+              <dt>The fix</dt>
+              <dd><code>pthread_cond_broadcast</code>, which wakes every waiter.
+              Each rechecks its own condition in its <code>while</code> loop.
+              Those who can proceed do, and the rest sleep again. Lampson and
+              Redell call this a <b>covering condition</b>, because it
+              conservatively covers every case in which some thread ought to wake.
+              The book notes that broadcast would also have fixed the single-CV
+              buffer, but a better fix existed there. Its rule of thumb: a program
+              that works only once its signals are changed to broadcasts, when you
+              believe it should not need them, probably has a bug.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Wasted wakeups: every waiter is woken,
+              rechecks and, mostly, goes back to sleep.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 262" role="img" aria-labelledby="bb-title bb-desc">
+            <title id="bb-title">The bounded buffer with two condition variables</title>
+            <desc id="bb-desc">Producers on the left and consumers on the right share
+            a four-slot ring buffer holding values 7 and 8 in slots 1 and 2, so
+            count is 2; use points at slot 1 and fill at slot 3. Below are two
+            condition variables. Producers wait on empty, which a get signals;
+            consumers wait on fill, which a put signals. Solid arrows show waiting
+            and dashed arrows signalling, and one mutex guards everything.</desc>
+            <defs>
+              <marker id="bb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <rect x="0" y="16" width="96" height="50" rx="4" class="fig-box"/>
+            <text x="48" y="38" class="fig-label" text-anchor="middle">producers</text>
+            <text x="48" y="56" class="fig-sub" text-anchor="middle">P1, P2 · put</text>
+            <rect x="324" y="16" width="96" height="50" rx="4" class="fig-box"/>
+            <text x="372" y="38" class="fig-label" text-anchor="middle">consumers</text>
+            <text x="372" y="56" class="fig-sub" text-anchor="middle">C1, C2 · get</text>
+
+            <text x="185" y="14" class="fig-sub" text-anchor="middle">use</text>
+            <text x="277" y="14" class="fig-sub" text-anchor="middle">fill</text>
+            <rect x="118" y="22" width="42" height="36" rx="3" class="fig-box"/>
+            <rect x="164" y="22" width="42" height="36" rx="3" class="fig-box-hi"/>
+            <text x="185" y="45" class="fig-val" text-anchor="middle">7</text>
+            <rect x="210" y="22" width="42" height="36" rx="3" class="fig-box-hi"/>
+            <text x="231" y="45" class="fig-val" text-anchor="middle">8</text>
+            <rect x="256" y="22" width="42" height="36" rx="3" class="fig-box"/>
+            <text x="208" y="76" class="fig-sub" text-anchor="middle">count = 2 of MAX 4</text>
+
+            <path d="M 48 66 L 48 146" class="fig-flow" marker-end="url(#bb-ah)"/>
+            <text x="54" y="112" class="fig-sub">wait</text>
+            <path d="M 372 66 L 372 146" class="fig-flow" marker-end="url(#bb-ah)"/>
+            <text x="366" y="112" class="fig-sub" text-anchor="end">wait</text>
+            <path d="M 96 66 L 250 146" class="fig-flow" stroke-dasharray="5 3" marker-end="url(#bb-ah)"/>
+            <path d="M 324 66 L 170 146" class="fig-flow" stroke-dasharray="5 3" marker-end="url(#bb-ah)"/>
+
+            <rect x="0" y="150" width="196" height="66" rx="4" class="fig-box"/>
+            <text x="98" y="172" class="fig-label" text-anchor="middle">empty</text>
+            <text x="98" y="192" class="fig-sub" text-anchor="middle">producers sleep here while</text>
+            <text x="98" y="208" class="fig-sub" text-anchor="middle">count == MAX; get signals it</text>
+            <rect x="224" y="150" width="196" height="66" rx="4" class="fig-box"/>
+            <text x="322" y="172" class="fig-label" text-anchor="middle">fill</text>
+            <text x="322" y="192" class="fig-sub" text-anchor="middle">consumers sleep here while</text>
+            <text x="322" y="208" class="fig-sub" text-anchor="middle">count == 0; put signals it</text>
+            <text x="210" y="240" class="fig-sub" text-anchor="middle">solid: waits on · dashed: signals</text>
+            <text x="210" y="256" class="fig-sub" text-anchor="middle">one mutex guards the buffer and both checks</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The finished buffer of the book's Figures
+          30.13 and 30.14, drawn for this page. Each kind of thread sleeps on its
+          own condition variable and signals the other's. The checks are
+          <code>while</code> loops, so a woken thread looks again before it
+          acts.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One condition variable, two consumers, and the same run with two</h3>
+
+          <p>The run is the book's Figure 30.11: a one-slot buffer, consumers Tc1
+          and Tc2, producer Tp, <code>while</code> loops, and one condition
+          variable whose waiters queue in arrival order. This page simulated it
+          and reproduced every row, then replayed the same schedule with the
+          two condition variables of turn 2's fix.</p>
+
+          <ol>
+            <li><b>Both consumers wait.</b> Tc1 locks (c1), finds count
+            <span class="val">0</span> (c2) and waits (c3), releasing the lock. Tc2
+            does the same. Queue on <code>cond</code>: Tc1, Tc2.</li>
+            <li><b>The producer fills, and sleeps.</b> Tp locks, finds count 0,
+            puts (count <span class="val">1</span>) and signals. Tc1, at the head
+            of the queue, becomes ready. Tp unlocks, loops, relocks, finds the
+            buffer full and waits. Queue: Tc2, Tp.</li>
+            <li><b>Tc1 consumes, and signals the wrong thread.</b> It returns from
+            wait holding the lock and rechecks: count is 1, so it gets (count
+            <span class="val">0</span>) and signals. The head of the queue is Tc2,
+            a consumer. Queue: Tp.</li>
+            <li><b>Tc1 waits again.</b> It unlocks, loops, finds count 0 and
+            waits. Queue: Tp, Tc1.</li>
+            <li><b>Tc2 wakes to nothing.</b> It rechecks, finds count 0 and waits.
+            Queue: Tp, Tc1, Tc2. All three threads are asleep. The producer,
+            the only one with work to do, is among them, and no thread is left
+            to signal.</li>
+            <li><b>Replayed with two condition variables.</b> Steps 1 and 2 run as
+            before, except that the consumers wait on <code>fill</code> and Tp
+            waits on <code>empty</code>. At step 3, Tc1's signal goes to
+            <code>empty</code>, whose only waiter is Tp. Tc1 waits again on
+            <code>fill</code> (queue: Tc2, Tc1). Tp, now ready, rechecks, puts the
+            second value and signals <code>fill</code>, which wakes Tc2. Nobody is
+            stranded.</li>
+          </ol>
+
+          <p>No single line of the one-CV version is wrong; the fault is that a
+          signal does not say who it is for. The book adds that whether the woken
+          thread is Tc2 depends on how the wait queue is managed. That is why the
+          bug is intermittent: the same code survives many runs and strands
+          everyone on this one.</p>
+        </div>
+
+        <h3 id="h-sema">Chapter 31: the semaphore</h3>
+
+        <p>The second chapter goes back to the man who started it. Dijkstra (the
+        book lists his shortest-paths algorithm and "Goto Statements Considered
+        Harmful" among his other fame) introduced the <b>semaphore</b> as a
+        single primitive for all synchronization, usable both as a lock and as a
+        condition variable. The crux asks what a semaphore is, how to use one
+        in place of locks and condition variables, and whether each can be built
+        from the other. A reference adds a sting from Gray and Reuter's
+        transaction-processing book. They observe that the first
+        multiprocessors, around 1960, already had test-and-set, so their
+        implementors presumably worked out such algorithms years before
+        Dijkstra was credited with them. The book's response: "Oh, snap!"</p>
+
+        <p>A semaphore is an integer with two operations, in POSIX
+        <code>sem_wait</code> and <code>sem_post</code>. It must be initialised,
+        <code>sem_init(&amp;s, 0, 1)</code> for a value of 1, where the middle 0
+        means it is shared between threads of one process. <code>sem_wait</code>
+        decrements the value and then waits if it is negative.
+        <code>sem_post</code> increments it and, if any thread is waiting, wakes
+        one; it never waits itself. With this definition the value, when
+        negative, equals the number of waiting threads. Dijkstra called the
+        operations P and V, and a footnote traces the Dutch: first
+        <i>passering</i> and <i>vrijgave</i>, later <i>prolaag</i> (a contraction
+        of <i>probeer</i>, try, and <i>verlaag</i>, decrease) and
+        <i>verhoog</i>, increase.</p>
+
+        <p><b>As a lock.</b> Surround the critical section with wait and post,
+        and initialise the value to 1. The first thread's wait takes it to 0,
+        which is not negative, so the thread enters. If no one else arrives, its
+        post restores 1. In the book's two-thread trace (its Figure 31.5),
+        Thread 0 is inside when it is interrupted. Thread 1 waits, taking the
+        value to −1, and sleeps. Thread 0 finishes and posts, taking the value to
+        0 and waking Thread 1, which enters; its own post restores 1. The book
+        asks what the values would be with more threads queued. This page ran
+        it with three. T0's wait gives 0 and it enters. T1's gives −1 and T2's
+        −2, and both sleep. T0's post gives −1 and wakes T1, T1's gives 0 and
+        wakes T2, and T2's gives 1. A semaphore used this way is a <b>binary
+        semaphore</b>, and could be implemented more simply than the general
+        one.</p>
+
+        <p><b>For ordering.</b> The parent-waits-for-child problem again: the
+        child posts when done, and the parent waits. The initial value is 0. If
+        the parent gets there first, its wait takes 0 to −1 and it sleeps, and
+        the child's post takes −1 to 0 and wakes it. If the child finishes
+        first, its post takes 0 to 1 with no one to wake, and the parent's wait
+        takes 1 to 0 and returns at once. A tip credits Perry Kivolowitz with
+        the general rule. Set the initial value to the number of resources you
+        are willing to give away immediately. For a lock that is 1, the lock
+        itself. For ordering it is 0, because nothing exists to give until the
+        child creates it.</p>
+
+        <h3 id="h-ratchet-2">The ratchet again, with semaphores</h3>
+
+        <p>The bounded buffer, rebuilt from semaphores, has a short escalation of
+        its own. The turns are the chapter's sections in order, numbered on from
+        the first ratchet; the layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-5">Two semaphores, <code>empty</code> and <code>full</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd><code>empty</code> starts at <code>MAX</code>, since every slot is
+              empty, and <code>full</code> at 0. A producer waits on
+              <code>empty</code>, puts, and posts <code>full</code>. A consumer
+              waits on <code>full</code>, gets, and posts <code>empty</code>. With
+              <code>MAX</code> = 1 the book walks it. The consumer runs first and
+              takes <code>full</code> to −1 and sleeps. The producer takes
+              <code>empty</code> to 0, puts, and posts <code>full</code> back to 0,
+              waking the consumer. Whether the producer then loops and blocks on
+              <code>empty</code>, or the consumer runs and takes the item, the
+              outcome is right.</dd>
+              <dt>What breaks</dt>
+              <dd>Make <code>MAX</code> 10 and add a second producer. Producer Pa
+              starts to fill slot 0 (<code>fill</code> = 0 at line F1) and is
+              interrupted before advancing <code>fill</code>. Producer Pb writes its
+              item into slot 0 too, and Pa's item is overwritten. Writing a slot
+              and advancing the index is a critical section, and nothing guards
+              it.</dd>
+              <dt>The fix</dt>
+              <dd>Mutual exclusion: a binary semaphore, <code>mutex</code>,
+              initialised to 1, around the whole of each routine.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">As placed, everything: see the next turn.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">The mutex outside, then inside</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Figure 31.11: each routine waits on <code>mutex</code> first,
+              then on <code>empty</code> or <code>full</code>, and releases both at
+              the end.</dd>
+              <dt>What breaks</dt>
+              <dd><b>Deadlock.</b> The consumer runs first, takes the mutex (1 to
+              0), then waits on <code>full</code> (0 to −1) and sleeps, still
+              holding the mutex. The producer arrives with an item that would
+              wake it, but must first wait on the mutex (0 to −1), so it sleeps
+              too. The consumer holds the mutex and waits for <code>full</code>.
+              The producer could post <code>full</code> but waits for the mutex.
+              The book calls this a classic deadlock, and Part 12 takes up
+              deadlock in general. The page's runnable version below hung the same
+              way from the other side: two producers filled all three slots, and
+              the fourth <code>put</code> took the mutex and then slept on
+              <code>empty</code>.</dd>
+              <dt>The fix</dt>
+              <dd>Reduce the lock's scope. Wait on <code>empty</code> or
+              <code>full</code> first, and take the mutex only around
+              <code>put</code> or <code>get</code> itself (Figure 31.12). A thread
+              never sleeps holding the mutex, and the cycle cannot form. A
+              footnote adds that, for modularity, the mutex could live inside
+              <code>put</code> and <code>get</code>. The book commends the
+              result: "Understand it now; use it later."</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Nothing extra. The fix is ordering, not
+              machinery.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <h3 id="h-rwlock">Reader-writer locks</h3>
+
+        <p>Some accesses can share. Many lookups in a list can run at once,
+        provided no insert is under way. A <b>reader-writer lock</b>, from
+        Courtois, Heymans and Parnas (1971), allows that. The book's version is
+        a struct with a binary semaphore <code>lock</code>, a semaphore
+        <code>writelock</code> that admits one writer or many readers, and a
+        count <code>readers</code>. A writer simply waits on and posts
+        <code>writelock</code>. A reader takes <code>lock</code> and increments
+        <code>readers</code>. If it is the first reader, it also waits on
+        <code>writelock</code>, on behalf of all readers, and then releases
+        <code>lock</code>. On the way out, the last reader posts
+        <code>writelock</code>. Once one reader is in, others follow freely, and
+        a writer waits until every reader has gone.</p>
+
+        <p>The weakness is fairness: a steady stream of readers can starve a
+        writer forever. The book hints at the cure, which is to stop new readers
+        entering once a writer is waiting, and leaves it as an exercise. It also
+        warns, citing Bryan Cantrill and Jeff Bonwick (2008), that reader-writer
+        locks add overhead and often fail to beat a plain fast lock. That leads to
+        <b>Hill's law</b>. Mark Hill's 1987 dissertation found that simple
+        direct-mapped CPU caches beat fancier set-associative designs, partly
+        because simple designs allow faster lookups. He summarised it as "Big
+        and dumb is better." The tip draws the moral: try the simple and dumb
+        approach first.</p>
+
+        <h3 id="h-philosophers">The dining philosophers</h3>
+
+        <p>Dijkstra posed and solved this one too. The book includes it because
+        it is famous, admits that its practical use is low, and warns that it
+        may come up in a job interview. Five philosophers sit at a round table
+        with one fork between each pair, five forks in all. Each alternates
+        between thinking, which needs no forks, and eating, which needs both the
+        fork on the left and the fork on the right. The task is to write
+        <code>get_forks</code> and <code>put_forks</code> with no deadlock, no
+        philosopher starving, and as many eating at once as possible. Following
+        Allen Downey's solutions, philosopher <i>p</i>'s left fork is
+        <code>left(p) = p</code> and the right is <code>right(p) = (p + 1) % 5</code>,
+        the modulo making philosopher 4's right fork fork 0. Each fork is a
+        semaphore initialised to 1.</p>
+
+        <p>The obvious <code>get_forks</code> waits on the left fork, then the
+        right. It deadlocks if every philosopher takes their left fork before
+        anyone takes a right: each then holds one fork and waits forever for a
+        neighbour's. Dijkstra's own fix is asymmetry. Philosopher 4, the
+        highest-numbered, takes the right fork first, and the others keep their
+        order. No longer can every philosopher hold one fork while waiting for
+        another, so the cycle of waiting is broken. The book asks the reader to
+        convince themselves that it works. The trace below does that by
+        exhaustion. The chapter then names other famous problems, the cigarette
+        smoker's and the sleeping barber, as mostly "excuses to think about
+        concurrency".</p>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">Five philosophers, with and without the reversed philosopher</h3>
+
+          <p>The routines are the book's (its Figures 31.15 and 31.16), and so is
+          the deadlocking schedule. The schedule with the fix and the search
+          over every interleaving are this page's, and both were run.</p>
+
+          <ol>
+            <li><b>Everyone takes left.</b> P0 takes fork 0, P1 fork 1, P2 fork 2,
+            P3 fork 3, P4 fork 4. Each fork's semaphore goes from 1 to
+            <span class="val">0</span>.</li>
+            <li><b>Everyone reaches right.</b> P0 waits on fork 1, held by P1. P1
+            waits on fork 2, P2 on fork 3 and P3 on fork 4. P4 waits on fork 0,
+            held by P0. Every fork's semaphore is now <span class="val">−1</span>,
+            one waiter each. Five threads wait in a ring, and none will
+            post.</li>
+            <li><b>With the fix, same start.</b> P0 to P3 take forks 0 to 3. P4
+            now reaches first for its <em>right</em> fork, fork 0, held by P0, and
+            sleeps holding nothing. Fork 4 stays free.</li>
+            <li><b>The ring unwinds.</b> P3 reaches right, takes fork 4, and eats.
+            When it puts both forks down, P2 takes fork 3 and eats, then P1 takes
+            fork 2, then P0 fork 1. When P0 finishes, it releases fork 0, and P4
+            gets forks 0 and 4 in turn.</li>
+            <li><b>Every interleaving.</b> The page modelled each philosopher as
+            taking one fork per step and enumerated every reachable state.
+            Without the fix there are <span class="val">82</span>, and exactly one
+            is stuck: each philosopher holding a left fork. With the fix there
+            are <span class="val">70</span>, and none is stuck. In both, at most
+            two philosophers eat at once, the most five forks allow.</li>
+          </ol>
+
+          <p>The fix makes deadlock impossible. It does not promise that no
+          philosopher waits a long time, and the book does not claim it does.</p>
+        </div>
+
+        <h3 id="h-zem">Throttling, and building a semaphore</h3>
+
+        <p><b>Throttling.</b> Imagine hundreds of threads, each needing a large
+        amount of memory in one region of the code. If they all enter it at
+        once, the total exceeds physical memory, and the machine thrashes,
+        swapping pages (Part 7) until the computation crawls. A semaphore
+        initialised to the most threads that should be in the region at once,
+        with a wait before it and a post after, caps them there. The book calls
+        this <b>throttling</b>, a form of <b>admission control</b>, and cites a
+        1999 message from Linus Torvalds on the uses of semaphores.</p>
+
+        <p><b>Building a semaphore.</b> Last, with a drum roll, the
+        <b>Zemaphore</b>: a semaphore made from one lock, one condition variable
+        and an integer. Wait locks, loops <em>while</em> the value is 0 or
+        less, waiting on the condition variable, then decrements and unlocks.
+        Post locks, increments, signals and unlocks. One difference from
+        Dijkstra's definition is deliberate. The value never goes below zero,
+        so it no longer counts the waiters. The book says this is easier to
+        build and matches the current Linux implementation. The reverse
+        construction, condition variables from semaphores, is much harder than
+        it looks. The book cites Andrew Birrell's 2004 account of highly experienced
+        concurrent programmers trying it in the Windows environment, and the series of bugs that followed. A tip quotes Butler
+        Lampson: "Don't generalize; generalizations are generally wrong." The
+        semaphore looks like a generalization of locks and condition variables,
+        and the difficulty of building a condition variable from it suggests
+        it is less general than it looks. The summary points to Downey's free
+        <i>The Little Book of Semaphores</i> for more puzzles.</p>
+
+        <p>The Zemaphore, reimplemented for this page in Python, carrying the
+        bounded buffer of turn 6's fix with <code>MAX</code> = 3, two producers
+        and two consumers:</p>
+
+<pre><code class="language-python"><span class="k">import</span> threading
+
+<span class="k">class</span> Zem:                                   <span class="c"># a semaphore from one lock and one CV</span>
+    <span class="k">def</span> __init__(self, value):
+        self.value, self.cv = value, threading.Condition()
+    <span class="k">def</span> wait(self):
+        <span class="k">with</span> self.cv:                        <span class="c"># hold the lock to test and to sleep</span>
+<span class="hl">            <span class="k">while</span> self.value &lt;= <span class="n">0</span>:           <span class="c"># while, not if: Mesa semantics</span></span>
+                self.cv.wait()
+            self.value -= <span class="n">1</span>
+    <span class="k">def</span> post(self):
+        <span class="k">with</span> self.cv:
+            self.value += <span class="n">1</span>
+            self.cv.notify()
+
+MAX, LOOPS = <span class="n">3</span>, <span class="n">1000</span>
+buf, fill, use = [<span class="k">None</span>] * MAX, <span class="n">0</span>, <span class="n">0</span>
+empty, full, mutex = Zem(MAX), Zem(<span class="n">0</span>), Zem(<span class="n">1</span>)
+got = []
+
+<span class="k">def</span> producer(base):
+    <span class="k">global</span> fill
+    <span class="k">for</span> i <span class="k">in</span> range(LOOPS):
+<span class="hl">        empty.wait(); mutex.wait()           <span class="c"># mutex inside the empty/full waits</span></span>
+        buf[fill] = base + i; fill = (fill + <span class="n">1</span>) % MAX
+        mutex.post(); full.post()
+
+<span class="k">def</span> consumer():
+    <span class="k">global</span> use
+    <span class="k">for</span> _ <span class="k">in</span> range(LOOPS):
+        full.wait(); mutex.wait()
+        got.append(buf[use]); use = (use + <span class="n">1</span>) % MAX
+        mutex.post(); empty.post()
+
+ts = [threading.Thread(target=producer, args=(b,)) <span class="k">for</span> b <span class="k">in</span> (<span class="n">0</span>, <span class="n">10_000</span>)]
+ts += [threading.Thread(target=consumer) <span class="k">for</span> _ <span class="k">in</span> range(<span class="n">2</span>)]
+[t.start() <span class="k">for</span> t <span class="k">in</span> ts]; [t.join() <span class="k">for</span> t <span class="k">in</span> ts]
+print(len(got), sorted(got) == list(range(<span class="n">1000</span>)) + list(range(<span class="n">10_000</span>, <span class="n">11_000</span>)))
+</code></pre>
+
+        <p>Run three times, it printed <code>2000 True</code> each time: every
+        item produced was consumed exactly once. With the two waits in each
+        routine swapped, so that the mutex is taken first, all four threads were
+        still blocked after a three-second wait, on every run.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each way of waiting, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Design</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Spinning on a flag</th><td class="currency">a processor for the whole wait; subtle races</td><td>Never, for waiting on another thread</td></tr>
+              <tr><th scope="row">Condition variable</th><td class="currency">a state variable, a lock and a <code>while</code> to get right</td><td>Any wait for a program-defined condition</td></tr>
+              <tr><th scope="row"><code>while</code> recheck</th><td class="currency">one test per wakeup</td><td>Always, under Mesa semantics</td></tr>
+              <tr><th scope="row">Two condition variables</th><td class="currency">directing every signal correctly</td><td>When waiters are of different kinds</td></tr>
+              <tr><th scope="row">Broadcast (covering condition)</th><td class="currency">waking every waiter to recheck</td><td>When the signaller cannot know whom to wake</td></tr>
+              <tr><th scope="row">Semaphore as lock or order</th><td class="currency">choosing the initial value</td><td>Simple mutual exclusion and one-way ordering</td></tr>
+              <tr><th scope="row">Semaphore bounded buffer</th><td class="currency">getting the order of waits right, or deadlock</td><td>The standard pattern, with the mutex inside</td></tr>
+              <tr><th scope="row">Reader-writer lock</th><td class="currency">overhead; writer starvation in the simple form</td><td>Long, read-mostly critical sections, if measured</td></tr>
+              <tr><th scope="row">Asymmetric fork order</th><td class="currency">one philosopher's code differs</td><td>Breaking a cycle of waiting</td></tr>
+              <tr><th scope="row">Throttling semaphore</th><td class="currency">threads queue at the door</td><td>Bounding use of a scarce resource</td></tr>
+              <tr><th scope="row">Zemaphore</th><td class="currency">the waiter-count invariant</td><td>Wherever semaphores are missing</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two chapters are two answers to one question. Condition variables
+        separate the state, which the program owns, from the waiting, which the
+        library provides, and leave the programmer to connect them correctly.
+        Semaphores fold a counter into the waiting, which makes the common
+        patterns one line each and the uncommon ones, such as a condition
+        variable, surprisingly hard.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Both chapters are run as a seminar. The text breaks off to ask the
+        question ("pause here to think", "DO IT!", "close your eyes"), then
+        answers it. The broken versions are shown in full, with Figure 30.11
+        called "the brutal step-by-step of this terrible calamity". The jokes
+        are a pretend-Old-English footnote on the word <i>lest</i>, a promise
+        that readers will thank the authors at their final exam or job interview,
+        a drum roll for the Zemaphore, and a closing line borrowed from
+        <i>1984</i> because a "more dramatic concluding sentence" was wanted.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Every broken version is established by a concrete run (Figures 30.9 and
+        30.11) or an explicit sequence of steps (the lost signal, the deadlocks).
+        The working versions are asserted correct and left for the reader to
+        convince themselves of. The philosophers' fix is checked above, the others
+        by argument alone. "Virtually every system" using Mesa semantics, the
+        Zemaphore matching Linux, and reader-writer locks rarely paying are stated
+        with a citation or none. The history of the semaphore is told with its
+        own counter-citation.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The writer starvation is real, and shipped.</b> The book's
+        reader-writer lock lets readers starve writers. glibc's own
+        reader-writer lock, by its <a href="https://man7.org/linux/man-pages/man3/pthread_rwlockattr_setkind_np.3.html">manual
+        page</a>, has the same preference by default: a reader gets the lock even
+        while a writer waits. The writer-preferring kind that avoids this,
+        <code>PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP</code>, must be asked
+        for, and works only if no reader takes the lock recursively.</p>
+        <p><b>The <code>while</code> loop, packaged.</b> Libraries have since
+        built the chapter's rule into their interfaces. Python's
+        <code>Condition.wait_for(predicate)</code> is documented as equivalent to
+        looping on <code>wait()</code> until the predicate holds, so the recheck
+        cannot be forgotten.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A condition variable waits for a state that the program keeps in its
+        own variables. Hold the lock, check in a <code>while</code> loop,
+        because a signal is only a hint under Mesa semantics, and direct signals
+        with separate condition variables, or broadcast when the signaller cannot
+        know whom to wake. A semaphore is an integer whose initial value says
+        how many may pass at once: 1 for a lock, 0 for ordering, <code>MAX</code>
+        for empty slots. The bounded buffer, the reader-writer lock and
+        throttling are built from it. Two deadlocks, the misplaced mutex and the
+        philosophers, each came from a cycle of threads holding one thing and
+        waiting for another. Part 12 names the conditions for that cycle and
+        studies what actually goes wrong in real concurrent programs.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="10-locks.html"><span class="dir">Previous</span><span class="lbl">Part 10 · Locks</span></a>
+      <a rel="next" href="12-concurrency-bugs-and-events.html"><span class="dir">Next</span><span class="lbl">Part 12 · Concurrency bugs and events</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

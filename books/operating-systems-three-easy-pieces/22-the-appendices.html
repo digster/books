@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 22 · The appendices — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Appendices A–H of Operating Systems: Three Easy Pieces: virtual machine monitors as limited direct execution one layer down (the machine switch, trapping privileged instructions, machine memory beneath physical memory, Disco's software TLB, shadow page tables, the information gap and para-virtualization); monitors from Brinch Hansen and Hoare to Mesa and Java; the C and UNIX tutorial; and the systems and xv6 projects — with a TLB miss and a monitor race traced.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 22 of 22</span><span>mechanism</span><span>covers appendices A–H</span><span>~44 min</span>
+      </p>
+
+      <h1 id="h-title">The appendices: a monitor beneath the OS, monitors inside the language, and the labs</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The book proper ended with Part 21. Its appendices are published only
+        online, lettered A to H by the authors, and fall into three groups,
+        each opened by a dialogue. A dialogue and a chapter put one more layer of virtualization
+        underneath the operating system itself; a dialogue and a chapter return
+        to the monitor, the language-level ancestor of the condition variable; a
+        third dialogue introduces the labs, which follow as a tutorial and two
+        lists of projects. <em>Assumes Parts 2, 6 and 11</em>: limited direct execution and
+        the trap, the software-managed TLB, and Mesa semantics.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue-vmm">Appendix A: a dialogue on virtual machine monitors</a></li>
+            <li><a href="#h-vmm">Appendix B: virtual machine monitors</a></li>
+            <li><a href="#h-ratchet">The ratchet: an OS for operating systems</a></li>
+            <li><a href="#h-figure">Two layers of translation</a></li>
+            <li><a href="#h-trace">The trace: one TLB miss, with and without a monitor</a></li>
+            <li><a href="#h-vmm-summary">What the chapter leaves out</a></li>
+            <li><a href="#h-dialogue-monitors">Appendix C: a dialogue on monitors</a></li>
+            <li><a href="#h-monitors">Appendix D: monitors, deprecated</a></li>
+            <li><a href="#h-ratchet-2">The ratchet: from a lock in a class to Mesa</a></li>
+            <li><a href="#h-trace-2">The trace: the race, under three rules</a></li>
+            <li><a href="#h-java">Monitors in C++ and Java</a></li>
+            <li><a href="#h-dialogue-labs">Appendix E: a dialogue on labs</a></li>
+            <li><a href="#h-tutorial">Appendix F: the C and UNIX tutorial</a></li>
+            <li><a href="#h-projects">Appendix G: the systems projects</a></li>
+            <li><a href="#h-xv6">Appendix H: the xv6 projects</a></li>
+            <li><a href="#h-placed">The projects, placed</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue-vmm">Appendix A: a dialogue on virtual machine monitors</h3>
+
+        <p>"So now we're stuck in the Appendix, huh?" The professor announces an
+        old topic reborn: virtual machine monitors, also called hypervisors. The
+        student has used VMware and asks the obvious question, why this is not in
+        the book's first piece, on virtualization, where it belongs. The professor
+        says the decision is above their pay grade, then guesses: that piece is
+        already long, and in an appendix an instructor can take the topic or skip
+        it. But the professor thinks it should be taken, because "if you can
+        understand how VMMs work, then you really understand virtualization quite
+        well." The claim is the reason the appendix is worth reading: a monitor
+        does to an operating system what the operating system does to a process,
+        so everything from Part 2 onward gets used a second time, one layer
+        down.</p>
+
+        <h3 id="h-vmm">Appendix B: virtual machine monitors</h3>
+
+        <p>The story starts with IBM. Large organisations bought expensive
+        mainframes, and had applications written for different operating systems
+        that they wanted to run on the same machine at the same time. IBM's answer
+        was another level of indirection, the <b>virtual machine monitor</b>
+        (VMM), or <b>hypervisor</b>; the book cites Goldberg's 1974 survey of the
+        research. The monitor sits between the hardware and one or more operating
+        systems. Each OS believes it controls the machine; in fact the monitor
+        does, and multiplexes the OSes across the physical resources. It is, in
+        the book's phrase, "an operating system for operating systems", working
+        at a much lower level, and its overriding goal is <b>transparency</b>: the
+        OS must still believe it is talking to the bare hardware. The book
+        relishes the reversal. The OS has been the master illusionist, tricking
+        applications into believing in a private CPU and a large private memory,
+        and now the same trick has to be played on the OS, which is used to being
+        in charge. The crux: how can the VMM virtualize the machine underneath
+        the OS, transparently?</p>
+
+        <p>Why bother, after the mainframe era? The book gives three reasons for
+        the revival. <b>Server consolidation</b>: services run on separate
+        machines with different operating systems, or different versions, and
+        each machine is lightly used, so several can be folded onto fewer
+        machines, cutting cost and easing administration. <b>The desktop</b>: a
+        user who prefers Linux or Mac OS X still wants access to applications
+        native to another platform, such as Windows. <b>Testing and
+        debugging</b>: a developer who ships to many platforms can run every OS
+        type and version on one machine. The revival began in earnest in the mid
+        to late 1990s, led by Mendel Rosenblum's group at Stanford. Their
+        <b>Disco</b>, a monitor for the MIPS processor (Bugnion, Devine, Govil
+        and Rosenblum, SOSP 1997), brought the
+        idea back, and the group went on to found <b>VMware</b>, which the book's
+        reference list dates to 1998, calling that citation possibly "the most
+        useless reference in this book". The chapter explains virtualization
+        through Disco's techniques.</p>
+
+        <h3 id="h-ratchet">The ratchet: an OS for operating systems</h3>
+
+        <p>The chapter builds the monitor in the order below, starting from
+        limited direct execution and adding a mechanism each time an operating
+        system does something a process never could. The turns follow the
+        chapter. The four-move layout, and the cost lines where the chapter does
+        not state them, are this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Run the OS directly, and switch machines</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Limited direct execution (Part 2). To "boot" an OS on the
+              monitor, jump to its first instruction and let it run. To share one
+              processor between two virtual machines, perform a <b>machine
+              switch</b>, the analogue of a context switch. Save the whole machine
+              state of one OS, registers, program counter and, unlike a context
+              switch, its <em>privileged</em> hardware state too. Restore the
+              other's, and jump to its saved program counter. That address may be
+              inside the OS, if it was in a system call, or inside one of its
+              user processes.</dd>
+              <dt>What breaks</dt>
+              <dd>An OS executes privileged instructions as a matter of routine.
+              With a software-managed TLB (Part 6) it writes translations into the
+              TLB with special instructions after every miss. If the OS may
+              execute privileged instructions, the OS controls the machine, and
+              the monitor beneath it controls nothing.</dd>
+              <dt>The fix</dt>
+              <dd>Only the monitor runs with full privilege. The OS runs at
+              reduced privilege, so each attempt at a privileged operation traps
+              into the monitor, which decides what to do with it. The book takes
+              the property for granted: the monitor is notified whenever
+              non-privileged code tries something privileged, "of course".</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Every privileged operation the OS performs becomes
+              a trap and a trip through the monitor.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">System calls: the monitor forwards the trap</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A process makes a system call exactly as before. The book shows
+              FreeBSD's <code>open()</code> library routine in x86 assembly: it
+              pushes the three arguments, mode, flags and path, then pushes the
+              number 5, which is FreeBSD's agreed number for <code>open</code>,
+              and executes <code>int 80h</code>. MIPS has a trap instruction for
+              the purpose; x86 uses <code>int</code> with argument 0x80. A
+              footnote grumbles that Intel calls a trap an "interrupt", and quotes
+              Patterson on the instruction set: "It's an ISA only a mother could
+              love."</dd>
+              <dt>What breaks</dt>
+              <dd>The trap now lands in the monitor's handler, since the monitor
+              owns the machine. But the monitor does not know what any OS's system
+              calls mean.</dd>
+              <dt>The fix</dt>
+              <dd>The monitor does know where each OS's trap handler is. When the
+              OS booted it tried to install its handlers, which is privileged, so
+              that attempt trapped and the monitor recorded the addresses. On a
+              system call the monitor jumps to the OS's handler, at reduced
+              privilege. The OS handles the call and executes its privileged
+              return-from-trap (<code>rett</code> on MIPS, <code>iret</code> on
+              x86). That traps into the monitor too, which performs the real
+              return to user mode.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The book's two flow tables show it. Without a
+              monitor a system call is three steps: trap, handler, resume. With
+              one it is five, and the extra jumping, the book says, may slow
+              system calls and hurt performance.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Which mode does the OS run in?</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>An OS that may not run in kernel mode.</dd>
+              <dt>What breaks</dt>
+              <dd>It cannot simply run in user mode beside its processes either.
+              It needs its own data structures, and its processes must not be able
+              to touch them.</dd>
+              <dt>The fix</dt>
+              <dd>Disco used a mode the MIPS hardware happens to provide,
+              <b>supervisor mode</b>. Code there still cannot execute privileged
+              instructions, but it can reach a little more memory than user code
+              can, and the OS keeps its data structures in that extra memory. On
+              hardware without such a mode, run the OS in user mode and protect
+              its data with page tables and the TLB. On every switch into the OS,
+              the monitor makes the OS's memory accessible; on every switch back
+              to an application, it takes that access away.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">With supervisor mode, nothing extra. Without it, a
+              change of memory protection on every entry to and exit from the
+              OS.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Memory: physical memory becomes virtual too</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Each OS treats physical memory as a linear array of pages that
+              it hands out to itself and its processes, through one page table per
+              process.</dd>
+              <dt>What breaks</dt>
+              <dd>Several OSes now share the real memory, and each believes it
+              owns all of it.</dd>
+              <dt>The fix</dt>
+              <dd>Another layer. What the OS calls physical memory becomes a
+              virtualization on top of <b>machine memory</b>, the real memory of
+              the system. The OS maps virtual pages to physical frame numbers
+              (PFNs) with its per-process tables; the monitor maps PFNs to
+              <b>machine frame numbers</b> (MFNs) with one table per OS. With
+              <i>V</i> operating systems there are <i>V</i> monitor tables, and
+              under OS <i>i</i> there are <i>P<sub>i</sub></i> process tables,
+              likely tens or hundreds. The TLB is where the layers meet. On a miss
+              the monitor's handler runs first and jumps to the OS's handler. The
+              OS looks up its page table and tries to install VPN&nbsp;→&nbsp;PFN,
+              a privileged write that traps back into the monitor. Then the
+              monitor plays its trick: it installs VPN&nbsp;→&nbsp;MFN instead.
+              The same per-OS tables tell the monitor whether a "physical" page is
+              in machine memory at all, since the monitor may have swapped it to
+              disk.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A TLB miss, which bare hardware serves with one
+              trap, now passes through the monitor three times (traced
+              below).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Misses are too expensive: Disco's software TLB</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The three-trap miss of the last turn.</dd>
+              <dt>What breaks</dt>
+              <dd>TLB misses are frequent, so the extra cost lands on ordinary
+              memory references.</dd>
+              <dt>The fix</dt>
+              <dd>Disco added a <b>software TLB</b> in the monitor. It records
+              every virtual-to-physical mapping the OS tries to install, along
+              with the virtual-to-machine mapping the monitor wants in its place.
+              On a miss the monitor looks there first. If it has seen the mapping
+              before, it installs the virtual-to-machine translation directly and
+              skips the whole round trip through the OS.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Another table in the monitor, and the full price
+              still paid the first time each mapping is used.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Hardware that walks its own page tables: shadow tables</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A design that depends on the TLB miss trapping to software.</dd>
+              <dt>What breaks</dt>
+              <dd>An aside raises the other kind of TLB. With a hardware-managed
+              TLB, the hardware walks the page table on a miss itself, through a
+              page-table base register, and the monitor never gets a chance to
+              slip its own translation in.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>shadow page table</b> for each process, mapping its virtual
+              addresses straight to the machine pages the monitor wants. When the
+              OS tries to install a process's page table, the monitor installs the
+              shadow instead, and the hardware translates virtual addresses to
+              machine addresses without the OS noticing. The book's reference is
+              Adams and Agesen of VMware (ASPLOS 2006).</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The monitor must closely watch every change the OS
+              makes to its page tables, to keep the shadows in step.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">The monitor cannot see what the OS means: the information gap</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A transparent monitor: the OS has no idea it is there, and the
+              monitor knows little about what the OS is doing.</dd>
+              <dt>What breaks</dt>
+              <dd>That ignorance, called the <b>information gap</b>, wastes
+              resources. The book has two examples. An OS with nothing to do may
+              spin in an <b>idle loop</b>, waiting for the next interrupt. That
+              is sensible when it owns the machine, but under a monitor the
+              spinning burns processor time that another OS, doing real work,
+              could have had. And <b>demand zeroing</b> (Part 8) happens twice.
+              Most OSes zero a frame before giving it to a process, so that one
+              process cannot read another's old data. The monitor must zero pages
+              before giving them to an OS for the same reason, so a page is often
+              zeroed once by the monitor and again by the OS.</dd>
+              <dt>The fix</dt>
+              <dd>Two approaches. <b>Inference</b>, a kind of <b>implicit
+              information</b>: a monitor can detect the idle loop because the OS
+              switches to low-power mode. A tip box generalises the method, citing
+              the authors' own gray-box work, in which an application probes to
+              learn which file blocks the OS has cached, and their
+              semantically-smart disks, which infer what the file system above is
+              doing, such as deleting a file. Or change the OS:
+              <b>para-virtualization</b>, a modified OS that cooperates with the
+              monitor, a term the book credits to Whitaker, Shaw and Gribble's
+              Denali (OSDI 2002), while allowing that Disco arguably had the idea
+              first. Disco's authors had no clean answer to double zeroing. They changed IRIX, the OS they ran, not to zero pages it
+              knew the monitor had already zeroed. Xen (SOSP 2003) showed that a
+              well-designed para-virtualized system can be nearly as efficient as
+              one without a monitor.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Inference is guesswork. Para-virtualization gives
+              up full transparency and is harder to deploy: you cannot modify the
+              OS when it belongs to, in the book's example, an unfriendly
+              competitor.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>The "of course" in turn 1 is true of MIPS, which Disco ran on, and
+          was not true of x86 before hardware support arrived. Popek and
+          Goldberg's 1974 condition for building a monitor is that every
+          sensitive instruction be privileged, so that it traps. Robin and
+          Irvine's analysis of the Pentium (USENIX Security 2000) found
+          instructions that break the rule. POPF is the usual example: at reduced
+          privilege it does not trap, it just leaves the interrupt flag
+          unchanged. Hence the "crazy binary-translation tricks" the book's
+          own reference note credits VMware with.</p>
+        </aside>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 270" role="img" aria-labelledby="vm-title vm-desc">
+            <title id="vm-title">Two layers of translation under a virtual machine monitor</title>
+            <desc id="vm-desc">Three columns. Virtual pages of one process: VPN 0,
+            1, 2 and 3, with VPN 1 invalid. The OS's page table maps VPN 0 to PFN
+            10, VPN 2 to PFN 3 and VPN 3 to PFN 8. The monitor's page table for
+            this OS maps PFN 10 to MFN 5, PFN 3 to MFN 6 and PFN 8 to MFN 10.
+            Below, the hardware TLB after a miss on VPN 2 holds VPN 2 to MFN 6,
+            installed by the monitor, and the monitor's software TLB keeps the same
+            entry for the next miss. PFN 3 never reaches the hardware.</desc>
+            <defs>
+              <marker id="vm-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="60" y="16" class="fig-label" text-anchor="middle">virtual page</text>
+            <text x="60" y="32" class="fig-sub" text-anchor="middle">the process</text>
+            <text x="210" y="16" class="fig-label" text-anchor="middle">physical frame</text>
+            <text x="210" y="32" class="fig-sub" text-anchor="middle">what the OS sees</text>
+            <text x="360" y="16" class="fig-label" text-anchor="middle">machine frame</text>
+            <text x="360" y="32" class="fig-sub" text-anchor="middle">real memory</text>
+
+            <text x="135" y="50" class="fig-sub" text-anchor="middle">OS table</text>
+            <text x="285" y="50" class="fig-sub" text-anchor="middle">VMM table</text>
+
+            <rect x="20" y="56" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="60" y="74" class="fig-val" text-anchor="middle">VPN 0</text>
+            <rect x="20" y="90" width="80" height="26" rx="3" class="fig-box" stroke-dasharray="4 3"/>
+            <text x="60" y="108" class="fig-sub" text-anchor="middle">1 invalid</text>
+            <rect x="20" y="124" width="80" height="26" rx="3" class="fig-box-hi"/>
+            <text x="60" y="142" class="fig-val" text-anchor="middle">VPN 2</text>
+            <rect x="20" y="158" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="60" y="176" class="fig-val" text-anchor="middle">VPN 3</text>
+
+            <rect x="170" y="56" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="210" y="74" class="fig-val" text-anchor="middle">PFN 10</text>
+            <rect x="170" y="124" width="80" height="26" rx="3" class="fig-box-hi"/>
+            <text x="210" y="142" class="fig-val" text-anchor="middle">PFN 3</text>
+            <rect x="170" y="158" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="210" y="176" class="fig-val" text-anchor="middle">PFN 8</text>
+
+            <rect x="320" y="56" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="360" y="74" class="fig-val" text-anchor="middle">MFN 5</text>
+            <rect x="320" y="124" width="80" height="26" rx="3" class="fig-box-hi"/>
+            <text x="360" y="142" class="fig-val" text-anchor="middle">MFN 6</text>
+            <rect x="320" y="158" width="80" height="26" rx="3" class="fig-box"/>
+            <text x="360" y="176" class="fig-val" text-anchor="middle">MFN 10</text>
+
+            <path d="M 102 69 L 167 69" class="fig-flow" marker-end="url(#vm-ah)"/>
+            <path d="M 102 137 L 167 137" class="fig-flow" marker-end="url(#vm-ah)"/>
+            <path d="M 102 171 L 167 171" class="fig-flow" marker-end="url(#vm-ah)"/>
+            <path d="M 252 69 L 317 69" class="fig-flow" marker-end="url(#vm-ah)"/>
+            <path d="M 252 137 L 317 137" class="fig-flow" marker-end="url(#vm-ah)"/>
+            <path d="M 252 171 L 317 171" class="fig-flow" marker-end="url(#vm-ah)"/>
+
+            <rect x="20" y="200" width="380" height="28" rx="4" class="fig-box-hi"/>
+            <text x="30" y="219" class="fig-sub">hardware TLB:</text>
+            <text x="125" y="219" class="fig-val">VPN 2 → MFN 6</text>
+            <text x="248" y="219" class="fig-sub">set by the monitor</text>
+            <rect x="20" y="236" width="380" height="28" rx="4" class="fig-box"/>
+            <text x="30" y="255" class="fig-sub">VMM software TLB:</text>
+            <text x="150" y="255" class="fig-val">VPN 2 → MFN 6</text>
+            <text x="273" y="255" class="fig-sub">kept for next miss</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from the mappings in the
+          chapter's Figure B.4, where the OS believes it has 16 physical frames and
+          the machine has 24. The OS's table and the monitor's table compose, but
+          only the composition reaches the hardware: after a miss on VPN 2, the TLB
+          holds VPN 2 → MFN 6, and PFN 3 exists only in the OS's mind. Shaded boxes
+          are the path traced below.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One TLB miss, with and without a monitor</h3>
+
+          <p>The mappings are the chapter's (Figure B.4) and the steps are its
+          Figures B.5 and B.6. The address, and the count of entries into the
+          monitor, are this page's, from a simulation of both flows. Addresses
+          are 32 bits with 4&nbsp;KB pages, so a 20-bit virtual page number and a
+          12-bit offset, and the TLB is software-managed, as on MIPS.</p>
+
+          <ol>
+            <li><b>Boot.</b> The OS tries to install its trap handlers, including
+            its TLB-miss handler. That is privileged, so it traps, and the monitor
+            records the handlers' addresses.</li>
+            <li><b>The load.</b> A process loads from virtual address
+            <span class="val">0x00002A3C</span>: VPN <span class="val">2</span>,
+            offset <span class="val">0xA3C</span>. The TLB is empty, so it misses,
+            and the miss traps into the monitor. <em>Monitor entry 1.</em></li>
+            <li><b>The monitor forwards.</b> Its software TLB has no record of VPN
+            2, so it jumps to the OS's TLB-miss handler, at reduced
+            privilege.</li>
+            <li><b>The OS translates.</b> Its page table maps VPN 2 to PFN
+            <span class="val">3</span>, and it tries to write VPN&nbsp;2&nbsp;→&nbsp;PFN&nbsp;3
+            into the TLB.</li>
+            <li><b>The monitor substitutes.</b> The TLB write is privileged and
+            traps. <em>Monitor entry 2.</em> The monitor looks up PFN 3 in this
+            OS's table, gets MFN <span class="val">6</span>, installs
+            VPN&nbsp;2&nbsp;→&nbsp;MFN&nbsp;6, records it in its software TLB, and
+            jumps back into the OS.</li>
+            <li><b>The OS returns.</b> The OS executes return-from-trap, which is
+            privileged and traps. <em>Monitor entry 3.</em> The monitor performs
+            the real return to user mode.</li>
+            <li><b>The retry.</b> The load runs again and hits: VPN 2 → frame 6,
+            machine address <span class="val">0x00006A3C</span>. The OS believes
+            the data is at physical address 0x00003A3C.</li>
+          </ol>
+
+          <p>On bare hardware the same miss is one trap into the OS, a lookup, one
+          return, and the load reaches physical address 0x00003A3C. Under the
+          monitor it costs <span class="val">3</span> entries into the monitor
+          and one pass through the OS's handler. Now suppose the hardware entry
+          is evicted and the process touches VPN 2 again. The miss traps into the
+          monitor, which finds VPN&nbsp;2&nbsp;→&nbsp;MFN&nbsp;6 in its software
+          TLB, installs it and returns: <span class="val">1</span> entry, and
+          the OS never runs. The other two pages behave the same way: VPN 0 →
+          PFN 10 → MFN 5, and VPN 3 → PFN 8 → MFN 10. A system call from the same
+          process is cheaper than the miss but follows the same pattern, with two
+          entries into the monitor where bare hardware has none. The first is the
+          trap, which the monitor forwards to the OS's handler. The second is the
+          OS's return-from-trap, which the monitor turns into the real one.</p>
+        </div>
+
+        <h3 id="h-vmm-summary">What the chapter leaves out</h3>
+
+        <p>The summary calls virtualization "in a renaissance", and names the
+        single method underneath: extend limited direct execution, setting up
+        the hardware so that the monitor can interpose on key events such as
+        traps, and the monitor controls every resource while preserving the
+        illusion the OS requires. It ends on a difference. The OS and the monitor
+        both virtualize the hardware, but the OS offers new abstractions and
+        nicer interfaces, while the monitor's abstraction is identical to the
+        hardware, and so, the book says, not very nice. A monitor is not meant to
+        make the machine easier to use.</p>
+
+        <p>Then the chapter lists what it did not cover. I/O on virtual
+        machines. The <b>hosted</b> configuration, where the monitor runs "on
+        the side" of an ordinary OS, as VMware Workstation does, reusing the host
+        OS's features for I/O (Sugerman, Venkitachalam and Lim, USENIX 2001).
+        What happens when the operating systems on a monitor together use too
+        much memory. And the hardware support Intel and AMD now include, which
+        removes the need for many of the software techniques above. "Perhaps",
+        the authors write, a chapter yet to be written will cover it. The
+        reference list points onward: to Adams and Agesen for the "surprisingly
+        small benefits" of that hardware support and for how VMware virtualized
+        the x86; to Bugnion, Nieh and Tsafrir's 2017 short book on hardware and
+        software support for virtualization; and to Bressoud and Schneider (SOSP
+        1995), an early revival that used hypervisors for fault tolerance.</p>
+
+        <h3 id="h-dialogue-monitors">Appendix C: a dialogue on monitors</h3>
+
+        <p>The second appendix dialogue is mostly teasing. The student wonders
+        whether the professor is getting tired at such an advanced age, and
+        guesses fifty. The professor has just turned forty, and the student is
+        nineteen. The student knows "monitor" only as an old name for a computer
+        display. This one, the professor explains, is an old concurrency
+        primitive, designed to build locking into object-oriented programs
+        automatically. It is in an appendix because the book is about C and
+        POSIX threads, which have no monitors, and it is included at all for
+        historical reasons. History, says the student, is for old people
+        like the professor, who glares: "I can't wait until you take the final
+        exam..."</p>
+
+        <h3 id="h-monitors">Appendix D: monitors, deprecated</h3>
+
+        <p>The authors title the chapter <i>Monitors (Deprecated)</i>, and most
+        of its machinery reappears in chapter 30, which Part 11 covered. What it
+        adds is the history and the language-level form. The monitor was
+        described first by Per Brinch Hansen, in his 1973 book <i>Operating
+        System Principles</i>, and refined by Tony Hoare (CACM, 1974). The book's
+        reference note adds that Brinch Hansen "probably was the true inventor".
+        The idea arose as object-oriented programming was gaining ground, and
+        the book's account of the motive is brief: to blend concurrency into
+        object orientation gracefully. "Nothing more than that."</p>
+
+        <h3 id="h-ratchet-2">The ratchet: from a lock in a class to Mesa</h3>
+
+        <p>The appendix builds the monitor in this order, and its own example is
+        an account and then a bounded buffer. The four-move layout is this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-8">A class whose methods exclude each other</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>An account with a balance and two methods,
+              <code>deposit</code> and <code>withdraw</code>, each of which
+              updates the balance. Called by two threads at once, each is a
+              critical section with a race.</dd>
+              <dt>What breaks</dt>
+              <dd>Every method of every shared class needs the same lock-and-unlock
+              bracket, written by hand.</dd>
+              <dt>The fix</dt>
+              <dd>Declare the class a <b>monitor</b>. The monitor guarantees that
+              only one thread is active inside it at a time: calling any monitor
+              method implicitly acquires the <b>monitor lock</b>, and a thread
+              that cannot get it blocks until the thread inside leaves. The book
+              writes the class with a pretend <code>monitor</code> keyword, since
+              C++ has none, and then shows that a C++ class with one
+              <code>pthread_mutex_t</code>, locked at the start of each method and
+              unlocked at the end, does exactly the same.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">One lock for the whole object, so no two methods
+              ever run concurrently, whether they conflict or not.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-9">Waiting inside a monitor: condition variables, Hoare's way</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Mutual exclusion, which is not enough for a producer and a
+              consumer: one must sleep until the other changes something.</dd>
+              <dt>What breaks</dt>
+              <dd>A thread that sleeps while holding the monitor lock blocks
+              everyone, including the thread that would wake it.</dd>
+              <dt>The fix</dt>
+              <dd><b>Condition variables</b> inside the monitor, with
+              <code>wait()</code> and <code>signal()</code>. The bounded buffer,
+              which the book calls a modern paraphrase of Hoare's own, has two of
+              them, <code>empty</code> and <code>full</code>, and a counter,
+              <code>fullEntries</code>. The producer checks at line P0 whether
+              the buffer is full and, if so, waits on <code>empty</code> (P1). It then fills a slot,
+              advances <code>fill</code>, increments the count (P2 to P4), and
+              signals <code>full</code> (P5). The consumer mirrors it, lines C0 to
+              C6. Unlike a semaphore, which carries its own count, a condition
+              variable must be paired with explicit state such as
+              <code>fullEntries</code>. Under <b>Hoare semantics</b> ("yes, a
+              somewhat unfortunate name"), <code>signal()</code> runs the woken
+              thread immediately. The monitor lock passes straight to it, and it
+              runs until it blocks or leaves; the signaller resumes only
+              afterwards.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">An immediate hand-off of the processor and the
+              lock at every signal. That is easy to reason about and, it turned
+              out, hard to build.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-10">Theory meets practice: Mesa makes the signal a hint</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Hoare's semantics. Hoare was a theoretician, and the book notes
+              that he also invented quicksort (CACM, 1961).</dd>
+              <dt>What breaks</dt>
+              <dd>Butler Lampson and David Redell of Xerox PARC built monitors
+              into the concurrent language Mesa (CACM, 1980). They found Hoare's
+              semantics, though more amenable to proofs, hard to realize in a
+              real system. The book does not go through the reasons. It cites the
+              old saying instead, that in theory there is no difference between
+              theory and practice, but in practice there is, adding that only
+              practitioners say so, and that a theory person could no doubt prove
+              it false.</dd>
+              <dt>The fix</dt>
+              <dd>Make <code>signal()</code> a <b>hint</b>, in the sense of
+              Lampson's "Hints for Computer Systems Design" (1983), where a hint
+              is something often right but possibly wrong. One of that paper's
+              hints is to use hints. A signal moves one waiter from blocked to
+              runnable, but does not run it, and the signaller keeps the monitor
+              until it leaves and is descheduled. Then the race appears: the
+              condition can change between the signal and the moment the woken
+              thread runs (the trace below). The repair is two lines, P0 and C0,
+              changed from <code>if</code> to <code>while</code>; if a reader
+              remembers nothing else, the book says, it should be to "always
+              recheck the condition after being woken!" That is correct even under Hoare
+              semantics, where it costs one needless test, and the book says
+              virtually every system using condition variables today has Mesa
+              semantics.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Every waiter rechecks, and a woken thread may find
+              it has to sleep again.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-11">Signal wakes the wrong thread: broadcast</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Mesa monitors with <code>while</code>. Lampson and Redell's own
+              example is a memory allocator whose <code>allocate(size)</code>
+              waits while <code>size</code> exceeds the bytes available, and whose
+              <code>free</code> adds bytes back and signals.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing is free. One thread calls <code>allocate(20)</code> and
+              another <code>allocate(10)</code>, and both wait. A third frees 15
+              bytes and signals, which wakes the thread wanting 20. It rechecks,
+              finds 15, and waits again. The thread that could have used the 15
+              bytes is never woken.</dd>
+              <dt>The fix</dt>
+              <dd><code>broadcast()</code>, which wakes every waiter. Each
+              rechecks, so the thread wanting 10 takes it and the other waits
+              again. Under Mesa semantics broadcast is always correct, since
+              every waiter must recheck anyway. (Chapter 30 calls this a covering
+              condition; see <a href="11-condition-variables-and-semaphores.html#h-turn-4">Part&nbsp;11</a>.)</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The <b>thundering herd</b>: a broadcast may wake
+              hundreds of threads so that one can proceed, each paying a context
+              switch only to block again. So it should be used only when
+              needed.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">The race, under three rules</h3>
+
+          <p>The schedule is the book's Figures D.4 and D.6: consumer 1, then the
+          producer, then consumer 2, then consumer 1 again. The runs, with a
+          one-slot buffer, are this page's simulations of the four queues Lampson
+          and Redell describe: the ready queue, the monitor lock's queue, and one
+          queue for each condition variable, <code>empty</code> and
+          <code>full</code>. The <code>fullEntries</code> count is FE.</p>
+
+          <ol>
+            <li><b>Mesa, with <code>if</code>.</b> Con1 finds FE 0 (C0) and waits
+            on <code>full</code> (C1). The producer fills the slot (P2 to P4,
+            FE <span class="val">1</span>) and signals (P5), which moves Con1 to
+            the ready queue but does not run it. Con2 now enters, finds FE 1,
+            consumes (C2 to C4, FE <span class="val">0</span>) and returns. Con1
+            finally runs, returns from <code>wait()</code> and goes straight on to
+            C2, consuming from an empty buffer. Its decrement takes FE to
+            <span class="val">&minus;1</span>.</li>
+            <li><b>Mesa, with <code>while</code>.</b> The same schedule to the
+            same point. Con1 runs, rechecks at C0, finds FE
+            <span class="val">0</span>, and goes back to waiting on
+            <code>full</code> (C1): the book's Figure D.6, ending at its time step
+            17. One item produced, one consumed, by Con2, and nothing
+            corrupted.</li>
+            <li><b>Hoare, with <code>if</code>.</b> The producer's signal at P5
+            hands the monitor to Con1 at once. Con1 consumes the item (FE
+            <span class="val">0</span>) and leaves, and only then does the
+            producer return from <code>produce()</code>. Con2 arrives to find FE
+            0 and waits. The <code>if</code> was safe, because nothing could run
+            between the signal and the waiter.</li>
+          </ol>
+
+          <p>The difference between the second and third runs is who consumed
+          the item. Under Mesa the latecomer can overtake the waiter, so the
+          waiter must check again. The book's conclusion from its queue trace is
+          that Mesa semantics are simply what the natural implementation
+          produces, the one in which a signal just puts a thread on the ready
+          queue. The figure that tabulates
+          the first run bears a caption naming Hoare semantics (see Notes).</p>
+        </div>
+
+        <h3 id="h-java">Monitors in C++ and Java</h3>
+
+        <p>A monitor can implement a semaphore. The class holds the value
+        <code>s</code>. Its <code>wait()</code> loops on a condition variable
+        while <code>s</code> is zero or less, then decrements it. Its
+        <code>post()</code> increments <code>s</code> and signals. Initialised to
+        1, it is a binary semaphore, which is a lock. Chapter 31 built a
+        semaphore from a lock and a condition variable by hand
+        (<a href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>);
+        the monitor version is the same idea with the lock implicit.</p>
+
+        <p>C++ has no monitors, so the producer and consumer are written as an
+        ordinary class with an explicit <code>pthread_mutex_t</code>, named
+        "monitor", taken at the top of each method and released at the bottom,
+        and with POSIX condition variables. The difference that matters is that
+        <code>pthread_cond_wait()</code> takes the lock as an argument, because
+        it must release the lock when the thread sleeps and reacquire it before
+        returning. Inside a real monitor that happens implicitly.</p>
+
+        <p>Java's designers thought monitors a graceful way to put
+        synchronization into a language, and adopted them as
+        <b>synchronized methods</b>. The book's example, from Sun's own
+        documentation, is a counter class with <code>increment</code>,
+        <code>decrement</code> and <code>value</code>, all marked
+        <code>synchronized</code>, so only one thread at a time can touch the
+        count. Original Java also gave every synchronized class one condition
+        variable, used through <code>wait()</code> and <code>notify()</code>
+        (notify being another name for signal), and no way to have a second. The
+        producer and consumer need two. With one, and a one-slot buffer, the
+        appendix's scenario goes wrong. Two consumers wait. A producer fills the
+        slot, wakes one consumer, tries to produce again, and waits. The woken
+        consumer empties the slot and notifies, and the one condition variable
+        may hand that wake-up to the other consumer, not to the producer.
+        Replayed with a first-in, first-out wait queue (this page's choice), it
+        does: the second consumer rechecks and sleeps. The first comes back for
+        more and sleeps. The producer is asleep, and all three wait for ever with
+        the buffer empty. <code>notifyAll()</code> wakes everyone, so the
+        producer runs and the consumer sleeps again, at the thundering herd's
+        price. Java later added an explicit Condition, so that a lock can have
+        more than one. The summary repeats the lesson that matters: a signal is
+        just a hint, and it is up to the woken thread to make sure the
+        conditions are right.</p>
+
+        <h3 id="h-dialogue-labs">Appendix E: a dialogue on labs</h3>
+
+        <p>"Is this our final dialogue?" the student asks, and the professor
+        hopes so. This one is about projects, real programming in place of all
+        the talking and reading, which the professor calls "The real way to
+        learn!" The student asks why it comes
+        at the end. The professor hopes readers look at it throughout the course,
+        and says that if they don't, they are really missing something. There
+        are two kinds. <b>Systems programming</b> projects are done in C on Linux
+        machines, and are the kind of hacking a graduate may well have to do in
+        the real world. <b>xv6</b> projects take place inside a real kernel, a small
+        teaching kernel from MIT, a port of an old version of UNIX to Intel
+        x86. Instead of writing code that uses the kernel, the student
+        rewrites parts of it. Some classes do only systems programming, some
+        only xv6, and some start with one and end with the other, at the
+        professor's choice. The student points out that students take four or
+        five courses, not just this one, and sighs that professors have all the
+        control. Hardly, says the professor: the little control professors have
+        is one of the fun parts of the job, and no professor chooses assignments
+        lightly. Then the professor mentions a short tutorial on the UNIX and C
+        environment.</p>
+
+        <h3 id="h-tutorial">Appendix F: the C and UNIX tutorial</h3>
+
+        <p>The tutorial calls itself brief and not comprehensive, and opens with
+        its advice: to become an expert programmer, know your tools, know your
+        libraries and know your documentation. For C the tools are
+        <code>gcc</code>, <code>gdb</code> and perhaps <code>ld</code>; most of
+        the library is <code>libc</code>, linked into every program; and the
+        documentation starts with the man pages.</p>
+
+        <p><b>A program.</b> The first example is the usual hello-world in a
+        file <code>hw.c</code>. Unlike Java, C does not tie a file's name to its
+        contents. <code>#include &lt;stdio.h&gt;</code> tells the preprocessor,
+        <code>cpp</code>, to paste that file in at that spot, looking in
+        <code>/usr/include</code> by default, and the header prototypes
+        <code>printf()</code>. <code>main</code> returns an
+        <code>int</code> and receives <code>argc</code>, the number of
+        command-line arguments, and <code>argv</code>, an array of pointers to
+        each word, ending in a null pointer. Its return value goes back to the
+        shell, where a script can test it (in <code>csh</code> and
+        <code>tcsh</code>, in the <code>status</code> variable).</p>
+
+        <p><b>Compiling.</b> <code>gcc</code> is not itself the compiler but a
+        <b>compiler driver</b>, coordinating four or five steps: <code>cpp</code>,
+        a source-to-source translator; <code>cc1</code>, which turns C into
+        assembly for the host machine; the assembler <code>as</code>, which makes
+        object code; and the linker <code>ld</code>, which makes the executable,
+        by default <code>a.out</code>. Run as <code>./a.out</code>, it gets
+        <code>argc</code> 1, <code>argv[0]</code> "./a.out" and
+        <code>argv[1]</code> null. The useful flags are <code>-o</code> to name
+        the output, <code>-g</code> for debugging, <code>-O</code> for
+        optimization, and <code>-Wall</code> for many more warnings, to be used
+        always and acted on rather than ignored.</p>
+
+        <p><b>Libraries.</b> To find the header a routine needs, read its man
+        page. <code>man fork</code> says <code>unistd.h</code>; a footnote notes
+        that <code>fork()</code> is a system call, and that the C library
+        provides a wrapper for each system call that simply traps into the OS.
+        Some routines are not in <code>libc</code>. The man page for
+        <code>tan</code> says to include <code>math.h</code> and to "Link with
+        -lm". Libraries come <b>statically linked</b> (<code>.a</code>, copied
+        into the executable, making it bigger) or <b>dynamically linked</b>
+        (<code>.so</code>, referenced by the executable and linked in by the
+        loader at run time, saving disk space and letting programs share library
+        code and data in memory). Some people prefer static libraries for the
+        slight run-time cost dynamic linking carries. The math library exists as both,
+        <code>/usr/lib/libm.a</code> and <code>/usr/lib/libm.so</code>.
+        <code>-lXXX</code> makes the linker look for <code>libXXX.so</code> and
+        then <code>libXXX.a</code>, probably in that order, the tutorial
+        thinks. It leaves the flag that forces the static version for the reader
+        to find; gcc's manual gives it as <code>-static</code>. <code>-I</code> adds a directory to search for
+        headers and belongs on compile lines; <code>-L</code> adds one to search
+        for libraries and belongs on the link line.</p>
+
+        <p><b>Separate compilation and make.</b> A large program is compiled one
+        file at a time with <code>-c</code>, producing object files such as
+        <code>hw.o</code> and <code>helper.o</code>, and then linked; only
+        changed files need recompiling. The program <code>make</code> manages
+        this from a <b>Makefile</b> of rules, each a <i>target</i>, its
+        <i>prerequisites</i>, and the <i>commands</i> that build it. Every
+        command line must begin with a tab character; spaces produce an obscure
+        error. A target is usually a file but can be an action, such as
+        <code>clean</code>, which has no prerequisites and so always runs. The
+        mechanism is a timestamp comparison: a target is rebuilt if it does not
+        exist or if any prerequisite has been modified more recently. On the
+        tutorial's example, where <code>hw</code> needs <code>hw.o</code> and
+        <code>helper.o</code> and each object needs its source, this page
+        simulated the rule. From scratch, make builds <code>hw.o</code>,
+        <code>helper.o</code> and then <code>hw</code>. Run again, it does
+        nothing. After an edit to <code>helper.c</code>, it rebuilds only
+        <code>helper.o</code> and <code>hw</code>. A second version of the
+        Makefile uses variables, a list of sources, the target's name, compiler,
+        flags and libraries, derives the object list from the sources, and
+        replaces the per-file rules with one pattern rule for turning any
+        <code>.c</code> into a <code>.o</code>. The tutorial notes that GNU
+        make, <code>gmake</code>, is the same program as <code>make</code> on
+        Linux, and points to <code>makedepend</code> for working out
+        prerequisites in big programs.</p>
+
+        <p><b>Debugging.</b> The example bug dereferences a null pointer to a
+        one-field struct. Compile with <code>-g</code> and without
+        <code>-O</code>, which can confuse the debugger. In <code>gdb</code>,
+        <code>run</code> stops at the segmentation fault and names the line;
+        <code>print p</code> shows the pointer is 0x0; <code>break main</code>
+        stops at the start, and <code>next</code> or <code>step</code> advance a
+        line at a time. <code>gdb</code> can also examine the core file left by a
+        crash, or attach to a running program. The alternative, thinking really
+        hard, sometimes works and often does not, for want of
+        information.</p>
+
+        <p><b>Documentation.</b> Man pages are divided into sections, and
+        <code>man</code> returns the lowest-numbered match. So <code>man
+        kill</code> gives the command in section 1, not the system call
+        <code>kill(2)</code>, and <code>man -a kill</code> cycles through every
+        page of that name. A page's SYNOPSIS gives headers and arguments; its
+        RETURN VALUES section says what signals failure, usually −1 with the
+        global <code>errno</code> set, explained under ERRORS. To find a structure
+        such as <code>struct timeval</code> that a man page does not spell out,
+        <code>grep</code> through <code>/usr/include</code>, or better, run
+        <code>gcc -E</code> on a file that includes the header and read the
+        preprocessed result. Or search the web, which the tutorial thinks
+        better still. Info pages, through <code>info</code> or Meta-x info in
+        Emacs ("the preferred editor of hackers"), go deeper. The reading list
+        is Kernighan and Ritchie's <i>The C Programming Language</i>; Oram and
+        Talbott's <i>Managing Projects with make</i>; Stallman and Pesch's
+        <i>Debugging with GDB</i>; Stevens and Rago's <i>Advanced Programming in
+        the UNIX Environment</i>; and Van der Linden's <i>Expert C
+        Programming</i>, which the tutorial admits is the source of many of its
+        own tips, along with a general recommendation of O'Reilly books.</p>
+
+        <h3 id="h-projects">Appendix G: the systems projects</h3>
+
+        <p>Both lists open with a note that the projects are moving to the
+        authors' <a href="https://github.com/remzi-arpacidusseau/ostep-projects">ostep-projects</a>
+        repository on GitHub, with descriptions and a simple testing framework.
+        The systems list (G) describes the authors' own course: about six or
+        seven projects in a 15-week semester, one every two weeks or so, the first
+        few done alone and the last few in pairs. The outline stays the same each
+        semester but the details change, to keep it interesting and to make
+        "sharing" code between semesters harder, and they check for it with Alex
+        Aiken's Moss. Demos are fun to grade but slow; automated test scripts are
+        quicker but must be written with care to reach the interesting corner
+        cases, and the authors offer to share theirs.</p>
+
+        <p>The eight systems projects: <b>G.1</b>, an introduction, some variant
+        of the <code>sort</code> utility, on text or binary data, to learn some
+        system calls and their error codes. <b>G.2</b>, a UNIX shell, to learn
+        process management and how pipes and redirection work, with variants
+        such as a redirection symbol that also compresses the output with gzip,
+        or a batch mode run under different scheduling disciplines. <b>G.3</b>, a
+        memory-allocation library with its own names for <code>malloc</code> and
+        <code>free</code>, getting memory with <code>mmap()</code> and managing a
+        free list, as best fit, worst fit, buddy or another. <b>G.4</b>,
+        thread-safe lists, hash tables and harder structures, measuring
+        coarse-grained against fine-grained locking. <b>G.5</b>, a concurrent web
+        server with a fixed-size thread pool fed by a producer–consumer bounded
+        buffer, with scheduling policies as variants. <b>G.6</b>, a file-system
+        checker for images made with Linux's <code>debugfs</code>, harder if it
+        must also fix what it finds, with variants on pointers, link counts and
+        indirect blocks. <b>G.7</b>, a defragmenter, given images with known
+        fragmentation, writing out a new image with files laid out sequentially.
+        <b>G.8</b>, a concurrent file server with an NFS-like protocol of
+        lookups, reads, writes and stats, storing its files in one disk image
+        held in a file.</p>
+
+        <h3 id="h-xv6">Appendix H: the xv6 projects</h3>
+
+        <p>The xv6 list (H) is usually done in pairs, except perhaps the first
+        couple, which makes "the hard task of staring at the kernel a little
+        easier". <b>H.1</b> adds a system call, for instance one counting how
+        many system calls have been made, to learn how a call actually happens.
+        <b>H.2</b> replaces round robin with a lottery scheduler or a multi-level
+        feedback queue, with the addendum of returning a process's exit status
+        through <code>wait()</code>. <b>H.3</b> adds a call that translates a
+        virtual address to a physical one, or makes a null-pointer dereference
+        fault. <b>H.4</b> adds a lightweight <code>vfork()</code> with
+        copy-on-write mappings. <b>H.5</b> adds memory-mapped files, from lazy
+        page-in of an executable's code to a full <code>mmap()</code>.
+        <b>H.6</b> adds kernel threads through a <code>clone()</code> call that
+        shares the address space, plus a small thread library with locks, and
+        <b>H.7</b> grows that into a full library with spin locks, locks that
+        sleep, and condition variables. <b>H.8</b> stores extents (pointer and
+        length) in the inodes of files of a new type, EXTENT. <b>H.9</b> turns
+        xv6's file system into the Fast File System, with a new
+        <code>mkfs</code>, block groups, a new allocation policy and the
+        large-file exception. <b>H.10</b> adds journaling: each write to a file
+        batches its dirtied blocks into a record in an on-disk log, and only
+        then updates them in place, with crash points inserted to show the file
+        system always recovers to a consistent state. <b>H.11</b> is a checker for the
+        xv6 file system.</p>
+
+        <h3 id="h-placed">The projects, placed</h3>
+
+        <p>The appendices list the projects in course order. The table below is
+        this page's, placing each against the piece it exercises and the part of
+        this readthrough that carries its machinery.</p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>The projects, placed against the three pieces (this page's mapping)</caption>
+            <thead>
+              <tr><th scope="col">Piece</th><th scope="col">Systems projects, on Linux (G)</th><th scope="col">xv6 projects, in the kernel (H)</th><th scope="col">Machinery in</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Virtualization</th><td>G.2 shell, G.3 allocator</td><td>H.1 system call, H.2 scheduler, H.3 translation, H.4 copy-on-write, H.5 mmap</td><td><a href="02-the-process.html">Parts 2</a>–<a href="08-complete-vm-systems.html">8</a></td></tr>
+              <tr><th scope="row">Concurrency</th><td>G.4 locked structures, G.5 web server</td><td>H.6 kernel threads, H.7 thread library</td><td><a href="09-threads-and-races.html">Parts 9</a>–<a href="11-condition-variables-and-semaphores.html">11</a></td></tr>
+              <tr><th scope="row">Persistence</th><td>G.1 sort (file system calls), G.6 checker, G.7 defragmenter, G.8 file server</td><td>H.8 extents, H.9 FFS, H.10 journaling, H.11 checker</td><td><a href="15-files-and-directories.html">Parts 15</a>–<a href="17-crash-consistency.html">17</a>, <a href="21-nfs-and-afs.html">21</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The table shows something the appendices leave unsaid: neither list has
+        a project on RAID, log-structured storage, flash or data integrity,
+        and only G.8 touches distribution. The projects stay with the core
+        mechanism of each piece.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>The appendices' mechanisms, and what each is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">OS at reduced privilege, traps to the monitor</th><td class="currency">a trap per privileged operation</td><td>Always: it is what keeps the monitor in control</td></tr>
+              <tr><th scope="row">Forwarded system calls</th><td class="currency">five steps where there were three</td><td>Unmodified OSes must run</td></tr>
+              <tr><th scope="row">Machine memory under physical memory</th><td class="currency">three monitor entries per TLB miss</td><td>Several OSes share one memory</td></tr>
+              <tr><th scope="row">Software TLB (Disco)</th><td class="currency">a table in the monitor</td><td>Mappings are reused, as they usually are</td></tr>
+              <tr><th scope="row">Shadow page tables</th><td class="currency">tracking every page-table change</td><td>The hardware walks page tables itself</td></tr>
+              <tr><th scope="row">Para-virtualization</th><td class="currency">a modified OS; less transparency</td><td>The OS can be changed</td></tr>
+              <tr><th scope="row">Monitor lock</th><td class="currency">one lock per object</td><td>Methods are short or mostly conflict</td></tr>
+              <tr><th scope="row">Mesa signal, <code>while</code> recheck</th><td class="currency">a retest per wakeup</td><td>Always: it is correct under both semantics</td></tr>
+              <tr><th scope="row">Broadcast</th><td class="currency">a thundering herd of context switches</td><td>The signaller cannot know whom to wake</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two halves of the appendices make the same move at different
+        levels. The monitor beneath the OS works because privileged operations
+        trap, so it can interpose without the OS's help, and its costs are the
+        traps. The monitor inside the language works because the lock is taken
+        on every entry without the programmer's help, and its costs come from
+        what that one lock and one signal cannot know.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The appendices are the book at its most relaxed. The dialogues are
+        nearly all banter, about age, final exams and who has the control. The
+        VMM chapter is enthusiastic, with "a funny position" and a monitor that
+        "plays its trick", and is candid about what it leaves for a chapter not
+        yet written. The monitors chapter marks itself deprecated in its title
+        and laughs at Hoare semantics' name. The tutorial's advice and the
+        projects' grading notes are the authors talking as teachers, with Moss
+        on hand for "sharing" in scare quotes.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The control flows are established: each step follows from who holds
+        privilege, and this page's replay of the TLB miss and the system call
+        reproduces the chapter's tables. The performance claims are cited, not
+        shown. That system calls and TLB misses get slower, that the software TLB
+        helps, and that para-virtualization comes close to native speed rest on
+        Disco and Xen, with no figures given in the chapter. The history, IBM and
+        the revival at Stanford, is asserted briefly. The monitors chapter shows
+        its central point by a trace, which this page reran. Its "virtually any
+        system today" uses Mesa semantics, and its credit to Brinch Hansen as the
+        probable true inventor, are the authors' word. The tutorial and the
+        project lists assert practice, not results.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The chapter yet to be written.</b> The hardware support the
+        chapter defers arrived as Intel's VT-x and AMD's AMD-V in the mid-2000s.
+        Adams and Agesen, whose paper the book cites, found that this first
+        generation often ran slower than VMware's binary translation, chiefly
+        because it did nothing for the MMU. The second generation did: nested
+        paging, AMD's Rapid Virtualization Indexing on its Barcelona Opterons and
+        Intel's Extended Page Tables from Nehalem on, walks both layers of
+        figure 1 in hardware and makes shadow page tables unnecessary. Version
+        1.10 still promises that chapter.</p>
+        <p><b>Too much memory.</b> The question the chapter leaves open has a
+        well-known answer from VMware: Waldspurger's "Memory Resource Management
+        in VMware ESX Server" (OSDI 2002) introduced <b>ballooning</b>. A driver
+        inside the guest allocates and pins guest pages on the monitor's
+        instruction, so the guest's own memory manager decides what to give up,
+        and the monitor reclaims the machine pages beneath them. It is the
+        information gap crossed in the para-virtual direction, by a small
+        cooperative component rather than a modified OS.</p>
+        <p><b>A caption that says the opposite.</b> Figure D.4, the timeline
+        where consumer 2 takes the item and consumer 1 reads an empty buffer, is
+        captioned "Why the Code doesn't work with Hoare Semantics". The text
+        around it, and the trace above, show the failure under Mesa semantics;
+        under Hoare's, that code works.</p>
+        <p><b>Dated details.</b> MIT no longer maintains the x86 xv6 the labs
+        describe and has moved it to RISC-V
+        (<a href="https://github.com/mit-pdos/xv6-riscv">xv6-riscv</a>). Java's
+        explicit Condition is an interface, <code>java.util.concurrent.locks.Condition</code>,
+        added in Java 5; the appendix calls it a class and cites the J2SE 1.5.0
+        documentation.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A virtual machine monitor is limited direct execution one layer down.
+        The OS runs at reduced privilege, and every privileged act, from
+        installing handlers to writing the TLB or returning from a trap, traps
+        into the monitor. The monitor forwards traps to the OS's recorded
+        handlers and puts machine frames under the OS's physical ones, paying
+        three entries per TLB miss. Disco's software TLB cuts that to one, and
+        shadow tables serve hardware-walked TLBs. The information gap is crossed
+        by inference or by para-virtualization. A monitor in the concurrency
+        sense is a class with an implicit lock and condition variables. Hoare's
+        signal hands over at once; Mesa's is a hint, so waiters recheck in a
+        <code>while</code> and broadcast covers the cases signal cannot. The
+        labs are where the book expects its readers to learn by building, in C
+        on Linux or inside xv6. This is the readthrough's last part;
+        <a href="afterword.html">the afterword</a> gathers what the site makes of
+        the book as a whole.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="21-nfs-and-afs.html"><span class="dir">Previous</span><span class="lbl">Part 21 · NFS and AFS</span></a>
+      <a rel="next" href="afterword.html"><span class="dir">Next</span><span class="lbl">Afterword</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

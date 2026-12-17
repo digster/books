@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 19 · Data integrity — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 45–46 of Operating Systems: Three Easy Pieces: how disks really fail (latent sector errors, silent corruption, misdirected and lost writes), and every protection technique the chapter describes placed on what it catches, what space it costs and what time it costs; XOR, addition, Fletcher and CRC checksums compared on the book's own bytes; and the summary dialogue on persistence.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 19 of 22</span><span>terrain</span><span>covers chapters 45–46</span><span>~19 min</span>
+      </p>
+
+      <h1 id="h-title">Data integrity: what a disk can get wrong, and what each defence catches</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 14 assumed a disk either works or is gone, and Part 17 assumed
+        what reaches the disk is what was written. This part drops both
+        assumptions. Disks also fail one block at a time, and sometimes return
+        the wrong data without complaint. The defences form a landscape, ordered
+        by how subtle a fault each one can see. The part closes the persistence
+        piece with its summary dialogue. <em>Assumes Parts 14 and 17.</em></p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-faults">Chapter 45: how disks really fail</a></li>
+            <li><a href="#h-axes">The axes</a></li>
+            <li><a href="#h-items">The defences, placed</a></li>
+            <li><a href="#h-trace">The trace: four checksums, one block</a></li>
+            <li><a href="#h-code">The checksums, in code</a></li>
+            <li><a href="#h-trace-2">The trace: which check catches which fault</a></li>
+            <li><a href="#h-dialogue">Chapter 46: the summary dialogue</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-faults">Chapter 45: how disks really fail</h3>
+
+        <p>The crux asks how a storage system can make sure that what it returns
+        is what was stored, cheaply in space and time. This is <b>data
+        integrity</b>, or data protection. Early RAID assumed the
+        <b>fail-stop</b> model: a disk works entirely or fails entirely, and the
+        failure is obvious. Lakshmi Bairavasundaram and colleagues' studies (2007,
+        2008) found disks that seem to work but cannot correctly access particular
+        blocks. Prabhakaran and colleagues (2005) named this the
+        <b>fail-partial</b> model. A whole disk can still fail, and a working disk
+        can also fail on single blocks in two ways.</p>
+
+        <p>A <b>latent sector error</b> (LSE) is a damaged sector. A head crash
+        (which should not happen in normal operation) can scar the surface, or a
+        cosmic ray can flip bits. The drive's internal <b>error-correcting
+        codes</b> (ECC) notice, fix what they can, and otherwise return an error
+        on reads. That makes an LSE a <b>non-silent</b> partial fault.
+        <b>Block corruption</b> is worse, because the disk does not know. Buggy
+        firmware may write a block to the wrong place, where its ECC is perfectly
+        valid. A faulty bus may deliver corrupted data, which the disk then
+        dutifully stores. The disk returns such a block as if nothing were wrong,
+        a <b>silent</b> partial fault.</p>
+
+        <p>How common are they? Over about three years and 1.5 million drives,
+        the share of drives with at least one LSE was 9.40% among "cheap" drives
+        (usually SATA) and 1.40% among "costly" ones (SCSI or Fibre Channel). For
+        corruption the shares were 0.50% and 0.05%. Better drives help, by
+        roughly an order of magnitude (this page computes 6.7 times for LSEs and
+        10 for corruption), but not enough to ignore either. Some further
+        findings from the studies, as the book lists them. Costly drives with
+        more than one LSE are as likely as cheap ones to develop more. Error
+        rates rise in a drive's second year. LSEs grow with disk size, most
+        affected disks have fewer than 50, and LSEs cluster in space and time.
+        Most were found by <b>scrubbing</b>. Corruption varies greatly between
+        drive models of the same class, depends little on workload or size, comes
+        a few at a time, is not independent across the disks of a RAID, and
+        correlates only weakly with LSEs. Later in the chapter come two more
+        failure modes: <b>misdirected writes</b> and <b>lost writes</b>.</p>
+
+        <h3 id="h-axes">The axes</h3>
+
+        <p>The book organises its defences by fault: redundancy for LSEs,
+        checksums for corruption, a physical identifier for misdirected writes,
+        write-verify or checksums stored elsewhere for lost writes, then
+        scrubbing, then the overheads. For the checksum functions themselves it
+        names two axes of its own, <b>strength</b> and <b>speed</b>. The three axes
+        below are this page's, built from the book's sequence of faults and its
+        closing section on space and time overheads. They let every defence be
+        compared at once.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">What it catches</span>
+            <p>A ladder of faults, each one able to pass every check suited to
+            the step below. From <b>errors the disk reports</b> (LSEs), to
+            <b>changed contents</b> (corruption), to <b>right contents in the
+            wrong place</b> (misdirected writes), to <b>right contents in the
+            right place, but stale</b> (lost writes). Each step up means the bad
+            block gets more things right, so the check needs more context to
+            catch it.</p>
+          </li>
+          <li>
+            <span class="axis-name">Space it costs</span>
+            <p>From <b>nothing</b>, to <b>bytes per block</b> (an 8-byte checksum
+            per 4 KB block is 0.19%, which this page computes as 0.195%), to
+            <b>whole disks</b> of redundancy.</p>
+          </li>
+          <li>
+            <span class="axis-name">Time it costs</span>
+            <p>From <b>nothing on the common path</b>, to <b>CPU per block</b>
+            computing checksums, to <b>extra I/O on every write</b>, to
+            <b>background I/O</b> reading everything.</p>
+          </li>
+        </ol>
+
+        <h3 id="h-items">The defences, placed</h3>
+
+        <p>Each defence the chapter describes, on every axis. Whether a defence
+        detects a fault or repairs it is noted too. Only redundancy repairs;
+        everything else detects, and then needs redundancy to recover.</p>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>Every defence in chapter 45 on every axis</caption>
+            <thead>
+              <tr>
+                <th scope="col">Defence</th>
+                <th scope="col">Catches up to</th>
+                <th scope="col">Space</th>
+                <th scope="col">Time</th>
+                <th scope="col">Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Mirror or parity</th><td><span class="placement">reported errors</span> (repairs them)</td><td><span class="placement">disks</span> a copy or parity</td><td><span class="placement">per write</span> (Part 14)</td><td>repair</td></tr>
+              <tr><th scope="row">Double parity (RAID-DP)</th><td><span class="placement">reported errors</span> during a rebuild</td><td><span class="placement">+1 disk</span></td><td><span class="placement">per write</span> a second parity</td><td>repair</td></tr>
+              <tr><th scope="row">Checksum per block</th><td><span class="placement">changed contents</span></td><td><span class="placement">bytes</span> 8 per block</td><td><span class="placement">CPU</span> per read and write</td><td>detect</td></tr>
+              <tr><th scope="row">Checksum + physical ID</th><td><span class="placement">wrong place</span></td><td><span class="placement">bytes</span> a few more</td><td><span class="placement">CPU</span></td><td>detect</td></tr>
+              <tr><th scope="row">Write verify</th><td><span class="placement">stale</span></td><td><span class="placement">none</span></td><td><span class="placement">I/O</span> a read per write</td><td>detect</td></tr>
+              <tr><th scope="row">Checksum in the parent (ZFS)</th><td><span class="placement">stale</span> unless both writes lost</td><td><span class="placement">bytes</span> per pointer</td><td><span class="placement">CPU</span> and parent updates</td><td>detect</td></tr>
+              <tr><th scope="row">Scrubbing</th><td><span class="placement">whatever its checks catch</span>, on cold data</td><td><span class="placement">none</span></td><td><span class="placement">background</span> nightly or weekly</td><td>find early</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 id="h-item-1">Redundancy, for latent sector errors</h4>
+
+        <p>LSEs are the easy case, because the disk reports them. A system reading
+        a block that returns an error uses whatever redundancy it has: the other
+        copy in a mirror, or reconstruction from the rest of the parity group in
+        RAID-4 or RAID-5. The one hard case comes in combination. When a whole disk
+        fails, rebuilding it, say onto a hot spare, reads every other disk in the
+        group. An LSE on any of them means a block that cannot be rebuilt. Hence
+        <b>RAID-DP</b>, NetApp's arrangement with the equivalent of two parity
+        disks (Corbett and colleagues' row-diagonal parity, 2004). The second
+        parity rebuilds a block whose LSE turns up during reconstruction.
+        Maintaining two parity blocks per stripe costs more on writes, which the
+        log-structured nature of NetApp's WAFL file system often hides. The cost
+        that remains is space, an extra disk. Placed: reported errors, repaired; a
+        disk or more of space; time on every write.</p>
+
+        <h4 id="h-item-2">Checksums, for corruption</h4>
+
+        <p>Silent corruption has to be <em>detected</em> before redundancy can
+        help, and the tool is the <b>checksum</b>. It is a function over a block,
+        say 4 KB, giving a small summary, say 4 or 8 bytes, stored with the data
+        and compared on every read. The functions differ in strength and speed,
+        and a tip names the rule: there is no such thing as a free lunch
+        (TNSTAAFL), after the diners that advertised a "free" lunch you could only get by
+        buying drinks.
+        <b>XOR</b> over each 4-byte word is simple but misses two changes in the
+        same bit position. <b>Addition</b>, in two's complement ignoring overflow,
+        is fast but blind to data being shifted. <b>Fletcher's checksum</b>, after
+        John G. Fletcher (1982), keeps two running sums, <i>s1</i> = (<i>s1</i> +
+        <i>d<sub>i</sub></i>) mod 255 and <i>s2</i> = (<i>s2</i> + <i>s1</i>) mod
+        255. It catches all single- and double-bit errors and many bursts, and is
+        almost as strong as a <b>cyclic redundancy check</b> (CRC). A CRC treats
+        the block as one large binary number and takes its remainder on division
+        by an agreed value. It computes efficiently, which is why networks use it.
+        No checksum is perfect. A 4 KB block summarised in 8 bytes must share its
+        checksum with other blocks, a <b>collision</b>. A good function makes
+        collisions unlikely while staying cheap.</p>
+
+        <p>Where to keep them? Ideally beside each block, and some drives are
+        formatted with <b>520-byte sectors</b> to hold 8 extra bytes per sector.
+        Otherwise the file system packs <i>n</i> checksums into one sector,
+        followed by the <i>n</i> blocks they cover. That works on any disk, but
+        overwriting one block then takes a read of the checksum sector and two
+        writes, against one write when the checksum sits in the sector. On every
+        read, the client computes a checksum (<i>C</i><sub>c</sub>) and compares it
+        with the stored one (<i>C</i><sub>s</sub>). If they match, the data is
+        probably intact. If not, use a redundant copy, or return an error:
+        detection is "not a magic bullet". Placed: changed contents, detected;
+        bytes per block; CPU on every access, and an extra read and write with
+        packed layouts.</p>
+
+        <h4 id="h-item-3">A physical identifier, for misdirected writes</h4>
+
+        <p>A <b>misdirected write</b> puts correct data in the wrong place. A disk
+        or RAID controller writes block <i>D<sub>x</sub></i> to address
+        <i>y</i>, or to the right address on the wrong disk. The block at
+        <i>y</i> then carries <i>D<sub>x</sub></i> with <i>D<sub>x</sub></i>'s own
+        valid checksum, which passes. The fix is to store, with each checksum, the
+        <b>physical identity</b> it belongs to, disk number and block offset.
+        Reading block 4 of disk 10 and finding "disk 10, block 4" confirms it;
+        anything else is a misdirected write. The redundancy is deliberate:
+        "redundancy is the key to error detection". Placed: wrong place,
+        detected; a few more bytes; negligible extra time.</p>
+
+        <h4 id="h-item-4">Write verify, or a checksum one level up, for lost writes</h4>
+
+        <p>A <b>lost write</b> is reported complete but never reaches the medium.
+        The old block remains, with its old checksum and its correct physical
+        identity, so nothing stored with the block can object. The classic
+        answer (Bartlett and Spainhower, 2004) is <b>write verify</b>, or
+        read-after-write: read the block back at once. It works and doubles the
+        I/O of every write. The alternative is to store the checksum somewhere
+        written at the same time but elsewhere. Sun's ZFS keeps, in each inode and
+        indirect block, a checksum of every block it points to. A lost data write
+        then disagrees with its parent's checksum, and only if the parent's write
+        is lost too does the scheme fail, "unlikely (but unfortunately,
+        possible!)". Placed: stale contents, detected; a few bytes per pointer, or
+        nothing; a read per write, or the cost of updating parents.</p>
+
+        <h4 id="h-item-5">Scrubbing, for data nobody reads</h4>
+
+        <p>Checksums are checked when data is read, and most data is rarely read.
+        Left alone, bit rot could eventually reach every copy of a block.
+        <b>Disk scrubbing</b> reads every block periodically, typically nightly or
+        weekly, and checks it, so damage is found while a good copy remains. The
+        studies above found most LSEs this way. Placed: whatever the system's
+        checks catch, extended to cold data; no space; background I/O.</p>
+
+        <p>The chapter's accounting of <b>overheads</b> adds detail. Space on
+        disk is small (0.19%). Space in memory is brief, unless checksums are kept
+        in memory to guard against memory corruption too (Zhang and colleagues,
+        2013). Time is more noticeable: computing a checksum on every write and
+        every read. Many systems, network stacks included, fold the checksum into
+        a copy they must make anyway, such as from the page cache to a user
+        buffer. Extra I/O comes from checksums stored apart from data, and from
+        scrubbing, best scheduled "in the middle of the night, when most (not
+        all!) productive workers have gone to bed". The summary ends on new
+        devices bringing new failure modes: "Time will tell. Or it won't."</p>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Four checksums of one 16-byte block</h3>
+
+          <p>The block is the book's: 16 bytes, in hexadecimal
+          <code>365e c4cd ba14 8a92 ecef 2c3a 40be f666</code>, taken as four 4-byte
+          words. The book computes only the XOR. This page computed all four
+          functions and two corruptions, using the code below.</p>
+
+          <ol>
+            <li><b>XOR</b> of the four words, column by column:
+            <span class="val">0x201b9403</span>, the book's result.</li>
+            <li><b>Addition</b> of the four words, overflow ignored:
+            <span class="val">0x1e2171ff</span>. <b>Fletcher</b> over the 16 bytes:
+            <i>s1</i> = <span class="val">178</span>, <i>s2</i> =
+            <span class="val">4</span>. <b>CRC-32</b>:
+            <span class="val">0x314ca7a8</span>.</li>
+            <li><b>Corruption 1: the words reordered</b>, as a shifted or
+            misassembled block might be. XOR and addition are unchanged, because
+            both ignore order: <span class="val">missed</span>. Fletcher's second
+            sum weights each byte by its position, and CRC divides the whole bit
+            string, so both change: <span class="val">caught</span>.</li>
+            <li><b>Corruption 2: the lowest bit flipped in two words</b>, in byte 3
+            (0xcd, bit 1 → 0) and byte 7 (0x92, bit 0 → 1). XOR misses it, as
+            the book warns for two changes in one bit position. Addition misses it
+            too, because one word fell by 1 and the other rose by 1. Fletcher and
+            CRC catch it.</li>
+          </ol>
+
+          <p>That is the strength-against-speed axis in miniature. The two
+          cheapest functions are blind to whole classes of change that the slightly
+          costlier two see.</p>
+        </div>
+
+        <h3 id="h-code">The checksums, in code</h3>
+
+        <p>The three simple functions, reimplemented for this page in Python, with
+        CRC-32 from the standard library, run on the book's block and the two
+        corruptions above.</p>
+
+<pre><code class="language-python"><span class="k">import</span> zlib
+
+<span class="k">def</span> xor32(data):                      <span class="c"># XOR of each 4-byte word</span>
+    c = <span class="n">0</span>
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">0</span>, len(data), <span class="n">4</span>):
+        c ^= int.from_bytes(data[i:i + <span class="n">4</span>], <span class="s">"big"</span>)
+    <span class="k">return</span> c
+
+<span class="k">def</span> add32(data):                      <span class="c"># 2's-complement sum of words, overflow ignored</span>
+    <span class="k">return</span> sum(int.from_bytes(data[i:i + <span class="n">4</span>], <span class="s">"big"</span>) <span class="k">for</span> i <span class="k">in</span> range(<span class="n">0</span>, len(data), <span class="n">4</span>)) % <span class="n">2</span>**<span class="n">32</span>
+
+<span class="k">def</span> fletcher(data):                   <span class="c"># Fletcher's two check bytes, mod 255</span>
+    s1 = s2 = <span class="n">0</span>
+    <span class="k">for</span> d <span class="k">in</span> data:
+<span class="hl">        s1 = (s1 + d) % <span class="n">255</span></span>
+<span class="hl">        s2 = (s2 + s1) % <span class="n">255</span></span>
+    <span class="k">return</span> s1, s2
+
+block = bytes.fromhex(<span class="s">"365ec4cdba148a92ecef2c3a40bef666"</span>)       <span class="c"># the book's 16 bytes</span>
+words = [block[i:i + <span class="n">4</span>] <span class="k">for</span> i <span class="k">in</span> range(<span class="n">0</span>, <span class="n">16</span>, <span class="n">4</span>)]
+swapped = <span class="s">b""</span>.join(words[<span class="n">1</span>:] + words[:<span class="n">1</span>])                       <span class="c"># same words, rotated</span>
+flipped = bytearray(block); flipped[<span class="n">3</span>] ^= <span class="n">0x01</span>; flipped[<span class="n">7</span>] ^= <span class="n">0x01</span>   <span class="c"># same bit, two words</span>
+<span class="k">for</span> name, f <span class="k">in</span> ((<span class="s">"XOR"</span>, xor32), (<span class="s">"add"</span>, add32), (<span class="s">"Fletcher"</span>, fletcher), (<span class="s">"CRC-32"</span>, zlib.crc32)):
+    ok = <span class="k">lambda</span> other: <span class="s">"caught"</span> <span class="k">if</span> f(bytes(other)) != f(block) <span class="k">else</span> <span class="s">"MISSED"</span>
+    print(f<span class="s">"{name:8} {str(f(block)) if name == 'Fletcher' else hex(f(block)):12}"</span>
+          f<span class="s">"  words reordered: {ok(swapped):6}  same bit flipped in two words: {ok(flipped)}"</span>)
+</code></pre>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">Which check catches which fault</h3>
+
+          <p>The faults and the checks are the book's. The injection is this
+          page's: one block, with CRC-32 as its checksum, stored with its disk and
+          block number and, in a ZFS-like design, with a checksum in its parent.
+          Each fault was simulated and each check applied in turn.</p>
+
+          <ol>
+            <li><b>Corruption</b> (one byte of "new contents" changed): the
+            stored checksum no longer matches the data, so a
+            <span class="val">checksum alone</span> catches it.</li>
+            <li><b>Misdirected write</b> (block 9's new contents written at block
+            4): the data matches its own checksum, which passes. The stored identity
+            says "block 9" where block 4 was read, so it takes the <span class="val">physical
+            ID</span> to catch it.</li>
+            <li><b>Lost write</b> (version 2 never landed, version 1 remains): the
+            old data matches its old checksum, and its identity is correct. Only the
+            parent, written with version 2's checksum, disagrees, so it takes the
+            <span class="val">checksum in the parent</span>. Had the parent's write
+            been lost as well, nothing would.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-dialogue">Chapter 46: the summary dialogue</h3>
+
+        <p>The student finds file systems interesting and complicated, and the
+        professor admits doing research on them with a spouse. The student is
+        startled to learn that the professor is one of the authors, having thought
+        both of them "fake constructs". The student's lesson is that managing data
+        for a long time is far harder than managing memory, and that recovery,
+        never a concern in virtualizing memory, is now central. The professor
+        quotes a friend, Kevin Hultquist: "Forever is a long time", said of plastic
+        golf tees, and true of the garbage in most file systems. They agree on disk
+        scheduling, RAID and checksums as highlights, with erasure codes suggested
+        "if you want your brain to hurt". The student asks whether disk-aware
+        designs like FFS and LFS still matter with flash. Yes, says the professor:
+        FTLs are log-structured inside, and thinking about locality stays useful.
+        The student is relieved not to have learned it all for nothing.
+        "Professors wouldn't do that to you, would they?"</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Climbing the catch ladder costs very little space: a few bytes per
+          block or per pointer. What it costs is <em>where the evidence comes
+          from</em>, and so time. A reported error needs no check at all. Changed
+          contents need a function of the block itself. Contents in the wrong place
+          need the block's address, still stored beside the block. Stale contents
+          need evidence written at a different time, in a different place: a parent's
+          checksum, or a second I/O that reads the block back. Each step reaches
+          further from the block, and the last step is the first to cost I/O.
+          Redundancy sits off the ladder: it repairs and detects nothing, and is
+          paid in whole disks.</p>
+
+          <p>The empty corner is a defence that catches lost writes using only
+          what is stored with the block, at no extra I/O. On this page's reading it
+          is empty for a simple reason. A lost write leaves a block that is entirely
+          self-consistent, its contents, checksum and address all correct, just
+          out of date. Nothing that was written along with that old block can know
+          that a newer one was meant to replace it. Even a version number stored in
+          the block only helps if the expected version is recorded somewhere else.</p>
+
+          <p>The book introduces the faults in the order it can fix them, so the
+          defences look like a list of patches. The axes show them as one idea
+          applied ever further: compare what is there with independent evidence of
+          what should be there, and let the subtlety of the fault decide how far
+          away that evidence must live. They also place what the chapter only
+          mentions. Erasure codes, from the dialogue, sit with mirroring and
+          parity, repairing and paid in space. Keeping checksums in memory, from
+          the overheads section, extends "changed contents" to memory at the cost
+          of memory.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>A short, tidy chapter in the book's crux-by-crux style, with four
+        cruxes, one per failure mode. It carries its evidence in bulleted findings
+        from its own group's studies, and its jokes in a tip on free lunches and
+        aspiring alcoholics and in its last line about time. The dialogue is the
+        book at its most self-aware, unmasking the professor as an author before
+        handing out the moral that the ideas outlive the technology.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The failure statistics are measured, by the authors' own group, on 1.5
+        million drives over about three years, and are
+        reported as shares of drives, not of sectors. The detection properties are
+        established by argument, and this page's runs confirm them. The checksum
+        functions' strengths are asserted with a citation (Fenwick 2004) and
+        illustrated, not proved. The overhead figures are arithmetic, except the
+        CPU and I/O costs, which are described, not measured.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The 520-byte sector became a standard that carries an address
+        too.</b> The SCSI T10 Protection Information format, as
+        <a href="https://oss.oracle.com/~mkp/docs/dix.pdf">Oracle's description</a>
+        lays it out, appends 8 bytes to each 512-byte sector: a 16-bit CRC of the
+        data (the guard tag), a 16-bit application tag, and a 32-bit reference tag,
+        typically the block's address, there to catch misdirected writes. On this
+        part's axes that is a checksum plus a physical ID, built into the drive
+        interface. It still sits one step short of lost writes.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Disks fail partially. Latent sector errors are reported and repaired
+        from redundancy, with double parity to survive one during a rebuild.
+        Corruption is silent and needs checksums: XOR and addition are cheap and
+        blind to reordering, Fletcher and CRC stronger. A physical ID catches
+        misdirected writes, and a checksum in the parent (or a read-back) catches
+        lost writes. Scrubbing finds damage in data nobody reads. With this the
+        persistence piece ends. Part 20 leaves the single machine for distributed
+        systems, where messages are lost the way blocks are corrupted.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="18-log-structured-storage.html"><span class="dir">Previous</span><span class="lbl">Part 18 · Log-structured storage</span></a>
+      <a rel="next" href="20-distributed-systems.html"><span class="dir">Next</span><span class="lbl">Part 20 · Distributed systems</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 2 · The process, and how it is run — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 3–6 of Operating Systems: Three Easy Pieces: the process, fork, exec and wait, and limited direct execution — traps, the timer interrupt and the context switch, traced on real register values.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 2 of 22</span><span>mechanism</span><span>covers chapters 3–6</span><span>~29 min</span>
+      </p>
+
+      <h1 id="h-title">The process, and how the operating system runs it without losing the machine</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The first piece, virtualization, begins here, with the processor.
+        This part covers the book's first full turn of abstraction and
+        mechanism: what a process is, the Unix calls that create and replace
+        processes, and limited direct execution, the mechanism that lets a
+        program run at full speed while the operating system keeps control.
+        <em>Assumes Part 1</em>, in particular user mode and kernel mode, the
+        trap and return-from-trap.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue">Chapter 3: a peach for every eater</a></li>
+            <li><a href="#h-process">Chapter 4: the process</a></li>
+            <li><a href="#h-api">Chapter 5: fork, wait and exec</a></li>
+            <li><a href="#h-code">The smallest shell</a></li>
+            <li><a href="#h-lde">Chapter 6: limited direct execution</a></li>
+            <li><a href="#h-ratchet">The ratchet</a></li>
+            <li><a href="#h-figure">The two saves</a></li>
+            <li><a href="#h-trace">The trace</a></li>
+            <li><a href="#h-concurrency">Interrupts inside interrupts</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue">Chapter 3: a peach for every eater</h3>
+
+        <p>The first piece opens with the first peach. There is one physical
+        peach and many people who want to eat it, and the Professor wants to
+        give each eater a <em>virtual</em> peach that looks, to them, like a
+        whole one of their own. The Student objects that if he were sharing a
+        peach he would notice. The answer is the trick the first half of the
+        book develops: most eaters are napping or busy most of the time, so the
+        peach can be taken from one and given to another for a while, and
+        nobody notices. Then the concrete case. A system has one physical
+        processor (or two, or four), and virtualization makes it look like
+        many, so that each application believes it has a processor of its own.
+        The dialogue ends with the Professor admitting he does not even like
+        peaches.</p>
+
+        <h3 id="h-process">Chapter 4: the process</h3>
+
+        <p>The abstraction is the <b>process</b>, which the chapter defines
+        informally as a running program. The program itself is lifeless: a
+        bunch of instructions and perhaps some static data, sitting on disk.
+        The operating system turns those bytes into something running.
+        People want to run many programs at once, a browser, a mail program,
+        a game, a music player, and a typical system seems to be running
+        tens or hundreds of processes. Hence the chapter's crux: with only a
+        few physical processors, how does the OS provide the illusion of a
+        nearly endless supply of them? The answer is <b>time sharing</b>. Run
+        one process for a while, stop it, run another, and so on, at the cost
+        that each runs more slowly than it would alone. A tip names the
+        counterpart, <b>space sharing</b>, where a resource is divided rather
+        than taken in turns. Disk space is its example: once a block belongs to
+        one file it belongs to no other until that file is deleted. A second
+        tip restates the split from Part 1 as a pair of questions. A
+        mechanism answers a <em>how</em> question (how does the OS switch
+        from one process to another?), and a policy answers a <em>which</em>
+        question (which process should run now?). Keeping them apart lets a
+        policy change without the mechanism being rethought.</p>
+
+        <p>What is a process, concretely? The chapter answers with an
+        inventory of its <b>machine state</b>, everything the program can
+        read or change while it runs. There is its memory, the instructions
+        and data, which is the process's <b>address space</b>. There are its
+        registers, including the special ones: the <b>program counter</b>
+        (also called the instruction pointer), which says which instruction
+        runs next, and the stack pointer and frame pointer, which manage the
+        stack of parameters, local variables and return addresses. And there
+        is its I/O state, such as the list of files it has open. Any operating
+        system's process interface, the chapter says, offers five kinds of
+        call: <b>create</b>, <b>destroy</b> (for the runaway that will not
+        exit), <b>wait</b>, miscellaneous control (most systems can suspend a
+        process and later resume it), and <b>status</b>, such as how long it
+        has run and what state it is in.</p>
+
+        <p>Creating one takes four steps. First the OS loads the program's
+        code and static data from disk into the new address space. Early
+        systems did it <em>eagerly</em>, all before running; modern ones do it
+        <em>lazily</em>, piece by piece as the program touches it, which
+        depends on paging and swapping (Parts 6 and 7). Second, it allocates a
+        <b>stack</b> and fills in <code>main</code>'s arguments,
+        <code>argc</code> and <code>argv</code>. Third, it may allocate a
+        small <b>heap</b>, which grows as the program calls
+        <code>malloc</code>. Fourth, on Unix, it opens three file descriptors,
+        for standard input, output and error. Then it jumps to
+        <code>main</code>, by a specialised mechanism that chapter 6
+        supplies.</p>
+
+        <figure id="h-states">
+          <svg viewBox="0 0 420 182" role="img" aria-labelledby="st-title st-desc">
+            <title id="st-title">The three process states</title>
+            <desc id="st-desc">Running and Ready sit side by side. The OS moves
+            a process from Ready to Running when it schedules it and back when
+            it deschedules it. A Running process that starts I/O becomes
+            Blocked, and when the I/O completes it becomes Ready.</desc>
+            <defs>
+              <marker id="st-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <rect x="10" y="40" width="120" height="40" rx="4" class="fig-box-hi"/>
+            <text x="70" y="65" class="fig-label" text-anchor="middle">Running</text>
+            <rect x="290" y="40" width="120" height="40" rx="4" class="fig-box"/>
+            <text x="350" y="65" class="fig-label" text-anchor="middle">Ready</text>
+            <rect x="150" y="124" width="120" height="40" rx="4" class="fig-box"/>
+            <text x="210" y="149" class="fig-label" text-anchor="middle">Blocked</text>
+            <path d="M 130 50 C 190 20, 230 20, 286 50" class="fig-flow" marker-end="url(#st-ah)"/>
+            <text x="210" y="22" class="fig-sub" text-anchor="middle">descheduled</text>
+            <path d="M 290 72 C 230 98, 190 98, 134 72" class="fig-flow" marker-end="url(#st-ah)"/>
+            <text x="210" y="108" class="fig-sub" text-anchor="middle">scheduled</text>
+            <path d="M 60 80 C 60 130, 100 144, 146 144" class="fig-line" marker-end="url(#st-ah)"/>
+            <text x="14" y="164" class="fig-sub">I/O starts</text>
+            <path d="M 270 144 C 320 144, 360 130, 360 84" class="fig-line" marker-end="url(#st-ah)"/>
+            <text x="290" y="174" class="fig-sub">I/O done</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> A process's three states, as chapter 4
+          draws them. The OS moves a process between Ready and Running at its
+          own discretion. A process that starts I/O is Blocked until the I/O
+          completes, and then it is only Ready: whether it runs again at once is
+          the scheduler's choice.</figcaption>
+        </figure>
+
+        <p>A process is in one of three <b>states</b> (Figure 1).
+        <b>Running</b> means executing on a processor. <b>Ready</b> means it
+        could run but the OS has chosen something else. <b>Blocked</b> means
+        it has started something, typically a disk read or a wait for a
+        network packet, and cannot run until that finishes. The chapter
+        traces two processes over ten time steps to show the point of
+        blocking. Process 0 runs for three steps and starts an I/O. It is
+        blocked for the next three, and Process 1 runs in its place, which
+        keeps the processor busy. The I/O completes at step 7, and Process 0
+        becomes ready, but Process 1 keeps running until it finishes at step
+        8. Process 0 runs at steps 9 and 10 and is done. Two decisions were
+        made along the way. Running Process 1 during the I/O was clearly
+        right. Not switching back to Process 0 when its I/O finished, the
+        chapter says, may or may not have been right, and it leaves the
+        question to the scheduling chapters.</p>
+
+        <p>An operating system is a program, and it keeps data structures
+        like any other. It keeps a <b>process list</b> (or task list). The
+        structure that describes one process is the <b>process control
+        block</b>, which the chapter calls a fancy name for a C structure. Its
+        example is the teaching kernel xv6. There, each process's entry holds
+        the start and size of its memory, its kernel stack, its state, its
+        process identifier, its parent, its open files, its current directory,
+        and, crucially, a saved <b>register context</b>. The context is where
+        a stopped process's registers wait until the OS puts them back. xv6
+        has six states, not three. Besides <code>RUNNING</code>,
+        <code>RUNNABLE</code> (ready) and <code>SLEEPING</code> (blocked) it
+        has <code>UNUSED</code>, <code>EMBRYO</code> for a process being
+        created, and <code>ZOMBIE</code> for one that has exited but has not
+        yet been cleaned up. The zombie state exists so that the parent can
+        read the child's return code (zero, by Unix convention, for success).
+        The parent's final call to <code>wait</code> tells the OS it may now
+        clear the dead process away. A footnote observes that these zombies,
+        like real ones, are relatively easy to kill.</p>
+
+        <h3 id="h-api">Chapter 5: fork, wait and exec</h3>
+
+        <p>The first of the book's <i>interludes</i>, practical chapters on
+        interfaces that a reader who dislikes practical things could skip.
+        The aside adds that companies rarely hire for impractical skills. Its
+        crux is what interface the OS should offer for creating and
+        controlling processes. The Unix answer is a pair of system calls that
+        the book admits are strange, <code>fork</code> and <code>exec</code>,
+        with a third, <code>wait</code>.</p>
+
+        <p><b><code>fork</code></b> creates a new process that is an almost
+        exact copy of the one that called it. A program prints "hello" with
+        its process identifier, 29146, and calls <code>fork</code>. Now there
+        are two processes, and both are about to return from the same call.
+        The new one, the <b>child</b>, does not start at <code>main</code>;
+        the "hello" is printed only once. It comes to life as if it had
+        called <code>fork</code> itself. It has its own copy of the address
+        space, its own registers and its own program counter, and it differs
+        from its <b>parent</b> in one value only, what <code>fork</code>
+        returns. The parent gets the child's identifier, 29147; the child gets
+        zero. That one difference is what lets the same code take two paths.
+        The output order is not fixed. On one run the parent's line comes
+        first and on another the child's, because the scheduler decides
+        which runs, and its decisions cannot be predicted. The chapter flags
+        this <b>non-determinism</b> as a preview of Part II.</p>
+
+        <p><b><code>wait</code></b> makes it deterministic. If the parent
+        calls <code>wait</code>, it blocks until the child has finished, so
+        the child's line always prints first (process 29267 before its parent
+        29266). Either the child ran first anyway, or the parent ran first and
+        waited. A footnote warns against the book's own absolute statements,
+        such as "the child will always print first" (there are corner cases
+        in the manual page), or "Unix is the best thing in the world, even
+        better than ice cream".</p>
+
+        <p><b><code>exec</code></b> runs a <em>different</em> program. Linux
+        has six variants of it. In the chapter's example the child calls
+        <code>execvp</code> with the program <code>wc</code>, word count, and
+        the argument <code>p3.c</code>, the example's own source file. The
+        output line reads <span class="val">29 107 1030 p3.c</span>: lines,
+        words and bytes. <code>exec</code> does not create a process. It loads
+        the named program's code and static data over the caller's,
+        reinitialises the heap and stack, and starts the new program with the
+        given arguments. The same process, with the same identifier, is now
+        a different program. A successful <code>exec</code> never returns,
+        since there is nothing left to return to.</p>
+
+        <p>Why split creation into two such odd calls? Because of the
+        <b>shell</b>, which the chapter reminds us is just a user program.
+        It prints a prompt, reads a command, finds the executable, forks a
+        child, has the child exec the command, waits, and prompts again. The
+        split leaves a gap between <code>fork</code> and <code>exec</code> in
+        which the child can change the environment the new program will
+        inherit, without the program knowing. Typing
+        <code>wc p3.c &gt; newfile.txt</code> makes the shell's child close
+        standard output and open <code>newfile.txt</code> before it execs.
+        That works because Unix hands out the lowest free file descriptor,
+        counting from zero, so the new file takes descriptor 1, standard
+        output's. Open descriptors survive <code>exec</code>, so everything
+        <code>wc</code> prints goes into the file. The chapter's version of
+        this program prints nothing on screen. The count, <span class="val">32
+        109 846 p4.c</span>, is in the output file. <b>Pipes</b> work the same
+        way, with the <code>pipe</code> call joining one process's output to
+        another's input through a queue in the kernel, as in
+        <code>grep -o foo file | wc -l</code>. A tip gives the verdict on the
+        design and names a law after Butler Lampson, whose hints on system
+        design include "Get it right." Here, the book says, the Unix designers
+        did.</p>
+
+        <h3 id="h-code">The smallest shell</h3>
+
+        <p>The book's four programs, reduced to the part that matters and
+        rewritten for this page in Python, whose <code>os</code> module exposes
+        the same system calls. It was run before being written down. It
+        counts its own source into <code>count.txt</code>, and nothing is
+        printed until the parent reads the file back.</p>
+
+<pre><code class="language-python"><span class="k">import</span> os, sys
+
+<span class="k">def</span> run(argv, outfile=<span class="k">None</span>):
+    pid = os.fork()                    <span class="c"># two processes return from here</span>
+    <span class="k">if</span> pid == <span class="n">0</span>:                       <span class="c"># the child: fork returned 0</span>
+        <span class="k">if</span> outfile:                    <span class="c"># the gap between fork and exec</span>
+<span class="hl">            os.close(1)                <span class="c"># free standard output...</span></span>
+<span class="hl">            fd = os.open(outfile, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, <span class="n">0o600</span>)</span>
+            <span class="k">assert</span> fd == <span class="n">1</span>             <span class="c"># ...and the lowest free number is reused</span>
+            os.set_inheritable(fd, <span class="k">True</span>)  <span class="c"># C keeps it across exec by default</span>
+        os.execvp(argv[<span class="n">0</span>], argv)       <span class="c"># become another program; never returns</span>
+    _, status = os.waitpid(pid, <span class="n">0</span>)     <span class="c"># the parent: fork returned the child's PID</span>
+    <span class="k">return</span> status
+
+run([<span class="s">"wc"</span>, sys.argv[<span class="n">0</span>]], <span class="s">"count.txt"</span>)
+print(open(<span class="s">"count.txt"</span>).read())
+</code></pre>
+
+        <p>The highlighted lines are the whole reason for the split: they run
+        in the child after it exists and before it becomes <code>wc</code>.
+        One line is there only because of Python. A descriptor opened in C
+        stays open across <code>exec</code>, which is what the book's program
+        relies on. Python marks new descriptors to close on <code>exec</code>,
+        so without <code>set_inheritable</code> the first run of this sketch
+        made <code>wc</code> fail with "Bad file descriptor".</p>
+
+        <p>The rest of chapter 5 is the furniture around these calls. The
+        <code>kill</code> call sends <b>signals</b>. In most shells
+        control-c sends <code>SIGINT</code>, which normally ends the process,
+        and control-z sends <code>SIGTSTP</code>, which pauses it until
+        <code>fg</code> resumes it. A process that wants to handle a signal
+        itself registers code for it with <code>signal</code>. Who may signal
+        whom is settled by <b>users</b>: a person logs in with a password and
+        can control only their own processes. The exception is the
+        <b>superuser</b>, or root, who can kill anything and shut the machine
+        down, and the book's advice is to be root rarely, since with great
+        power comes great responsibility. The tools are <code>ps</code>;
+        <code>top</code>, which the book notes often lists itself as the top
+        consumer of resources; <code>kill</code> and <code>killall</code>,
+        with a warning not to kill your window manager; and the authors' own
+        habit of keeping the MenuMeters processor gauge in their Mac's menu
+        bar. An aside on reading the manual pages explains "RTFM". The
+        chapter ends on a dissent it chose to include. A 2019 paper by
+        researchers from Microsoft, Boston University and ETH Zürich, "A
+        fork() in the road" by Andrew Baumann and colleagues, argues that
+        <code>fork</code> causes problems and recommends simpler calls such
+        as <code>spawn</code>. The book tells the reader to read it, and adds
+        that its authors have opinions not everyone shares.</p>
+
+        <h3 id="h-lde">Chapter 6: limited direct execution</h3>
+
+        <p>Now the mechanism. Time sharing is the idea; the chapter's crux is
+        how to do it <em>efficiently</em> while keeping <em>control</em>.
+        Without control a process could run forever and take over the
+        machine, or read what it should not. The answer is <b>limited direct
+        execution</b>. "Direct execution" means running the program on the
+        real processor at full speed. "Limited" names everything the OS and
+        the hardware arrange beforehand so that the program cannot misuse
+        that speed. The chapter itself is built as an escalation, problem by
+        problem. The turns below are its problems, in its order; the
+        four-move layout is this page's.</p>
+
+        <h3 id="h-ratchet">The ratchet</h3>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Direct execution, and the operation it cannot allow</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The protocol with no limits at all. The OS creates an entry
+              in the process list, allocates memory, loads the program, sets up
+              the stack with <code>argc</code> and <code>argv</code>, clears
+              the registers and simply <em>calls</em> <code>main</code>. When
+              <code>main</code> returns, the OS frees the memory and removes
+              the entry. It is as fast as anything can be, since the program
+              is just running on the processor.</dd>
+              <dt>What breaks</dt>
+              <dd>Restricted operations. The program needs to do I/O and get
+              more memory. If it can simply issue those requests itself, a
+              file system that checks permissions is impossible, because any
+              process could read or write the entire disk and all protection
+              would be gone. And a program running this way, with nothing to
+              stop it, leaves the OS in charge of nothing: the chapter says
+              it would be "just a library".</dd>
+              <dt>The fix</dt>
+              <dd>Two processor modes. In <b>user mode</b> an attempt at I/O
+              raises an exception, and the OS will likely kill the process; in
+              <b>kernel mode</b> anything goes. A program asks for privileged
+              work with a <b>system call</b>: a <b>trap</b> instruction that
+              jumps into the kernel and raises the privilege level in one
+              step. On x86 the hardware pushes the program counter, flags and
+              a few registers onto a <b>per-process kernel stack</b>, and
+              <b>return-from-trap</b> pops them and drops back to user mode.
+              The program never supplies the address to jump to. Being able
+              to jump anywhere into the kernel, say just past a permission
+              check, would be what the book calls a Very Bad Idea. Instead,
+              at boot, in kernel mode, the OS hands the hardware a <b>trap
+              table</b> of handler addresses, and the program puts a
+              <b>system-call number</b> in an agreed register or stack slot,
+              which the handler checks and dispatches. Most systems offer a few
+              hundred calls; early Unix had about twenty. Telling the hardware
+              where the trap table is must itself be privileged: a program
+              that tries it from user mode gets "adios, offending program".
+              An aside explains why <code>open</code> looks like an ordinary
+              function call in C. It <em>is</em> one, into the C library,
+              where hand-written assembly puts the arguments and the call
+              number in place and executes the trap.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A trip through the trap on every system call,
+              which an lmbench measurement of 1996 put at about 4 microseconds
+              on a 200&nbsp;MHz P6 running Linux 1.3.37. And a burden of
+              vigilance: the OS must check every argument a program passes.
+              A <code>write</code> given a buffer address inside the kernel,
+              if not rejected, would let a program read all of kernel memory,
+              which usually includes all of physical memory and so every other
+              process.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">The OS is not running, so how does it get back?</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Programs that run directly and enter the OS only through
+              traps. To time-share, the OS must at some point stop one process
+              and start another.</dd>
+              <dt>What breaks</dt>
+              <dd>When a process is running, the OS by definition is not, and
+              an OS that is not running cannot do anything. The first answer
+              was the <b>cooperative</b> approach, used by early versions of
+              the Macintosh operating system and the Xerox Alto. Trust
+              processes to give the processor back: most make system calls
+              often, systems added an explicit <code>yield</code> call, and
+              an illegal act such as dividing by zero traps into the OS as
+              well. But a process stuck in an infinite loop, through malice
+              or a bug, never makes a call. The only recourse is the age-old
+              solution to all problems in computer systems, the chapter says:
+              reboot the machine.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>timer interrupt</b>, which the book traces to a 1963
+              paper on time-sharing by John McCarthy and colleagues. A timer
+              device raises an interrupt every so many milliseconds. The
+              running process is halted, the hardware saves its state exactly
+              as it does for a trap, and a handler the OS registered at boot
+              runs. The OS also starts the timer at boot, a privileged act,
+              and from then on it can be sure it will get the processor back,
+              so it can safely hand the processor to user programs.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">An interruption of whatever is running, every
+              tick, whether or not the OS has anything to do. It also opens a
+              new problem, an interrupt arriving while the OS is in the middle
+              of handling another one, which the chapter only sketches (below).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Control regained; now switch</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The OS running again, by a system call or by the timer. The
+              <b>scheduler</b>, the subject of Part 3, decides whether to
+              keep running the current process or switch.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing yet. The question is how to make the
+              return-from-trap land in a <em>different</em> process from the
+              one that trapped.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>context switch</b>. The OS saves a few register values
+              of the current process and restores a few of the next one's,
+              then switches to the next process's kernel stack. The kernel
+              enters its switch routine in one process's context and returns
+              from it in another's. When the return-from-trap finally
+              executes, it restores the <em>other</em> process's registers,
+              and that process resumes. xv6's routine, which the chapter
+              prints, is about twenty lines of x86 assembly. It saves eight
+              values (the instruction pointer, the stack pointer and six other
+              registers) into the old process's context structure and loads
+              the new one's.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">About 6 microseconds per switch in the same 1996
+              measurement. The book says modern 2–3&nbsp;GHz systems do
+              almost ten times better, under a microsecond. It adds John
+              Ousterhout's warning (1990) that operating systems do not speed
+              up with the processor, because so much of their work is limited
+              by memory bandwidth.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 352" role="img" aria-labelledby="cs-title cs-desc">
+            <title id="cs-title">The two saves in a context switch</title>
+            <desc id="cs-desc">Process A on the left and Process B on the
+            right each have user registers, a kernel stack and a process
+            structure. Step 1, done by the hardware on a timer interrupt, pushes
+            A's user registers onto A's kernel stack. Step 2, done by the OS,
+            saves A's kernel context into A's process structure. Step 3 loads
+            B's kernel context from B's process structure, which moves the
+            stack pointer onto B's kernel stack. Step 4, done by the hardware on
+            return-from-trap, pops B's user registers from B's kernel stack.</desc>
+            <defs>
+              <marker id="cs-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-label">Process A</text>
+            <text x="270" y="14" class="fig-label">Process B</text>
+
+            <rect x="0" y="24" width="150" height="60" rx="4" class="fig-box-hi"/>
+            <text x="8" y="40" class="fig-sub">user registers, running</text>
+            <text x="8" y="58" class="fig-val">pc 0x00401a2c</text>
+            <text x="8" y="76" class="fig-val">eax 7</text>
+            <rect x="270" y="24" width="150" height="60" rx="4" class="fig-box-hi"/>
+            <text x="278" y="40" class="fig-sub">user registers, after ④</text>
+            <text x="278" y="58" class="fig-val">pc 0x00400c10</text>
+            <text x="278" y="76" class="fig-val">eax 42</text>
+
+            <rect x="0" y="116" width="150" height="52" rx="4" class="fig-box"/>
+            <text x="8" y="136" class="fig-label">k-stack(A)</text>
+            <text x="8" y="156" class="fig-sub">A's pc, sp, eax</text>
+            <rect x="270" y="116" width="150" height="52" rx="4" class="fig-box"/>
+            <text x="278" y="136" class="fig-label">k-stack(B)</text>
+            <text x="278" y="156" class="fig-sub">B's pc, sp, eax</text>
+
+            <rect x="165" y="116" width="90" height="52" rx="4" class="fig-box"/>
+            <text x="210" y="136" class="fig-label" text-anchor="middle">CPU</text>
+            <text x="210" y="156" class="fig-sub" text-anchor="middle">ksp: A → B</text>
+
+            <rect x="0" y="200" width="150" height="48" rx="4" class="fig-box"/>
+            <text x="8" y="220" class="fig-label">proc_t(A)</text>
+            <text x="8" y="238" class="fig-sub">A's kernel context</text>
+            <rect x="270" y="200" width="150" height="48" rx="4" class="fig-box"/>
+            <text x="278" y="220" class="fig-label">proc_t(B)</text>
+            <text x="278" y="238" class="fig-sub">B's kernel context</text>
+
+            <path d="M 75 84 L 75 112" class="fig-flow" marker-end="url(#cs-ah)"/>
+            <text x="84" y="104" class="fig-val">①</text>
+            <path d="M 180 168 C 180 205, 175 224, 154 224" class="fig-flow" stroke-dasharray="5 3" marker-end="url(#cs-ah)"/>
+            <text x="186" y="200" class="fig-val">②</text>
+            <path d="M 270 224 C 245 224, 240 205, 240 172" class="fig-flow" stroke-dasharray="5 3" marker-end="url(#cs-ah)"/>
+            <text x="220" y="212" class="fig-val">③</text>
+            <path d="M 345 116 L 345 88" class="fig-flow" marker-end="url(#cs-ah)"/>
+            <text x="352" y="106" class="fig-val">④</text>
+
+            <text x="0" y="274" class="fig-sub">① hardware: timer trap pushes A's user registers</text>
+            <text x="0" y="292" class="fig-sub">② OS: switch() saves A's kernel context</text>
+            <text x="0" y="310" class="fig-sub">③ OS: switch() loads B's; ksp moves to k-stack(B)</text>
+            <text x="0" y="328" class="fig-sub">④ hardware: return-from-trap pops B's registers</text>
+            <text x="0" y="344" class="fig-sub">solid arrows: hardware · dashed: the operating system</text>
+          </svg>
+          <figcaption><b>Figure 2.</b> The two kinds of save in a context
+          switch, after the protocol in the book's Figure 6.3, drawn for this
+          page with the trace's values. The hardware saves the <em>user</em>
+          registers on the interrupted process's kernel stack. The OS saves
+          the <em>kernel</em> registers in its process structure. Switching
+          kernel stacks between ② and ③ is what makes step ④ return into B.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">A timer tick moves the processor from A to B</h3>
+
+          <p>The protocol is the book's (its Figure 6.3); the register values,
+          addresses and the three-register trap frame are this page's,
+          chosen to be readable. The run was executed in a small simulator,
+          including the switch back. Before the tick, Process B was switched
+          out by an earlier tick, so its user registers sit on its kernel
+          stack and its kernel context in its process structure.</p>
+
+          <ol>
+            <li><b>At boot</b>, in kernel mode, the OS gave the hardware its trap
+            table, with the timer handler at <span class="val">0xc0100400</span>,
+            and started the timer. Both are privileged instructions.</li>
+            <li><b>Process A runs in user mode</b>, directly on the processor:
+            program counter <span class="val">0x00401a2c</span>, stack pointer
+            <span class="val">0x7fffe8a0</span>, <span class="val">eax = 7</span>.
+            The OS is not running at all.</li>
+            <li><b>The timer fires.</b> The hardware pushes A's three registers
+            onto A's kernel stack, whose top is <span class="val">0xc0a02000</span>.
+            Twelve bytes later the kernel stack pointer is
+            <span class="val">0xc0a01ff4</span>. The hardware switches to
+            kernel mode and jumps to <span class="val">0xc0100400</span>. This
+            is save ① in Figure 2, and it is the same thing a system call's
+            trap would have done.</li>
+            <li><b>The timer handler runs, and the scheduler picks B.</b> This
+            is the only policy decision in the trace.</li>
+            <li><b><code>switch()</code> saves A's kernel context</b> into
+            A's process structure: the kernel stack pointer
+            <span class="val">0xc0a01ff4</span>, and the address inside the
+            handler where <code>switch()</code> will return,
+            <span class="val">0xc0100480</span>. This is save ②. A is now
+            fully stored in two places: its user state on its kernel stack,
+            and its kernel state in its structure.</li>
+            <li><b><code>switch()</code> loads B's kernel context</b>, saved
+            the same way when B was switched out. The kernel stack pointer
+            becomes <span class="val">0xc0a03ff4</span>, twelve bytes below the
+            top of B's kernel stack, <span class="val">0xc0a04000</span>. This
+            is ③. The kernel returns from <code>switch()</code> to the same
+            handler address it was called from, but now on B's stack. From
+            here on it behaves as if it had trapped in from B.</li>
+            <li><b>Return-from-trap</b> pops three values from the
+            <em>current</em> kernel stack, which is B's: program counter
+            <span class="val">0x00400c10</span>, stack pointer
+            <span class="val">0x7fffd3c0</span>, <span class="val">eax = 42</span>.
+            The kernel stack pointer is back at B's top. The hardware drops to
+            user mode and B resumes exactly where it was stopped (④).</li>
+            <li><b>The next tick reverses it.</b> B has run on to program counter
+            <span class="val">0x00400c40</span> with <span class="val">eax = 43</span>.
+            The same four steps, mirrored, end with A resuming at
+            <span class="val">0x00401a2c</span> with <span class="val">eax = 7</span>.
+            A was never told it had stopped.</li>
+          </ol>
+
+          <p>The common path of a <em>system call</em> is steps 3 and 7 with
+          no switch in between. The trap enters through the system-call
+          handler instead of the timer's, and the return-from-trap goes back
+          to the same process at the instruction after the trap. A program that
+          makes a system call that blocks, such as a disk read, takes the full
+          path instead: there is nothing to return to until the I/O is done,
+          so the OS switches.</p>
+        </div>
+
+        <h3 id="h-concurrency">Interrupts inside interrupts, and the end of the chapter</h3>
+
+        <p>The attentive reader, the chapter says, will now ask what happens
+        if a timer interrupt arrives during a system call, or one interrupt
+        while another is being handled. That is the whole second piece of the
+        book, so the chapter only sketches the answer. The OS may
+        <b>disable interrupts</b> while it handles one, though not for long,
+        since leaving them off too long loses interrupts. Operating systems
+        also use elaborate locking schemes to protect their internal data,
+        so that several activities can proceed inside the kernel at once,
+        which matters on multiprocessors. Two tips close the chapter. One is
+        to terminate a misbehaving process: one strike and you're out. The
+        other defends the reboot, which the cooperative approach was mocked
+        for needing. The book cites research showing that restarting software
+        returns it to a known, well-tested state, reclaims leaked resources
+        and is easy to automate, which is why large internet services reboot
+        machines on purpose. The summary's image is baby-proofing a room. At
+        boot the OS locks the cabinets (the trap table) and covers the
+        sockets (the timer, user mode), and then it can let the process roam
+        freely, stepping in only for privileged operations or when a process
+        has held the processor too long. What is left unanswered is which
+        process to run next.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What limited direct execution costs, and when it is worth paying</caption>
+            <thead>
+              <tr><th scope="col">Cost</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Trap and return on every system call (~4&nbsp;µs in 1996, under 1&nbsp;µs at 2–3&nbsp;GHz, per the book)</th><td class="currency">latency</td><td>Always: the alternative is a program with the whole machine</td></tr>
+              <tr><th scope="row">Timer interrupts whether or not anything needs to change</th><td class="currency">processor time</td><td>Always, against a reboot as the only cure for an infinite loop</td></tr>
+              <tr><th scope="row">Context switch (~6&nbsp;µs in 1996)</th><td class="currency">latency, memory bandwidth</td><td>When a switch buys responsiveness or keeps the processor busy during I/O; how often to pay it is Part 3's question</td></tr>
+              <tr><th scope="row">A kernel stack and a process structure per process</th><td class="currency">memory</td><td>Always: they are where a stopped process lives</td></tr>
+              <tr><th scope="row">Checking every argument at the boundary</th><td class="currency">complexity, security risk</td><td>Unavoidable; a missed check exposes all of memory</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The design's bargain is in its name. Almost every instruction a
+        program executes runs at full speed with no OS involved, and the OS
+        pays only at the boundaries: system calls, ticks and switches. The
+        hardware supplies the few things software cannot provide for itself.
+        It enforces the mode, it saves registers on the way in and out, and
+        it brings the OS back on a schedule. What is left open is policy: which
+        process to switch to, and how long each should run before the timer
+        takes it away.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>These chapters set the book's teaching pattern. Every problem is
+        stated twice, once in prose and once in a crux box, and chapter 6
+        nests three cruces inside its first. The mechanism is shown as a
+        timeline in columns for OS, hardware and program, with privileged
+        instructions in bold. The tone is cheerful about its own
+        oddities ("certainly the strangest routine you will ever call") and
+        about sharp edges, such as Very Bad Ideas, and adios to the offending
+        program. The book is also willing to argue against itself: it praises
+        <code>fork</code> by Lampson's law and then points the reader to a
+        paper attacking it.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanism is fully established. Every step of limited direct
+        execution is justified by the problem before it, and the protocol
+        figures leave no step unexplained. What the chapters assert without
+        argument is the hardware: that the processor offers two modes, a trap
+        that switches them, a privileged way to install the trap table and a
+        programmable timer. The book treats these as given, which they are
+        on any processor a reader will meet, but the design depends on
+        them completely. The performance figures are taken from a 1996 paper,
+        with a one-sentence claim that modern systems do about ten times
+        better, and are not measured in the text (measuring them is
+        homework). The case for <code>fork</code> and <code>exec</code> rests
+        on one demonstration, redirection, and on taste. "Here, the Unix
+        designers simply got it right" is the book's opinion, and it is
+        honest enough to say so and to cite the opposing case.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The case against fork.</b> Baumann, Appavoo, Krieger and Roscoe
+        call <code>fork</code> a clever hack for the machines and programs of
+        the 1970s that has long outlived its usefulness. They ask operating
+        system designers to deprecate it and educators to teach it as a
+        historical artifact, and a course guide at Harvard reads them as
+        preferring a call like <code>posix_spawn</code>. The strongest reply
+        came from the Red Hat engineer Ulrich Drepper, in a published
+        conversation with Krieger. He agreed that <code>fork</code> followed
+        by <code>exec</code> wastes nearly all of what <code>fork</code>
+        promises, but argued that programs made of several cooperating
+        processes can and should still use <code>fork</code>. The book's
+        defence is redirection, the one thing the split makes easy. The
+        critics' case is everything else <code>fork</code> drags along, which
+        becomes clearer once copy-on-write and threads appear in later parts.</p>
+        <p><b>The timer no longer ticks on every idle processor.</b> The
+        chapter's timer interrupts every so many milliseconds. Linux's own
+        documentation now makes skipping those ticks on idle processors the
+        default, and lets a processor running a single task go without them
+        too. The principle the chapter teaches is unchanged: the OS must be
+        able to get the processor back. What has changed is that it arranges
+        interrupts when it needs them, instead of on a fixed beat.</p>
+        <p><b>Three states or six.</b> The chapter's three-state model is a
+        simplification it admits to at once, by printing xv6's six. Real
+        kernels add more, but nothing in later parts needs more than
+        Figure 1.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A process is a running program, described by its address space,
+        its registers and its open files, and in one of three states.
+        <code>fork</code> copies, <code>exec</code> replaces, <code>wait</code>
+        waits, and the gap between fork and exec is the shell's whole power.
+        Limited direct execution runs programs at full speed and gets control
+        back through traps and a timer. A context switch is two saves: user
+        registers by the hardware on the kernel stack, kernel registers by
+        the OS in the process structure. Part 3 takes up the question this
+        part leaves open, which process the scheduler should pick at each
+        tick, and turns the tick's length into a policy parameter.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="01-three-easy-pieces.html"><span class="dir">Previous</span><span class="lbl">Part 1 · Three easy pieces</span></a>
+      <a rel="next" href="03-scheduling.html"><span class="dir">Next</span><span class="lbl">Part 3 · Scheduling</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

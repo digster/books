@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 15 · Files and directories — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapter 39 of Operating Systems: Three Easy Pieces: the UNIX file-system interface built up call by call, from inode numbers and directories through file descriptors and the open file table, lseek, fork and dup, fsync and atomic rename, to hard and symbolic links, permissions and access control lists, TOCTTOU, and mounting, with the open file table and link counts traced on a real system.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 15 of 22</span><span>mechanism</span><span>covers chapter 39</span><span>~23 min</span>
+      </p>
+
+      <h1 id="h-title">Files and directories: the interface, from a name to the bytes</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 13 and 14 described the hardware: blocks, slow to reach and
+        sometimes lost. This part describes what programs see instead, the UNIX
+        file-system interface, call by call, before Parts 16 to 18 show how a
+        file system implements it. It is the book's third virtualization, of
+        storage, after the process and the address space. <em>Assumes Part 2's
+        <code>fork</code> and file descriptors</em> and Part 8's memory
+        mapping.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-intro">Chapter 39: files, directories and names</a></li>
+            <li><a href="#h-ratchet">The ratchet: from a name to safe, shared access</a></li>
+            <li><a href="#h-figure">Three tables between a descriptor and the bytes</a></li>
+            <li><a href="#h-trace">The trace: one file, three descriptors, two processes</a></li>
+            <li><a href="#h-dirs">Metadata and directories</a></li>
+            <li><a href="#h-trace-2">The trace: links, counted</a></li>
+            <li><a href="#h-code">An atomic update that runs</a></li>
+            <li><a href="#h-perms">Who may: permissions, ACLs and TOCTTOU</a></li>
+            <li><a href="#h-mount">Making and mounting file systems</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-intro">Chapter 39: files, directories and names</h3>
+
+        <p>Two abstractions virtualise storage. A <b>file</b> is a linear array of
+        bytes that can be read and written. It has a low-level name, a number the
+        user rarely sees, called for historical reasons its <b>inode number</b>
+        (or i-number). The OS mostly does not care what the bytes are, picture or
+        C code; its job is to store them and give back exactly what was put
+        there, which the book says is harder than it sounds. A
+        <b>directory</b> also has an inode number, but its contents are
+        specific: a list of pairs of user-readable name and low-level name. If a
+        file with inode number 10 is called "foo", its directory holds the entry
+        ("foo", 10). Directories can contain directories, which gives a
+        <b>directory tree</b> rooted at <code>/</code>, and a file is reached by
+        an <b>absolute pathname</b> such as <code>/foo/bar.txt</code>. The book's
+        example tree has two files called <code>bar.txt</code>,
+        <code>/foo/bar.txt</code> and <code>/bar/foo/bar.txt</code>, which is
+        allowed because they sit in different places. The part after the dot
+        (<code>.c</code>, <code>.jpg</code>, <code>.mp3</code>) is a convention
+        only: nothing makes <code>main.c</code> hold C.</p>
+
+        <p>A tip makes the point that names matter, citing Saltzer and Kaashoek's
+        <i>Principles of Computer System Design</i>. In UNIX almost everything is
+        named through the file system: files, devices, pipes, and even processes,
+        through the <code>/proc</code> file system that Tom Killian's 1984 paper
+        introduced. One naming scheme for everything simplifies the model of the
+        whole system. The crux asks how the OS should manage a persistent
+        device, with what API, and what matters in implementing it.</p>
+
+        <h3 id="h-ratchet">The ratchet: from a name to safe, shared access</h3>
+
+        <p>The chapter is an interlude, a tour of system calls, and does not
+        present itself as an escalation. The escalation here is this page's:
+        each call is placed after the problem it exists to solve, in roughly the
+        chapter's order.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Use a file by its name</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A tree of names leading to inode numbers.</dd>
+              <dt>What breaks</dt>
+              <dd>Naming the file on every read and write would repeat the
+              path lookup and the permission check each time. And it would leave
+              nowhere to remember how far a program has got through the file.</dd>
+              <dt>The fix</dt>
+              <dd><code>open</code>, once. <code>open("foo",
+              O_CREAT|O_WRONLY|O_TRUNC, S_IRUSR|S_IWUSR)</code> creates
+              <code>foo</code> if needed, opens it for writing only, truncates any
+              existing contents, and makes it readable and writable by its owner.
+              It returns a <b>file descriptor</b>, a small integer private to
+              the process. The book calls it a <b>capability</b>, an opaque handle
+              that grants the right to certain operations, or a pointer to an
+              object of type file whose methods are <code>read</code> and
+              <code>write</code>. In xv6 the process structure holds an array
+              <code>ofile[NOFILE]</code> of pointers to <code>struct file</code>,
+              indexed by descriptor. An aside recalls the older call,
+              <code>creat</code>, equivalent to those three flags, and Ken
+              Thompson's answer when asked what he would change if he redesigned
+              UNIX: "I'd spell creat with an e."</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Kernel state per open file, and a call to give it
+              back (<code>close</code>).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Read and write in order: the open file table</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Descriptors. A tip recommends <code>strace</code> (with
+              <code>-f</code> to follow children, <code>-t</code> for timestamps,
+              <code>-e trace=</code> to filter) to watch what any program does.
+              <code>strace cat foo</code> shows <code>open</code> returning 3,
+              <code>read(3, "hello\n", 4096)</code> returning 6,
+              <code>write(1, "hello\n", 6)</code>, a final <code>read</code>
+              returning 0 to mean end of file, and <code>close(3)</code>. The
+              descriptor is 3 because every process starts with 0, 1 and 2 open,
+              standard input, output and error.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing yet, but successive reads must continue where the last
+              left off, so something must hold the position.</dd>
+              <dt>The fix</dt>
+              <dd>Each descriptor points into the system-wide <b>open file
+              table</b>. Each entry records the file, whether it is readable or
+              writable, and the <b>current offset</b>, which each read or write of
+              <i>N</i> bytes advances by <i>N</i>. In xv6 the entry is a
+              <code>struct file</code> with a reference count, readable and
+              writable flags, an inode pointer and the offset <code>off</code>,
+              and the table is an array <code>ftable</code> with one spin lock
+              for all of it.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A second level of indirection, and a table to
+              lock.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Read from the middle: <code>lseek</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Sequential access only.</dd>
+              <dt>What breaks</dt>
+              <dd>An index over a document wants to jump to the offset of a
+              particular word.</dd>
+              <dt>The fix</dt>
+              <dd><code>lseek(fd, offset, whence)</code> sets the current offset.
+              With <code>SEEK_SET</code>, to <code>offset</code>; with
+              <code>SEEK_CUR</code>, to the current position plus
+              <code>offset</code>; with <code>SEEK_END</code>, to the file's size
+              plus <code>offset</code>. An aside insists that the poorly named
+              <code>lseek</code> changes one variable in kernel memory and does no
+              disk I/O. It can make a later read cause a disk seek, but it never
+              does so itself.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Nothing directly. Random access later costs disk
+              seeks (Part 13).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Share an open file: <code>fork</code> and <code>dup</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Usually one descriptor per table entry. Two <code>open</code>s of
+              the same file, even in one process, get two entries with independent
+              offsets.</dd>
+              <dt>What breaks</dt>
+              <dd>Cooperating processes writing one output file, or a shell
+              redirecting a child's output, want to share a position, not race
+              with separate ones.</dd>
+              <dt>The fix</dt>
+              <dd>Shared entries, counted. After <code>fork</code>, the child's
+              descriptors point to the parent's entries, so the book's
+              <code>fork-seek</code> program has the child <code>lseek</code> to
+              10 and the parent then sees offset 10. The entry's <b>reference
+              count</b> is incremented and the entry is freed only when every
+              holder has closed it. <code>dup</code> (and <code>dup2</code>,
+              <code>dup3</code>) makes a new descriptor for the same entry in the
+              same process. The book points out that <code>dup2</code> is exactly
+              what a shell needs for output redirection, and apologises for not
+              saying so during the shell project: "you can't get everything in the
+              right order".</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A reference count, and sharing a position whether
+              or not you meant to.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Know that it is on disk: <code>fsync</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd><code>write</code>, which for performance only hands data to the
+              file system. The file system buffers it in memory for some time, the
+              book says 5 or 30 seconds, before issuing it to the device. Writes
+              look fast, and only a crash in that window loses data.</dd>
+              <dt>What breaks</dt>
+              <dd>Applications such as a database need to know that data is
+              durable before going on, or their recovery protocols fail.</dd>
+              <dt>The fix</dt>
+              <dd><code>fsync(fd)</code> forces all dirty data for that file to
+              disk and returns when the writes are complete. It is not always
+              enough. A newly created file's directory entry must also be durable,
+              which can mean calling <code>fsync</code> on the directory too, a
+              detail the book says is often overlooked. It cites its authors' own
+              studies with Pillai and colleagues (2013, 2014) of how often
+              applications get crash consistency wrong.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Waiting for the disk, every time, and a subtle
+              protocol.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Replace a file safely: <code>rename</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Durable writes, file by file.</dd>
+              <dt>What breaks</dt>
+              <dd>An editor that inserts a line into the middle of
+              <code>foo.txt</code> and rewrites it in place can be caught by a
+              crash halfway, leaving a file that is neither version.</dd>
+              <dt>The fix</dt>
+              <dd><code>rename(old, new)</code>, which <code>mv</code> uses, is
+              (usually) atomic with respect to crashes: afterwards the file has
+              the old name or the new one, never something in between. So write
+              the new version to <code>foo.txt.tmp</code>, <code>fsync</code>
+              it, close it, and rename it over <code>foo.txt</code>. The old
+              version is replaced, and deleted, in one atomic step.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A complete copy of the file for every update, and
+              an <code>fsync</code>.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">Many names for one file: hard links, and why removal is <code>unlink</code></h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A puzzle the chapter sets early: <code>strace rm foo</code>
+              shows the call that removes a file is <code>unlink</code>. Why not
+              remove or delete?</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing breaks. The puzzle shows that a name and a file are
+              separate things.</dd>
+              <dt>The fix</dt>
+              <dd><code>link(old, new)</code> (the <code>ln</code> program) adds
+              a directory entry naming the same inode number. The file is not
+              copied, and the file system sees no difference between the original
+              name and the new one. So creating a file is really two acts: making
+              an inode, and <em>linking</em> a name to it in a directory. The inode
+              keeps a <b>link count</b>. <code>unlink</code> removes one name and
+              decrements the count, and only when it reaches zero are the inode and
+              its blocks freed.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Two limits. No hard links to directories, for fear
+              of cycles in the tree. And none across file systems, because inode
+              numbers are unique only within one.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-8">Names across those limits: symbolic links</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Hard links, confined to one file system and to files.</dd>
+              <dt>What breaks</dt>
+              <dd>The two limits above.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>symbolic</b> (or soft) <b>link</b>, which arrived with
+              the Fast File System in 1984 (<code>ln -s</code>). It is a third
+              type of file, beside regular files and directories, whose data is
+              the pathname it points to. <code>ls -l</code> marks it
+              <code>l</code> and shows its target. Its size is the length of that
+              path: 4 bytes for a link to <code>file</code>, 15 for a link to
+              <code>alongerfilename</code>.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The <b>dangling reference</b>: remove the target
+              and the link points at nothing, so <code>cat</code> reports "No such
+              file or directory". It also adds another path lookup to every
+              use.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 252" role="img" aria-labelledby="of-title of-desc">
+            <title id="of-title">From descriptors to an inode</title>
+            <desc id="of-desc">Three columns. On the left, per-process descriptor
+            arrays: the parent has descriptors 3, 4 (made by dup of 3) and 5; the
+            child, made by fork after the first open, has descriptor 3. In the
+            middle, the system-wide open file table: entry 1, referenced three
+            times, offset 10; entry 2, referenced once, offset 0. Parent 3,
+            parent 4 and child 3 point to entry 1; parent 5 points to entry 2.
+            Both entries point to one inode on the right, with two links and
+            300 bytes, and a directory below it maps the names file and file2 to
+            that inode.</desc>
+            <defs>
+              <marker id="of-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="55" y="12" class="fig-sub" text-anchor="middle">per process</text>
+            <text x="210" y="12" class="fig-sub" text-anchor="middle">system-wide</text>
+            <text x="365" y="12" class="fig-sub" text-anchor="middle">on disk</text>
+
+            <rect x="0" y="22" width="110" height="96" rx="4" class="fig-box"/>
+            <text x="55" y="42" class="fig-label" text-anchor="middle">parent</text>
+            <text x="12" y="64" class="fig-val">fd 3</text>
+            <text x="12" y="86" class="fig-val">fd 4 (dup)</text>
+            <text x="12" y="108" class="fig-val">fd 5</text>
+            <rect x="0" y="140" width="110" height="52" rx="4" class="fig-box"/>
+            <text x="55" y="160" class="fig-label" text-anchor="middle">child</text>
+            <text x="12" y="182" class="fig-val">fd 3</text>
+
+            <rect x="150" y="30" width="120" height="58" rx="4" class="fig-box-hi"/>
+            <text x="210" y="50" class="fig-label" text-anchor="middle">entry 1</text>
+            <text x="210" y="68" class="fig-sub" text-anchor="middle">refs 3</text>
+            <text x="210" y="82" class="fig-sub" text-anchor="middle">offset 10</text>
+            <rect x="150" y="128" width="120" height="58" rx="4" class="fig-box"/>
+            <text x="210" y="148" class="fig-label" text-anchor="middle">entry 2</text>
+            <text x="210" y="166" class="fig-sub" text-anchor="middle">refs 1</text>
+            <text x="210" y="180" class="fig-sub" text-anchor="middle">offset 0</text>
+
+            <rect x="310" y="40" width="110" height="80" rx="4" class="fig-box"/>
+            <text x="365" y="62" class="fig-label" text-anchor="middle">inode</text>
+            <text x="365" y="84" class="fig-sub" text-anchor="middle">links 2</text>
+            <text x="365" y="102" class="fig-sub" text-anchor="middle">size 300 B</text>
+            <rect x="310" y="164" width="110" height="66" rx="4" class="fig-box"/>
+            <text x="365" y="184" class="fig-label" text-anchor="middle">directory</text>
+            <text x="365" y="204" class="fig-val" text-anchor="middle">file → inode</text>
+            <text x="365" y="222" class="fig-val" text-anchor="middle">file2 → inode</text>
+
+            <path d="M 110 60 L 148 50" class="fig-flow" marker-end="url(#of-ah)"/>
+            <path d="M 110 82 L 148 62" class="fig-flow" marker-end="url(#of-ah)"/>
+            <path d="M 110 104 L 148 150" class="fig-line" marker-end="url(#of-ah)"/>
+            <path d="M 110 178 L 148 78" class="fig-flow" marker-end="url(#of-ah)"/>
+            <path d="M 270 58 L 308 70" class="fig-line" marker-end="url(#of-ah)"/>
+            <path d="M 270 156 L 308 104" class="fig-line" marker-end="url(#of-ah)"/>
+            <path d="M 365 164 L 365 122" class="fig-line" marker-end="url(#of-ah)"/>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page, extending the book's
+          Figure 39.3. The parent opened a 300-byte file (descriptor 3), forked a
+          child, then called <code>dup(3)</code> (descriptor 4) and opened the file
+          again (descriptor 5). The child then moved to offset 10. Three
+          descriptors share entry 1 and its offset; descriptor 5 has its own. Both
+          entries reach one inode, which two directory entries name: a hard
+          link.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One file, three descriptors, two processes</h3>
+
+          <p>The calls are the book's, and its three open-file-table examples
+          come first. They were run as Python <code>os</code> calls on Linux
+          against a 300-byte file, with offsets read back from the kernel. The
+          combined sequence after them is this page's.</p>
+
+          <ol>
+            <li><b>Reading in 100-byte pieces.</b> <code>open</code> returns
+            <span class="val">3</span> with the offset at 0. Three reads return
+            100 each, leaving the offset at 100, 200, then 300. A fourth returns
+            <span class="val">0</span>: end of file.</li>
+            <li><b>Two opens.</b> Descriptors 3 and 4 get separate entries. After
+            reading 100 through 3, the offsets are 100 and 0. After reading 100
+            through 4, they are 100 and 100, updated independently.</li>
+            <li><b>Seeking first.</b> <code>lseek(fd, 200, SEEK_SET)</code> returns
+            200, and a 50-byte read leaves the offset at
+            <span class="val">250</span>, using one entry.</li>
+            <li><b>Fork.</b> A fresh <code>open</code> returns 3, and the process
+            forks. The child calls <code>lseek(3, 10, SEEK_SET)</code> and exits.
+            The parent, after <code>wait</code>, finds its own offset is
+            <span class="val">10</span>. The two processes' descriptors 3 were
+            one entry, as in the book's <code>fork-seek</code>.</li>
+            <li><b>Dup.</b> <code>dup(3)</code> returns <span class="val">4</span>.
+            Reading 40 bytes through 4 moves the shared offset from 10 to 50, so
+            <code>lseek(3, 0, SEEK_CUR)</code> also says
+            <span class="val">50</span>. The kernel's own record,
+            <code>/proc/self/fdinfo/3</code>, reads <code>pos: 50</code>.</li>
+            <li><b>A second open.</b> <code>open</code> again returns
+            <span class="val">5</span> at offset <span class="val">0</span>: a new
+            entry, unaffected by anything above.</li>
+          </ol>
+
+          <p>The rule the run shows: offsets belong to open-file-table entries,
+          not to descriptors or processes. <code>fork</code> and <code>dup</code>
+          copy a descriptor and share its entry; only <code>open</code> creates
+          a new one.</p>
+        </div>
+
+        <h3 id="h-dirs">Metadata and directories</h3>
+
+        <p><b>Metadata.</b> <code>stat</code> and <code>fstat</code> fill a
+        <code>struct stat</code> with what the file system knows about a file:
+        the device, the inode number, the protection mode, the number of hard
+        links, the owner's user and group IDs, the size in bytes, the block size
+        and number of blocks allocated, and three times (last access, last
+        modification, last status change). The book's example, on Linux, is a
+        6-byte file in 8 blocks, inode 67158084, one link, mode 0640, owned by
+        remzi, with all three times on 3 May 2011. This structure lives in the file's
+        <b>inode</b>, a persistent structure kept on disk, with copies of the
+        active ones cached in memory. Some file systems call it something else,
+        such as dnode.</p>
+
+        <p><b>Directories.</b> A program can never write a directory directly.
+        Its format is file-system metadata, and the file system guards its
+        integrity, so directories change only as a side effect of creating or
+        removing what is in them. <code>mkdir</code> makes one, which is
+        "empty" but holds two entries: <code>.</code>, referring to itself, and
+        <code>..</code>, referring to its parent. <code>ls -a</code> shows them.
+        Reading a directory takes its own calls, <code>opendir</code>,
+        <code>readdir</code> and <code>closedir</code>. Each
+        <code>struct dirent</code> holds a name (up to 256 characters), an inode
+        number, an offset to the next entry, the record's length and the file's
+        type. Since that is all a directory knows, <code>ls -l</code> calls
+        <code>stat</code> on every entry. <code>rmdir</code> refuses unless the
+        directory is empty, because deleting a directory could otherwise remove
+        a great deal at once. A tip on powerful commands makes the same point:
+        <code>rm -rf *</code>, typed by accident at the root of a file system,
+        removes everything.</p>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">Links, counted</h3>
+
+          <p>The book's own link sequence, run on Linux in a scratch directory.
+          The inode number is this system's; the book's run gave 67158084.</p>
+
+          <ol>
+            <li><b>Create.</b> Writing "hello" to <code>file</code> makes inode
+            <span class="val">712954</span>, size 6, links
+            <span class="val">1</span>.</li>
+            <li><b>Link twice.</b> <code>link("file", "file2")</code>: links
+            <span class="val">2</span>, and <code>file2</code> has the same inode
+            number. <code>link("file2", "file3")</code>: links
+            <span class="val">3</span>.</li>
+            <li><b>Unlink in turn.</b> Removing <code>file</code> leaves 2, and
+            <code>file2</code> still reads "hello". Removing <code>file2</code>
+            leaves 1. Removing <code>file3</code> takes the count to 0, and the
+            file is gone.</li>
+            <li><b>Symbolic links.</b> <code>symlink("file", "file2")</code> makes a
+            link whose own size is <span class="val">4</span> bytes, the length of
+            "file". The target's link count stays at 1, because a symbolic link is
+            not counted. A link to <code>alongerfilename</code> is
+            <span class="val">15</span> bytes.</li>
+            <li><b>Dangle.</b> Remove <code>file</code> and opening
+            <code>file2</code> fails: "No such file or directory".</li>
+            <li><b>Directories count too.</b> This is the page's addition,
+            answering the chapter's first homework question. A new directory has
+            link count <span class="val">2</span>, its parent's entry and its own
+            <code>.</code>, and the parent gains one for the new
+            <code>..</code>. Making a subdirectory inside it raises it to
+            <span class="val">3</span>.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-code">An atomic update that runs</h3>
+
+        <p>The editor's pattern from turn 6, reimplemented for this page in
+        Python. The final <code>fsync</code> of the directory is the page's
+        addition, applying the chapter's warning about new files to the rename
+        itself.</p>
+
+<pre><code class="language-python"><span class="k">import</span> os
+
+<span class="k">def</span> atomic_write(path, data):
+    <span class="s">"""Replace path's contents so a crash leaves the old file or the new, never half."""</span>
+    tmp = path + <span class="s">".tmp"</span>
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, <span class="n">0o600</span>)
+    os.write(fd, data)
+    os.fsync(fd)                       <span class="c"># the new contents are on disk...</span>
+    os.close(fd)
+<span class="hl">    os.rename(tmp, path)               <span class="c"># ...before the name moves over: atomic</span></span>
+    dfd = os.open(os.path.dirname(path) <span class="k">or</span> <span class="s">"."</span>, os.O_RDONLY)
+    os.fsync(dfd)                      <span class="c"># and make the rename itself durable</span>
+    os.close(dfd)
+
+atomic_write(<span class="s">"foo.txt"</span>, <span class="s">b"line one\n"</span>)
+atomic_write(<span class="s">"foo.txt"</span>, <span class="s">b"line one\ninserted line\n"</span>)
+print(open(<span class="s">"foo.txt"</span>).read().splitlines(), os.path.exists(<span class="s">"foo.txt.tmp"</span>))
+</code></pre>
+
+        <p>Run, it printed <code>['line one', 'inserted line'] False</code>: the
+        new version is in place under the old name, and no temporary file is
+        left behind. What the run cannot show is the crash case, which is the
+        point of the pattern. That rests on <code>rename</code>'s atomicity.</p>
+
+        <p>A guest aside by Terence Kelly offers another route to persistent
+        data. <code>mmap</code> maps a <b>backing file</b> into the address
+        space, giving an <b>in-memory image</b> that ordinary loads and stores can
+        reach. That supports <b>persistent memory</b> programming, with no
+        translation between memory formats and storage formats. His example,
+        <code>pstack.c</code>, keeps a stack of integers in a file
+        <code>ps.img</code> that starts as zeros. Each run pushes or pops through
+        a pointer, and what one run pushes the next can pop. A crash between
+        incrementing the count and storing the value leaves the stack
+        inconsistent, so real programs need updates that are atomic with respect
+        to failure, the subject of his 2020 article.</p>
+
+        <h3 id="h-perms">Who may: permissions, ACLs and TOCTTOU</h3>
+
+        <p>Unlike CPUs and memory, which are virtualised privately per process,
+        files are meant to be shared, so the file system needs ways to control
+        sharing. The first is the UNIX <b>permission bits</b>. In
+        <code>-rw-r--r--</code>, the first character is the type (<code>-</code>
+        for a regular file, <code>d</code> for a directory, <code>l</code> for a
+        symbolic link). Then come three groups of read, write and execute, for
+        the owner, the group and everyone else. Here the owner can read and
+        write, and the group <code>wheel</code> and everyone else can only read.
+        <code>chmod 600 foo.txt</code> gives the owner read (4) plus write (2)
+        and gives the group and others nothing: <code>rw-------</code>. Execute
+        means "may run" for a program, so a shell script set to 600 fails with
+        "Permission denied". For a directory it means "may enter", and with
+        write, "may create files in it". An aside notes that someone must be able
+        to override all of this, the <b>superuser</b> (root) locally and a
+        <code>system:administrators</code> group in AFS. Anyone who can
+        impersonate them can read everything.</p>
+
+        <p>AFS, a distributed file system covered in Part 21, goes further with
+        an <b>access control list</b> per directory, naming exactly who may do
+        what. The book shows one author's private directory, where the system
+        administrators and <code>remzi</code> each have the rights
+        <code>rlidwka</code>: read, lookup, insert, delete, write, lock and
+        administer. <code>fs setacl private/ andrea rl</code> then lets the
+        other author read and look up. The book's comment: "There goes remzi's
+        privacy!" A footnote adds that they have been married since 1996.</p>
+
+        <p>A tip warns of <b>TOCTTOU</b>, time of check to time of use, first
+        described by McPhee in 1974. It arises whenever a validity check and
+        the operation that relies on it are separated by a gap during which the
+        checked thing can change. The book's example comes from Bishop and Dilger
+        (1996). A mail server running as root appends to a user's inbox. It
+        first calls <code>lstat</code> to make sure the inbox is a regular file
+        owned by that user, not a link, and then writes. Between the check and
+        the write, the user renames things so that the inbox is now
+        <code>/etc/passwd</code>, and mails themselves a new root account.
+        There is no simple general cure. Running fewer services as root helps,
+        and <code>O_NOFOLLOW</code> makes <code>open</code> fail on a symbolic
+        link. Transactional file systems such as TxFS (2018) would solve it but
+        are rarely deployed. Hence the book's self-described "lame" advice: be
+        careful when writing privileged code.</p>
+
+        <h3 id="h-mount">Making and mounting file systems</h3>
+
+        <p>One tree is assembled from many file systems. <code>mkfs</code> writes
+        an empty file system, starting with a root directory, onto a device such
+        as the partition <code>/dev/sda1</code>, in a given type such as ext3:
+        "And mkfs said, let there be a file system!" <code>mount</code> then
+        pastes it onto an existing directory, the <b>mount point</b>. Mounting a
+        file system with directories <code>a</code> and <code>b</code>, each
+        holding <code>foo</code>, at <code>/home/users</code> makes
+        <code>ls /home/users</code> print <code>a b</code>, and the files become
+        <code>/home/users/a/foo</code> and <code>/home/users/b/foo</code>. Running
+        <code>mount</code> lists the result. The book's machine has ext3 at
+        <code>/</code> and <code>/tmp</code>, <code>proc</code> at
+        <code>/proc</code>, <code>sysfs</code>, a <code>tmpfs</code> at
+        <code>/dev/shm</code>, and AFS at <code>/afs</code>, all in one
+        tree. The summary says the interface looks rudimentary and is not, and
+        points to Stevens and Rago.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each part of the interface, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Descriptors and the open file table</th><td class="currency">kernel state per open; one lock for the table (xv6)</td><td>Always: lookup and checks happen once</td></tr>
+              <tr><th scope="row"><code>lseek</code></th><td class="currency">nothing itself; disk seeks later</td><td>Random access within a file</td></tr>
+              <tr><th scope="row">Shared entries (<code>fork</code>, <code>dup</code>)</th><td class="currency">a shared offset, wanted or not</td><td>Cooperating writers; shell redirection</td></tr>
+              <tr><th scope="row">Buffered <code>write</code></th><td class="currency">up to 5–30 s of data at risk</td><td>Almost always</td></tr>
+              <tr><th scope="row"><code>fsync</code> (file and directory)</th><td class="currency">waiting for the disk</td><td>Before acting on the data's durability</td></tr>
+              <tr><th scope="row">Write, <code>fsync</code>, <code>rename</code></th><td class="currency">a full copy per update</td><td>Whole-file atomic replacement</td></tr>
+              <tr><th scope="row">Hard links</th><td class="currency">no directories; one file system only</td><td>Several names for one file</td></tr>
+              <tr><th scope="row">Symbolic links</th><td class="currency">dangling references; an extra lookup</td><td>Linking directories or across file systems</td></tr>
+              <tr><th scope="row">Permission bits</th><td class="currency">coarse: owner, group, everyone</td><td>Most local files</td></tr>
+              <tr><th scope="row">Access control lists</th><td class="currency">complexity</td><td>Precise sharing (AFS)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The interface separates three things that a beginner treats as one:
+        the name (a directory entry), the file (an inode), and an access to it
+        (an open-file-table entry with its offset). <code>unlink</code>,
+        <code>dup</code>, <code>rename</code> and the link count make sense only
+        once those are apart. The next parts build the on-disk half: inodes,
+        directories and the blocks behind them.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>An interlude, and the book's chattiest chapter. It teaches with
+        <code>strace</code> output and shell sessions, often by watching
+        familiar programs (<code>cat</code>, <code>rm</code>, <code>mv</code>)
+        make their system calls. It builds one mystery, the name
+        <code>unlink</code>, and pays it off near the end. And it is full of the
+        authors' own lives: a footnote on example names recalls a cat named
+        "Cat" and a hamster named Hammy, both since dead ("The pet bodies are
+        piling up"), and there is the AFS directory opened to a spouse.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Almost everything here is demonstrated by running it, in
+        <code>strace</code> listings and shell sessions. The open-file-table
+        examples and the link counts reproduce, as this page checked on
+        Linux. Two claims are hedged in the text itself. <code>rename</code> is
+        "usually" atomic, and <code>fsync</code> works only "if correctly
+        implemented". The book leaves those qualifications to later chapters
+        and to the cited studies by Pillai and colleagues. The superuser and
+        TOCTTOU material is advice, with a cited example rather than data.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>"If correctly implemented" turned out to matter.</b> In 2018 the
+        PostgreSQL developers found that on Linux, when writing back buffered
+        data failed, file systems typically discarded the data and marked the
+        pages clean. A later <code>fsync</code> could then report success for
+        data that never reached the disk. LWN's account is
+        <a href="https://lwn.net/Articles/752063/">"PostgreSQL's fsync()
+        surprise"</a>, and the project's own <a href="https://wiki.postgresql.org/wiki/Fsync_Errors">wiki
+        page</a> lists which kernel versions could lose the errors. The lesson drawn was that a
+        failed <code>fsync</code> cannot simply be retried.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A file is an inode with a number; a directory maps names to those
+        numbers; a pathname walks the directories. An open file is an entry in the
+        open file table, holding the offset, reached from per-process descriptors
+        and shared by <code>fork</code> and <code>dup</code>. Writes are buffered
+        until <code>fsync</code>. <code>rename</code> is the atomic step for
+        replacing a file. Deleting is unlinking a name, and the inode goes when
+        its link count reaches zero. Part 16 builds a file system to hold all of
+        this, inodes and bitmaps and directories on disk, and then makes it fast
+        on a real disk.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="14-raid.html"><span class="dir">Previous</span><span class="lbl">Part 14 · RAID</span></a>
+      <a rel="next" href="16-vsfs-and-ffs.html"><span class="dir">Next</span><span class="lbl">Part 16 · A very simple file system, and a fast one</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 5 · Segmentation and free space — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 16–17 of Operating Systems: Three Easy Pieces: segmentation, the backwards stack, sharing and external fragmentation; then free-space management — splitting, coalescing, headers, the embedded free list, the fit policies, slab and buddy allocation — with both traced on the book's numbers.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 5 of 22</span><span>mechanism</span><span>covers chapters 16–17</span><span>~22 min</span>
+      </p>
+
+      <h1 id="h-title">Segmentation and free space: variable-sized pieces, and the holes they leave</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 4 ended with base and bounds wasting the unused middle of
+        every address space. This part generalises it to one base and bounds
+        pair per segment, and then follows the problem that creates: once
+        pieces of memory come in every size, free memory breaks into holes.
+        Chapter 17 is the book's detour into managing those holes, as both
+        <code>malloc</code> and the OS must. <em>Assumes Part 4</em>: base and
+        bounds, the MMU and the free list.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-ratchet">The ratchet: from one pair to a segment table</a></li>
+            <li><a href="#h-figure">The shape of it</a></li>
+            <li><a href="#h-trace">The trace: eight addresses through three segments</a></li>
+            <li><a href="#h-os">What segmentation asks of the OS</a></li>
+            <li><a href="#h-freespace">Chapter 17: the allocator's machinery</a></li>
+            <li><a href="#h-trace-2">The trace: a 4 KB heap, three allocations, three frees</a></li>
+            <li><a href="#h-policies">Fits, segregated lists, slabs and buddies</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <p>Chapter 16's crux sets the scale. How can a large address space be
+        supported when most of it is free space between the stack and the
+        heap? In the book's 16&nbsp;KB examples the waste looks tolerable. A
+        32-bit address space is 4&nbsp;GB, and a typical program uses
+        megabytes of it, yet base and bounds would need all 4&nbsp;GB resident.
+        It also could not run a program whose address space is larger than
+        physical memory at all.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one pair to a segment table</h3>
+
+        <p>The chapter is an escalation in its own right. Each section adds
+        one piece of hardware to fix the last section's problem, and the turns
+        below are its sections in its order. The layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">A base and bounds pair per segment</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>One base and bounds pair for the whole address space, which
+              places the empty middle in physical memory along with
+              everything else.</dd>
+              <dt>What breaks</dt>
+              <dd>Sparse address spaces. The 16&nbsp;KB example uses 2&nbsp;KB of
+              code, 3&nbsp;KB of heap and 2&nbsp;KB of stack, and the rest, about
+              9&nbsp;KB, is reserved for nothing.</dd>
+              <dt>The fix</dt>
+              <dd><b>Segmentation</b>, which the book dates to at least the very
+              early 1960s (papers by A. W. Holt in 1961 and M. N. Greenfield in
+              1962). A <b>segment</b> is a contiguous piece of the address space
+              of some length, here code, heap and stack. Each segment gets its
+              own base and bounds pair, so each can sit anywhere in physical
+              memory and the empty middle takes none. In the chapter's
+              64&nbsp;KB memory, with 16&nbsp;KB reserved for the OS, code sits at
+              32&nbsp;KB (2&nbsp;KB long), heap at 34&nbsp;KB (3&nbsp;KB) and stack
+              at 28&nbsp;KB (2&nbsp;KB). Translation now has an extra step. The
+              heap starts at virtual 4&nbsp;KB, so virtual 4200 is offset 104
+              into it, and the physical address is 34&nbsp;KB + 104 = 34,920.
+              Adding the virtual address itself would give 39,016, which is
+              wrong. An access past a segment's end traps, and that is where the
+              phrase every C programmer dreads comes from, the
+              <b>segmentation fault</b>. An aside notes the term survives on
+              machines with no segments at all.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The hardware must know which segment an address
+              is in. The <b>explicit</b> approach, used by VAX/VMS, takes the top
+              bits of the address. With three segments and a 14-bit address
+              space, the top two bits name the segment and the remaining 12 give
+              the offset. That wastes one of the four segment numbers, so some
+              systems put code and heap in one segment and use a single bit. It
+              also caps each segment, here at 4&nbsp;KB. The <b>implicit</b>
+              approach infers the segment from how the address was formed: from
+              the program counter, it is code; from the stack or base pointer,
+              stack; otherwise, heap.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">The stack runs backwards</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segment registers that assume every segment grows towards
+              higher addresses.</dd>
+              <dt>What breaks</dt>
+              <dd>The stack. Its segment "starts" at physical 28&nbsp;KB and
+              grows back towards 26&nbsp;KB, matching virtual 16&nbsp;KB down to
+              14&nbsp;KB. Adding an offset to a base no longer gives the right
+              answer.</dd>
+              <dt>The fix</dt>
+              <dd>One more bit per segment, saying whether it grows in the
+              positive direction. For a downward-growing segment the hardware
+              turns the offset negative by subtracting the maximum segment size.
+              Virtual 15&nbsp;KB has segment bits 11 and offset 3&nbsp;KB; 3&nbsp;KB
+              − 4&nbsp;KB = −1&nbsp;KB, and 28&nbsp;KB − 1&nbsp;KB = 27&nbsp;KB. The
+              bounds check becomes: the size of the negative offset must not
+              exceed the segment's current size. A footnote explains the
+              convention: the stack's "base" of 28&nbsp;KB is really the byte just
+              above it, which keeps the arithmetic to a single addition.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A bit and a subtraction. Small, but it is the
+              first sign that each segment kind needs its own rules.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Sharing, and segments by the thousand</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segments that are private to a process.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing breaks. This turn is an opportunity: code is the same
+              in every copy of a program, so why hold it once per process?</dd>
+              <dt>The fix</dt>
+              <dd><b>Protection bits</b> per segment: read, write, execute.
+              Make the code segment read-execute and one physical copy can be
+              mapped into many address spaces, each process still believing the
+              memory is its own. The hardware now checks permission as well as
+              bounds, and traps a write to a read-only segment or a jump into a
+              non-executable one. Taken further, this is <b>fine-grained</b>
+              segmentation, with many small segments instead of three
+              <b>coarse-grained</b> ones. Multics did this, and the Burroughs
+              B5000 supported thousands of segments, which a compiler was
+              expected to create. That needs a <b>segment table</b> in memory.
+              The thinking at the time was that the OS could then learn which
+              segments were in use and use memory better.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Hardware: three bits per segment and a permission
+              check per access. A table, once segments outnumber registers.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">The OS's side: segments of every size</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segment registers that, like base and bounds before them, are
+              saved and restored at every context switch. A heap segment can
+              grow when <code>malloc</code> runs out: the library calls
+              <code>sbrk</code>, and the OS enlarges the segment and updates its
+              size register, or refuses.</dd>
+              <dt>What breaks</dt>
+              <dd>Free physical memory. Segments differ in size, so memory fills
+              with small holes, which the book calls <b>external
+              fragmentation</b>, citing Brian Randell's 1969 paper. Its
+              example has 24&nbsp;KB free in three pieces, so a request for a
+              20&nbsp;KB segment fails.</dd>
+              <dt>The fix</dt>
+              <dd>Two partial ones. <b>Compaction</b>: stop the processes, copy
+              their segments into one contiguous region, and update their
+              registers. Or a smarter <b>free-list algorithm</b>: best fit,
+              worst fit, first fit, the buddy algorithm. The book says there are
+              literally hundreds, and points to the survey by Paul Wilson and
+              colleagues.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Compaction is expensive in copying and processor
+              time, and, ironically, it packs segments so tightly that growing
+              one then forces more rearrangement. No algorithm removes external
+              fragmentation; a good one only reduces it. A tip draws the moral:
+              if a thousand solutions exist, no great one does, and the only real
+              cure is never to allocate in variable-sized pieces at all. That is
+              the next part. And segmentation is still not flexible enough: a
+              large, sparsely used heap is one segment, and the whole of it must
+              be in memory.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 296" role="img" aria-labelledby="sg-title sg-desc">
+            <title id="sg-title">Segmented translation of a 14-bit address</title>
+            <desc id="sg-desc">A 14-bit virtual address is split into a 2-bit
+            segment number and a 12-bit offset. The segment number selects a row
+            of the segment table: code 00 at base 32 KB, size 2 KB, read-execute;
+            heap 01 at 34 KB, size 3 KB, read-write; stack 11 at 28 KB, size 2 KB,
+            growing down. Physical memory shows the OS from 0 to 16 KB, the stack
+            from 26 to 28 KB, code from 32 to 34 KB and heap from 34 to 37 KB.</desc>
+            <defs>
+              <marker id="sg-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-label">Virtual address 4200</text>
+            <rect x="0" y="22" width="44" height="28" class="fig-box-hi"/>
+            <text x="22" y="41" class="fig-val" text-anchor="middle">01</text>
+            <rect x="44" y="22" width="150" height="28" class="fig-box"/>
+            <text x="119" y="41" class="fig-val" text-anchor="middle">0000 0110 1000</text>
+            <text x="0" y="64" class="fig-sub">segment</text>
+            <text x="119" y="64" class="fig-sub" text-anchor="middle">offset = 104</text>
+
+            <path d="M 22 50 L 22 92" class="fig-flow" marker-end="url(#sg-ah)"/>
+            <rect x="0" y="96" width="230" height="22" class="fig-box"/>
+            <text x="6" y="111" class="fig-sub">seg</text>
+            <text x="44" y="111" class="fig-sub">base</text>
+            <text x="104" y="111" class="fig-sub">size</text>
+            <text x="158" y="111" class="fig-sub">grows</text>
+            <text x="196" y="111" class="fig-sub">prot</text>
+            <rect x="0" y="118" width="230" height="22" class="fig-box"/>
+            <text x="6" y="133" class="fig-val">00</text>
+            <text x="44" y="133" class="fig-val">32 KB</text>
+            <text x="104" y="133" class="fig-val">2 KB</text>
+            <text x="158" y="133" class="fig-val">+</text>
+            <text x="196" y="133" class="fig-val">r-x</text>
+            <rect x="0" y="140" width="230" height="22" class="fig-box-hi"/>
+            <text x="6" y="155" class="fig-val">01</text>
+            <text x="44" y="155" class="fig-val">34 KB</text>
+            <text x="104" y="155" class="fig-val">3 KB</text>
+            <text x="158" y="155" class="fig-val">+</text>
+            <text x="196" y="155" class="fig-val">rw-</text>
+            <rect x="0" y="162" width="230" height="22" class="fig-box"/>
+            <text x="6" y="177" class="fig-val">11</text>
+            <text x="44" y="177" class="fig-val">28 KB</text>
+            <text x="104" y="177" class="fig-val">2 KB</text>
+            <text x="158" y="177" class="fig-val">−</text>
+            <text x="196" y="177" class="fig-val">rw-</text>
+            <text x="0" y="202" class="fig-sub">104 &lt; 3 KB, so legal:</text>
+            <text x="0" y="220" class="fig-val">34816 + 104 = 34920</text>
+
+            <text x="290" y="14" class="fig-label">Physical</text>
+            <rect x="290" y="22" width="130" height="64" class="fig-box"/>
+            <text x="298" y="58" class="fig-sub">OS · 0–16 KB</text>
+            <rect x="290" y="86" width="130" height="40" class="fig-box"/>
+            <text x="298" y="110" class="fig-sub">free · 16–26 KB</text>
+            <rect x="290" y="126" width="130" height="20" class="fig-box"/>
+            <text x="298" y="140" class="fig-sub">stack · 26–28 KB</text>
+            <rect x="290" y="146" width="130" height="16" class="fig-box"/>
+            <text x="298" y="158" class="fig-sub">free · 28–32 KB</text>
+            <rect x="290" y="162" width="130" height="20" class="fig-box"/>
+            <text x="298" y="176" class="fig-sub">code · 32–34 KB</text>
+            <rect x="290" y="182" width="130" height="26" class="fig-box-hi"/>
+            <text x="298" y="199" class="fig-sub">heap · 34–37 KB</text>
+            <rect x="290" y="208" width="130" height="58" class="fig-box"/>
+            <text x="298" y="240" class="fig-sub">free · 37–64 KB</text>
+            <path d="M 230 151 C 258 151, 262 195, 286 195" class="fig-flow" marker-end="url(#sg-ah)"/>
+            <text x="0" y="252" class="fig-sub">The 9 KB of unused virtual space (2–4 KB</text>
+            <text x="0" y="270" class="fig-sub">and 7–14 KB) takes no physical memory.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Segmentation on the book's example,
+          drawn for this page. The top two bits of a 14-bit virtual address
+          choose a row of the segment table, and the other twelve are the offset
+          into that segment. Only the three segments occupy physical memory,
+          each placed independently, and the stack's row says it grows
+          down.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Eight addresses through three segments</h3>
+
+          <p>The segment registers are the book's (its Figures 16.4 and 16.5),
+          and so are the first four addresses. The other four probe the edges
+          and are this page's. Each was run through a small translator written
+          for this page.</p>
+
+          <ol>
+            <li><b>Virtual 100</b>, an instruction fetch. Top bits 00: code.
+            Offset 100 is under 2&nbsp;KB, and fetching is allowed in a
+            read-execute segment. 32,768 + 100 = <span class="val">32868</span>.</li>
+            <li><b>Virtual 4200</b> = binary 01&nbsp;0000&nbsp;0110&nbsp;1000. Top bits
+            01: heap. Offset 0x068 = 104, under 3&nbsp;KB. 34,816 + 104 =
+            <span class="val">34920</span>.</li>
+            <li><b>Virtual 15&nbsp;KB</b> = 11&nbsp;1100&nbsp;0000&nbsp;0000 (0x3C00). Top
+            bits 11: stack, which grows down. Offset 3,072 − 4,096 = −1,024,
+            whose size is within the stack's 2&nbsp;KB. 28,672 − 1,024 =
+            <span class="val">27648</span>, which is 27&nbsp;KB.</li>
+            <li><b>Virtual 7&nbsp;KB</b>, just past the heap. Top bits 01, offset
+            3,072, which is not less than the heap's 3,072 bytes:
+            <span class="val">fault</span>. This is the book's segmentation
+            fault.</li>
+            <li><b>A write to virtual 100.</b> In bounds, but the code segment is
+            read-execute: <span class="val">protection fault</span>. This
+            check is what makes it safe to share that segment.</li>
+            <li><b>Virtual 0x2000</b> (8&nbsp;KB). Top bits 10 name no segment
+            at all: <span class="val">fault</span>. This is the quarter of the
+            address space the two-bit scheme wastes.</li>
+            <li><b>Virtual 14&nbsp;KB</b>, the bottom of the stack. Offset 2,048 −
+            4,096 = −2,048, exactly the stack's size, so it is legal:
+            <span class="val">26624</span> (26&nbsp;KB).</li>
+            <li><b>One byte lower, virtual 14,335.</b> Its top bits are still 11,
+            and its offset 2,047 − 4,096 = −2,049 is larger than the stack:
+            <span class="val">fault</span>. To use that byte, the stack must grow,
+            and the OS must find 26&nbsp;KB − 1 still free.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-os">What segmentation asks of the OS</h3>
+
+        <p>The OS's jobs are those of Part 4, enlarged. It saves and restores
+        every segment register at a context switch. It serves requests to grow a
+        segment, the <code>sbrk</code> call underneath <code>malloc</code>, and
+        may refuse if memory is short or the process already has too much.
+        And it must find room for segments of every size, which is where
+        external fragmentation comes in. The chapter's summary credits
+        segmentation with three things: sparse address spaces without waste,
+        translation fast enough for hardware, and code sharing as a fringe
+        benefit. It charges it with two: external fragmentation, which is
+        fundamental, and a model of the address space too rigid for a heap
+        used sparsely. Its last line asks whether the reader is ready to find
+        new solutions.</p>
+
+        <h3 id="h-freespace">Chapter 17: the allocator's machinery</h3>
+
+        <p>A detour, the chapter says, but a fundamental one, because every
+        memory manager faces it, whether it is a <code>malloc</code> library
+        handing out pieces of a heap or an OS placing segments. Managing
+        fixed-sized units is easy: keep a list and hand out the first entry.
+        Variable sizes are hard, and the enemy is external fragmentation.
+        The book's picture is a 30-byte heap: free 0–9, used 10–19, free
+        20–29. It has 20 bytes free, but a request for 15 fails. The crux asks
+        how to manage free space for variable-sized requests, how to minimise
+        fragmentation, and at what cost in time and space. The chapter draws on
+        Wilson's survey, which a footnote calls nearly 80 pages, and makes four
+        assumptions. The interface is <code>malloc(size)</code> and
+        <code>free(ptr)</code>, so the library must work out a block's size from
+        its address alone. The concern is external fragmentation. Allocated
+        memory can never be moved, because a C program's pointers to it cannot
+        all be found, so compaction is impossible. And the heap is one fixed,
+        contiguous region.</p>
+
+        <p>Three mechanisms come first. <b>Splitting</b>: a request for 1 byte
+        from the 30-byte heap takes byte 20, and the second free entry shrinks to
+        start at 21 with length 9. <b>Coalescing</b>: when the used chunk in the
+        middle is freed, a naive list holds three separate 10-byte entries and a
+        request for 20 fails; merging neighbours gives back one 30-byte entry.
+        <b>Headers</b>: to answer <code>free</code>'s silent question of size,
+        the library puts a small header just before each block it hands out. The
+        book's header holds the size and a <b>magic number</b>, 1234567, which
+        <code>free</code> checks as a sanity test after stepping back one header
+        from the pointer it was given. So a request for N bytes needs a free
+        chunk of N plus the header. Last, the free list itself cannot be built
+        with <code>malloc</code>, since it is inside <code>malloc</code>, so it
+        lives <em>inside the free space</em>. Each free chunk begins with a node
+        holding its size and the address of the next free chunk. When the heap
+        runs out, the library can fail, which the book calls honourable, or ask
+        the OS for more with <code>sbrk</code>. The OS then finds free physical
+        pages and maps them into the process.</p>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">A 4 KB heap, three allocations, three frees</h3>
+
+          <p>The numbers are the book's own (its Figures 17.3 to 17.7), on its
+          assumptions of 4-byte integers and pointers, so headers and nodes are
+          8 bytes. The page has replayed them in a small simulator, including the
+          coalescing that the book describes but does not draw.</p>
+
+          <ol>
+            <li><b>Initialise.</b> <code>mmap</code> provides 4,096 bytes, placed
+            at virtual <span class="val">16384</span> (16&nbsp;KB). One node sits at
+            the start: size 4,096 − 8 = <span class="val">4088</span>, next 0. The
+            free list is that one node.</li>
+            <li><b><code>malloc(100)</code>.</b> The only chunk is big enough for
+            100 + 8. It is split: an 8-byte header (size 100, magic 1234567) at
+            16,384, the caller's pointer at <span class="val">16392</span>, and
+            the free node moves to 16,492 with size 4,088 − 108 =
+            <span class="val">3980</span>.</li>
+            <li><b>Two more <code>malloc(100)</code>.</b> Pointers
+            <span class="val">16500</span> and <span class="val">16608</span>. The
+            first 324 bytes are in use and the free node, now at 16,708, has
+            <span class="val">3764</span> bytes.</li>
+            <li><b><code>free(16500)</code></b>, the middle block. Stepping back
+            8 bytes finds its header at 16,492: magic correct, size 100. That
+            chunk becomes a free node (size 100, next 16,708), inserted at the
+            head of the list. The list is now 16,492 → 16,708: two
+            entries, and fragmented.</li>
+            <li><b>Free the first block, then the third</b>, each inserted at the
+            head. The list is 16,600 → 16,384 → 16,492 → 16,708: four
+            entries, three of 100 bytes and one of 3,764, though every byte is
+            free. A request for 200 would walk all four and fail.</li>
+            <li><b>Coalesce.</b> Sorted by address, each node ends exactly where the
+            next begins (16,384 + 8 + 100 = 16,492, and so on), so they merge into
+            one node at 16,384 of size <span class="val">4088</span>, the heap as
+            it began.</li>
+          </ol>
+
+          <p>The book's numbers assume a 32-bit machine. On a 64-bit one, the
+          node's pointer is 8 bytes and the node 16 (with padding), so the first
+          node's size would be 4,080, and every later figure shifts with it.</p>
+        </div>
+
+        <h3 id="h-policies">Fits, segregated lists, slabs and buddies</h3>
+
+        <p>The policies. The ideal allocator is fast and does not fragment.
+        Because the stream of requests is arbitrary, any policy can be beaten
+        by the wrong input, so the book offers no best one. <b>Best fit</b>
+        searches the whole list and takes the smallest chunk that is big enough.
+        It wastes little per request but pays for the search and leaves
+        slivers. <b>Worst fit</b> takes the largest, hoping to leave big chunks;
+        it also needs a full search, and the book says most studies find it
+        fragments badly. <b>First fit</b> takes the first chunk big enough. It is
+        fast, but it pollutes the front of the list with small leftovers, which
+        keeping the list in address order helps, and address order also makes
+        coalescing easier. <b>Next fit</b> starts each search where the last one
+        stopped, spreading the splinters. On the book's list of free chunks of
+        10, 30 and 20, a request for 15 under best fit takes the 20 and leaves a
+        5. Worst fit takes the 30 and leaves 15, and so, here, does first fit,
+        which finds the 30 first but stops searching at once.</p>
+
+        <p>Then the cleverer ideas. <b>Segregated lists</b> keep a separate
+        list for each popular request size, so those requests are served at
+        once and fragment nothing; the problem is deciding how much memory each
+        list gets. Jeff Bonwick's <b>slab allocator</b> for the Solaris kernel
+        (1994) answers that. At boot it creates object caches for objects the
+        kernel allocates constantly, such as locks and file-system inodes. Each
+        cache asks a general allocator for slabs of memory when it runs low,
+        and gives them back when every object in a slab is free and the memory
+        system wants pages. It also keeps free objects <em>already
+        initialised</em>, because Bonwick showed that building and tearing down
+        objects is a real cost. An aside praises Bonwick, who also led the ZFS
+        file system, and quotes Mark Zuckerberg on exceptional engineers being a
+        hundred times better than merely good ones.</p>
+
+        <figure id="h-buddy">
+          <svg viewBox="0 0 420 170" role="img" aria-labelledby="bd-title bd-desc">
+            <title id="bd-title">Buddy allocation of a 7 KB request</title>
+            <desc id="bd-desc">A 64 KB space is halved to 32, 16 and then 8 KB,
+            the smallest power of two that holds 7 KB. The leftmost 8 KB block is
+            allocated, leaving 1 KB unused inside it. Its buddy is the 8 KB block
+            beside it; the buddy of their 16 KB parent is the next 16 KB block.</desc>
+            <rect x="10" y="10" width="400" height="26" class="fig-box"/>
+            <text x="210" y="28" class="fig-val" text-anchor="middle">64 KB</text>
+            <rect x="10" y="46" width="200" height="26" class="fig-box"/>
+            <text x="110" y="64" class="fig-val" text-anchor="middle">32 KB</text>
+            <rect x="210" y="46" width="200" height="26" class="fig-box"/>
+            <text x="310" y="64" class="fig-val" text-anchor="middle">32 KB, free</text>
+            <rect x="10" y="82" width="100" height="26" class="fig-box"/>
+            <text x="60" y="100" class="fig-val" text-anchor="middle">16 KB</text>
+            <rect x="110" y="82" width="100" height="26" class="fig-box"/>
+            <text x="160" y="100" class="fig-val" text-anchor="middle">16, free</text>
+            <rect x="10" y="118" width="50" height="26" class="fig-box-hi"/>
+            <text x="35" y="136" class="fig-val" text-anchor="middle">8 KB</text>
+            <rect x="60" y="118" width="50" height="26" class="fig-box"/>
+            <text x="85" y="136" class="fig-val" text-anchor="middle">8</text>
+            <text x="124" y="130" class="fig-sub">7 KB used, 1 KB wasted inside;</text>
+            <text x="124" y="146" class="fig-sub">buddies differ in one address bit:</text>
+            <text x="124" y="162" class="fig-sub">0 and 8 KB at this level, 0 and 16 above</text>
+          </svg>
+          <figcaption><b>Figure 2.</b> Binary buddy allocation, after the book's
+          example (its Figure 17.8): 64&nbsp;KB halved until a 7&nbsp;KB request
+          fits, which gives an 8&nbsp;KB block. Redrawn for this page, with the
+          one-bit rule for finding a block's buddy, which the book leaves the
+          reader to work out.</figcaption>
+        </figure>
+
+        <p><b>Buddy allocation</b> is designed around coalescing, which the
+        book calls critical. Its common reference is Kenneth Knowlton's 1965
+        paper, though the book notes that Knuth gives the idea to Harry
+        Markowitz, the Nobel-winning economist. Free memory is one space of
+        2<sup>N</sup> bytes. A request halves it recursively until one more
+        halving would be too small. A 7&nbsp;KB request from 64&nbsp;KB goes
+        through 32 and 16 to an 8&nbsp;KB block (Figure 2). Blocks are only
+        ever powers of two, so 1&nbsp;KB of that block is internal
+        fragmentation. The payoff comes at free time. The allocator checks
+        whether the block's <b>buddy</b>, the other half of the same split, is
+        free, and if so merges them, then checks the merged block's buddy, and
+        so on up the tree. Finding a buddy is trivial because the two addresses
+        differ in exactly one bit, the bit for that level's size. The 8&nbsp;KB
+        block at 0 has its buddy at 8&nbsp;KB, the one at 24&nbsp;KB has its
+        buddy at 16&nbsp;KB, and the 16&nbsp;KB block at 0 has its buddy at
+        16&nbsp;KB.</p>
+
+        <p>The chapter closes with what it does not cover. Lists scale badly,
+        so advanced allocators use balanced binary trees, splay trees or
+        partially ordered trees. Multiprocessors need allocators that do not
+        serialise on one lock, and the chapter cites two: Hoard, by Emery Berger
+        and colleagues (2000), and Jason Evans's jemalloc for FreeBSD (2006).
+        For what real allocators look like, it points to a long write-up of how
+        glibc's <code>malloc</code> works. Its summary: allocators are linked
+        into every C program and into the OS, and a fast, space-efficient,
+        scalable allocator for every workload is still an open problem.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What segmentation and the allocators cost</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">A base, size, direction and protection per segment</th><td class="currency">registers; one subtraction or addition and a compare per access</td><td>Always, for sparse address spaces of a few large regions</td></tr>
+              <tr><th scope="row">Top bits as segment number</th><td class="currency">a wasted segment; a maximum segment size</td><td>When segments are few and small relative to the address space</td></tr>
+              <tr><th scope="row">Variable-sized segments in physical memory</th><td class="currency">external fragmentation</td><td>Never avoidably; Part 6 removes the cause</td></tr>
+              <tr><th scope="row">Compaction</th><td class="currency">copying, processor time; makes growth harder</td><td>Rarely, when a large request would otherwise fail</td></tr>
+              <tr><th scope="row">Headers</th><td class="currency">8 bytes per block on the book's figures (108 for 100)</td><td>Always: <code>free</code> must find the size</td></tr>
+              <tr><th scope="row">Best and worst fit</th><td class="currency">a full search per request</td><td>Best fit, when waste matters more than speed; worst fit, per the studies, rarely</td></tr>
+              <tr><th scope="row">First and next fit</th><td class="currency">splinters at the front (first) or spread (next)</td><td>When speed matters; keep the list in address order</td></tr>
+              <tr><th scope="row">Segregated lists and slabs</th><td class="currency">memory set aside per size</td><td>Kernels and programs with a few hot object sizes</td></tr>
+              <tr><th scope="row">Buddy</th><td class="currency">internal fragmentation, up to half a block (1&nbsp;KB of 8 here)</td><td>When fast coalescing is worth rounding sizes up to powers of two</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Every row is a trade between speed of allocation, waste inside
+        blocks and waste between them. The book's own conclusion is that no
+        policy wins, and that the way out is to stop allocating physical memory
+        in variable sizes at all.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The book is at its most concrete here: register tables with real
+        values, addresses written out bit by bit, free lists drawn node by node
+        with their actual addresses. It is at its most candid about failure too.
+        The segmentation chapter ends by asking whether the reader is ready for
+        new solutions, and the allocator chapter calls returning
+        <code>NULL</code> honourable and offers no best policy. The asides are
+        warm about people: Bonwick as an exemplary engineer, and the footnote
+        about Knuth crediting Markowitz with the buddy idea.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Segmented translation is established exactly, and every address
+        the book gives can be recomputed. So is the embedded free list, down to
+        the node addresses. The policy claims are asserted on the strength of
+        others' studies. That worst fit "performs badly" and that address
+        ordering reduces fragmentation are reported from the literature, not
+        shown, and the fit examples are one three-chunk list. The book says
+        so: real workloads would be needed, perhaps as homework. Bonwick's
+        result on initialisation costs and the multiprocessor allocators are
+        cited, not described. The claim that external fragmentation is
+        fundamental to variable-sized allocation is argued, not proved, and it
+        motivates everything that follows.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The 32-bit arithmetic.</b> The free-list figures assume 4-byte
+        integers and pointers. Run the book's code on a current 64-bit machine
+        and the node is 16 bytes, so every size and address in the trace moves.
+        The mechanism does not change, but a reader checking the book against a
+        real run will see different numbers.</p>
+        <p><b>The segmentation fault's name.</b> The book's aside is right
+        that the term outlived the hardware. On the 64-bit x86 processors most
+        readers use, the Linux kernel's documentation says, the code, stack and
+        data segments are ignored in 64-bit mode, their base always 0, so that
+        programs get the full flat address space. Two segment registers, FS
+        and GS, survive with a base, and FS is commonly used to find a
+        thread's private storage. Protection is done by paging, the subject of
+        the next part, and an invalid access still raises a "segmentation
+        fault", named after the older mechanism.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Segmentation gives each logical piece of an address space its own
+        base and bounds, adds a direction bit for the stack and protection bits
+        for sharing, and lets sparse address spaces use only what they occupy.
+        Its price is variable-sized pieces of physical memory, hence external
+        fragmentation, which no allocator policy cures, only reduces. The
+        allocator machinery (splitting, coalescing, headers, an embedded free
+        list, fit policies, slabs, buddies) is used in every
+        <code>malloc</code> and in the OS. Part 6 takes the book's tip
+        literally: chop memory into fixed-size pages, and fragmentation of this
+        kind disappears.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="04-address-spaces.html"><span class="dir">Previous</span><span class="lbl">Part 4 · Address spaces</span></a>
+      <a rel="next" href="06-paging.html"><span class="dir">Next</span><span class="lbl">Part 6 · Paging</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

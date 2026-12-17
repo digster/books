@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 17 · Crash consistency — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapter 42 of Operating Systems: Three Easy Pieces: what a crash does to a three-block update, fsck and why it is too slow, and journaling built up turn by turn (data journaling, the two-step commit, redo recovery, batching, the circular log, ordered metadata journaling, revoke records), with every crash point of each protocol enumerated and checked; then soft updates, copy-on-write, backpointers and optimistic crash consistency.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 17 of 22</span><span>mechanism</span><span>covers chapter 42</span><span>~19 min</span>
+      </p>
+
+      <h1 id="h-title">Crash consistency: fsck, journaling, and the order of writes</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 16 counted the writes behind each operation: 5 for an allocating
+        write, 10 for a create, landing in different places on the disk. This
+        part asks what happens when the power fails partway through them, and
+        follows the two classic answers: repair afterwards (fsck), or write a
+        note first (journaling). <em>Assumes Part 16's structures</em>, and Part
+        13's warning that a disk can reorder writes and guarantees only that a
+        512-byte write is atomic.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-example">Chapter 42: one append, three writes</a></li>
+            <li><a href="#h-ratchet">The ratchet: from fsck to ordered journaling</a></li>
+            <li><a href="#h-figure">The ordered-journaling protocol</a></li>
+            <li><a href="#h-trace">The trace: every crash point, recovered</a></li>
+            <li><a href="#h-code">Recovery with revoke records, in code</a></li>
+            <li><a href="#h-other">Other approaches</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-example">Chapter 42: one append, three writes</h3>
+
+        <p>File system structures must survive power loss, and updating them
+        means several writes that the disk completes one at a time. If someone
+        trips over the power cord, or the OS crashes, between two of them, the
+        disk is left half-updated. This is the <b>crash-consistency
+        problem</b>, which the book also calls the consistent-update problem.
+        The crux asks how to keep the on-disk image in a reasonable state when
+        a crash can come between any two writes.</p>
+
+        <p>The chapter's example stays small. The file system has an 8-bit inode
+        bitmap, an 8-bit data bitmap, inodes 0 to 7 spread over four blocks, and
+        data blocks 0 to 7. One file exists, inode 2, version I[v1]: owner remzi,
+        read-write, size 1, first pointer 4, the rest null. Its one block, Da, is
+        data block 4. The workload opens the file, seeks to the end, writes one 4
+        KB block and closes it. Three blocks must change on disk. The inode becomes
+        I[v2]: size 2, pointers 4 and 5. The data bitmap becomes B[v2], 00001100.
+        And data block 5 receives the new data, Db ("Stolen music, perhaps?").
+        These sit dirty in the page cache for 5 or 30 seconds before being
+        written.</p>
+
+        <p>The book then walks the six ways a crash can leave the job partly done.
+        <b>Only Db written</b>: no inode or bitmap refers to it, so it is as if
+        the write never happened. That is fine for the file system, though a footnote
+        notes the user just lost data. <b>Only I[v2]</b>: the inode points to
+        block 5, which holds old garbage, and the bitmap says block 5 is free, a
+        <b>file-system inconsistency</b>. <b>Only B[v2]</b>: block 5 is marked
+        used but nothing points to it, a <b>space leak</b>. <b>I[v2] and
+        B[v2]</b>: the metadata agree perfectly, and the inode points to garbage.
+        <b>I[v2] and Db</b>: the data is right, but the bitmap disagrees with the
+        inode. <b>B[v2] and Db</b>: block 5 is used and written, and no inode
+        says which file it belongs to. What is wanted is to move from one
+        consistent state to the next atomically, and the disk, committing one
+        write at a time, cannot do that directly.</p>
+
+        <h3 id="h-ratchet">The ratchet: from fsck to ordered journaling</h3>
+
+        <p>The chapter escalates in its own order, each section repairing the
+        cost or flaw of the last. The four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Let it happen, fix it later: fsck</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Updates written in place, in any order.</dd>
+              <dt>What breaks</dt>
+              <dd>The six crash states above.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>file system checker</b>, <b>fsck</b> (pronounced, a
+              footnote offers, "eff-ess-see-kay", "eff-ess-check", or by those who
+              dislike it "eff-suck"), described by McKusick and Kowalski. It runs
+              before mounting, with nothing else active, in phases. It sanity-checks
+              the <b>superblock</b>, falling back to a copy if it looks corrupt.
+              It rebuilds the <b>free-block</b> picture by scanning every inode and
+              indirect block, and rewrites the bitmaps to match, trusting the
+              inodes. It checks each <b>inode's state</b>, such as a valid type, and
+              clears suspect ones. It recounts <b>links</b> by walking the whole
+              directory tree, fixing counts and moving inodes no directory refers
+              to into <code>lost+found</code>. It looks for <b>duplicate</b>
+              pointers, two inodes claiming one block, and clears the bad inode or
+              copies the block. It clears <b>bad pointers</b> outside the
+              partition. And it checks <b>directories</b>: <code>.</code> and
+              <code>..</code> first, every entry's inode allocated, no directory
+              linked twice.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Correctness and time. It cannot fix the case
+              where metadata agree and the inode points to garbage, since it aims
+              only at internal consistency. It is intricate enough that the authors'
+              own SQCK work found bugs in it. And it is too slow: it scans the
+              whole disk, taking minutes or hours on large volumes and RAIDs, to
+              repair a three-block update. The book compares it to searching every
+              room of a house, from the basement up, for keys dropped in the
+              bedroom.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Write a note first: data journaling</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Recovery proportional to the size of the disk.</dd>
+              <dt>What breaks</dt>
+              <dd>Large disks.</dd>
+              <dt>The fix</dt>
+              <dd><b>Write-ahead logging</b>, borrowed from databases and called
+              <b>journaling</b> in file systems. Hagmann's 1987 reimplementation of
+              the Cedar file system was the first; ext3, ext4, ReiserFS, IBM's JFS,
+              SGI's XFS and NTFS all use it. Before overwriting anything in place,
+              write a description of the update to a <b>journal</b> in a
+              well-known place (ext3 adds one to ext2's layout, between the
+              superblock and the block groups). In <b>data journaling</b>, an ext3
+              mode, the transaction is five blocks. <b>TxB</b> is a begin block with
+              the final addresses and a transaction ID. Then come exact copies of
+              I[v2], B[v2] and Db, which is <b>physical logging</b>; <b>logical
+              logging</b> would record "append Db to file X" more compactly. Last
+              is <b>TxE</b>, an end block with the same ID. Once the transaction
+              is on disk, the file system <b>checkpoints</b>: it writes the three
+              blocks to their real places.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Every block written twice, and a new hazard in how
+              the journal itself is written (next turn).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">The commit must be last: a two-step journal write</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A five-block transaction. Writing the blocks one at a time,
+              each waiting for the last, is slow. Issuing all five together
+              would make one fast sequential write.</dd>
+              <dt>What breaks</dt>
+              <dd>The disk may complete pieces of a large write in any order. If it
+              writes TxB, I[v2], B[v2] and TxE, and loses power before Db, the
+              journal holds what looks like a valid transaction, begin and end
+              with matching IDs, around a block of garbage. Recovery cannot tell
+              user data from garbage and replays it, which for a superblock could
+              leave the file system unmountable.</dd>
+              <dt>The fix</dt>
+              <dd>Two steps. Issue TxB and the contents together and wait for them
+              all; then write TxE on its own. The disk guarantees a 512-byte write
+              is atomic, so TxE is made one 512-byte sector. The protocol now has
+              three phases: <b>journal write</b>, <b>journal commit</b> (the
+              transaction is committed once TxE is on disk), and
+              <b>checkpoint</b>. <b>Recovery</b> after a crash scans the journal.
+              Uncommitted transactions are skipped. Committed ones are
+              replayed in order, writing their blocks to their final locations
+              again. This is <b>redo logging</b>. A crash during checkpointing
+              just means some blocks are written twice, which is harmless.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A wait between the contents and the commit, usually
+              an extra rotation. An aside describes the fix the book's group
+              found. Vijayan Prabhakaran's idea was to put a <b>checksum</b> of the
+              transaction in the begin and end blocks, so all of it can be written
+              at once and a torn transaction detected on recovery. It was adopted in
+              ext4, and so, the book notes, ships on millions of machines,
+              Android among them.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Too much traffic, and a log that fills</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A correct protocol, one transaction per update.</dd>
+              <dt>What breaks</dt>
+              <dd>Two things. Creating <code>file1</code> and then <code>file2</code>
+              in one directory journals the same inode bitmap, inode block, directory
+              data and directory inode twice. And the journal is finite. As
+              transactions accumulate, recovery takes longer, and once it is full
+              nothing more can commit, which makes the file system "less than
+              useful" (i.e., useless).</dd>
+              <dt>The fix</dt>
+              <dd><b>Batching</b>: ext3 marks the blocks dirty in memory and adds
+              them to one <b>global transaction</b>, committed after a timeout such
+              as 5 seconds, so each block is logged once. And a <b>circular
+              log</b>. Once a transaction has been checkpointed its space is free.
+              A <b>journal superblock</b> (not the file system's) records the oldest
+              and newest transactions not yet checkpointed. The protocol gains a
+              fourth step, <b>free</b>.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Data is still written twice. Sequential writes run
+              at half the disk's bandwidth, with a seek between the journal and the
+              file system.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Journal only the metadata: ordered mode</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Data journaling, which logs user data too.</dd>
+              <dt>What breaks</dt>
+              <dd>Doubled traffic, mostly data.</dd>
+              <dt>The fix</dt>
+              <dd><b>Metadata journaling</b>, in ext3 terms <b>ordered</b> mode:
+              the journal holds TxB, I[v2], B[v2] and TxE, and Db goes straight to
+              its place. That raises a question of timing. Write Db after the
+              commit, crash before it lands, and recovery replays a perfectly
+              consistent inode that points to garbage. So ext3 writes the data
+              first. The protocol becomes: write data to its final location; write
+              TxB and the metadata to the journal; commit with TxE; checkpoint the
+              metadata; free. The waits are only that the data and the journal
+              contents complete before TxE is issued; the two may be issued
+              together. The principle: write the pointed-to object before the
+              object that points to it. NTFS and XFS also journal only metadata,
+              and ext3 offers <code>data</code>, <code>ordered</code> and
+              <code>unordered</code> modes. All keep metadata consistent and differ
+              in what they promise about data.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A data write that must finish before the commit, and
+              a new hazard when blocks are reused (next turn).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Deleted, then reused: revoke records</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Metadata journaling, where directory contents count as
+              metadata and are logged, and file data is not.</dd>
+              <dt>What breaks</dt>
+              <dd>Stephen Tweedie, a main force behind ext3, called deletion "the
+              hideous part of the entire system". His example: directory
+              <code>foo</code>'s data at block 1000 is journaled. The user then
+              deletes <code>foo</code> and creates <code>bar</code>, whose data
+              reuses block 1000 and, being file data, is not journaled. A crash
+              while both transactions are still in the log makes recovery
+              replay <code>foo</code>'s old directory contents over
+              <code>bar</code>'s data.</dd>
+              <dt>The fix</dt>
+              <dd>Either never reuse a block until its deletion has been checkpointed
+              out of the journal, or, as ext3 does, log a <b>revoke record</b> when
+              the block is freed. Recovery scans for revoke records first and never
+              replays revoked blocks.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A second pass over the journal at recovery, and more
+              to get right.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <p>An aside on <b>forcing writes to disk</b> explains the "wait" in each
+        step. With write caches, a disk may report a write complete when it is
+        only in the disk's memory (immediate reporting), so a later write can
+        land first. File systems either disable the cache or issue explicit
+        <b>write barriers</b>: everything before the barrier reaches the disk
+        before anything after it. And research by the book's group found disks
+        that ignore barriers in order to look faster. The book quotes Kahan: the
+        fast almost always beats out the slow, even if the fast is wrong.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 240" role="img" aria-labelledby="oj-title oj-desc">
+            <title id="oj-title">The ordered-journaling protocol</title>
+            <desc id="oj-desc">Two lanes, journal and file system, and four numbered
+            steps separated by waits. Step 1: issue together the data block Db to
+            its final place, block 5, and TxB, inode v2 and bitmap v2 to the
+            journal. Wait. Step 2: write TxE, one 512-byte sector; the transaction
+            is committed. Wait. Step 3: checkpoint inode v2 and bitmap v2 to their
+            places. Step 4: later, mark the transaction free in the journal
+            superblock.</desc>
+            <text x="114" y="14" class="fig-sub" text-anchor="middle">journal</text>
+            <text x="330" y="14" class="fig-sub" text-anchor="middle">file system</text>
+
+            <text x="8" y="48" class="fig-label">1</text>
+            <rect x="30" y="26" width="44" height="34" rx="3" class="fig-box"/>
+            <text x="52" y="48" class="fig-val" text-anchor="middle">TxB</text>
+            <rect x="80" y="26" width="58" height="34" rx="3" class="fig-box"/>
+            <text x="109" y="48" class="fig-val" text-anchor="middle">I v2</text>
+            <rect x="144" y="26" width="58" height="34" rx="3" class="fig-box"/>
+            <text x="173" y="48" class="fig-val" text-anchor="middle">B v2</text>
+            <rect x="250" y="26" width="160" height="34" rx="3" class="fig-box-hi"/>
+            <text x="330" y="48" class="fig-val" text-anchor="middle">Db → block 5</text>
+            <line x1="0" y1="76" x2="420" y2="76" class="fig-line" stroke-dasharray="5 4"/>
+            <text x="416" y="72" class="fig-sub" text-anchor="end">wait for all</text>
+
+            <text x="8" y="108" class="fig-label">2</text>
+            <rect x="30" y="86" width="50" height="34" rx="3" class="fig-box-hi"/>
+            <text x="55" y="108" class="fig-val" text-anchor="middle">TxE</text>
+            <text x="90" y="102" class="fig-sub">commit: one 512-byte write;</text>
+            <text x="90" y="116" class="fig-sub">the transaction now survives a crash</text>
+            <line x1="0" y1="136" x2="420" y2="136" class="fig-line" stroke-dasharray="5 4"/>
+            <text x="416" y="132" class="fig-sub" text-anchor="end">wait</text>
+
+            <text x="8" y="168" class="fig-label">3</text>
+            <text x="30" y="162" class="fig-sub">checkpoint: overwrite</text>
+            <text x="30" y="176" class="fig-sub">metadata in place</text>
+            <rect x="250" y="146" width="76" height="34" rx="3" class="fig-box"/>
+            <text x="288" y="168" class="fig-val" text-anchor="middle">I v2</text>
+            <rect x="334" y="146" width="76" height="34" rx="3" class="fig-box"/>
+            <text x="372" y="168" class="fig-val" text-anchor="middle">B v2</text>
+
+            <text x="8" y="222" class="fig-label">4</text>
+            <rect x="30" y="200" width="172" height="34" rx="3" class="fig-box"/>
+            <text x="116" y="222" class="fig-sub" text-anchor="middle">journal superblock: tx free</text>
+            <text x="250" y="222" class="fig-sub">later; the log is circular</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The book's ordered (metadata) journaling
+          protocol, drawn for this page as lanes. Writes within a step may complete
+          in any order; a dashed line is a wait. Data goes to its home once, in step
+          1, so no committed inode can point at a block whose data has not
+          landed.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Every crash point of the append, recovered</h3>
+
+          <p>The update, the protocols and the recovery rule are the book's. The
+          enumeration is this page's. It models each protocol as phases whose
+          writes may complete in any order, crashes it at every possible point,
+          runs redo recovery, and classifies the result. The six unjournaled
+          outcomes it produces are exactly the book's.</p>
+
+          <ol>
+            <li><b>No journal.</b> Writing I[v2], B[v2] and Db with no ordering
+            gives <span class="val">8</span> possible crash states. Two are fine
+            (nothing written, or everything). One is harmless (only Db). Four are
+            inconsistent (two leaks, two inodes pointing at a "free" block). One is
+            consistent with the inode pointing at <b>garbage</b>.</li>
+            <li><b>Data journaling, all five journal blocks issued at once.</b>
+            <span class="val">39</span> crash states. In
+            <span class="val">7</span> of them TxB and TxE both reached the journal
+            and at least one content block did not. Recovery replays a garbage
+            block into place, the failure turn 3 describes.</li>
+            <li><b>Data journaling, TxE only after the rest.</b>
+            <span class="val">24</span> crash states: 16 recover to the old state,
+            8 to the new, <span class="val">0</span> to anything else. A crash
+            during the checkpoint is repaired by replaying the committed
+            transaction.</li>
+            <li><b>Ordered journaling, data first.</b> <span class="val">20</span>
+            crash states. All are consistent and none points at garbage. In 8 of
+            them Db reached block 5 before the commit, and recovery discards the
+            uncommitted metadata. The data is then unreachable, the same harmless
+            case as "only Db" above.</li>
+            <li><b>Metadata journaling with the data written after the
+            commit.</b> <span class="val">16</span> crash states, of which
+            <span class="val">4</span> recover to a consistent file system whose
+            inode points at garbage. That is why ext3 writes data first.</li>
+          </ol>
+
+          <p>The counts depend on the model, but the zeros do not. Under the
+          protocols the book settles on, no crash point leads anywhere but the old
+          state or the new one.</p>
+        </div>
+
+        <h3 id="h-code">Recovery with revoke records, in code</h3>
+
+        <p>Redo recovery, reimplemented for this page in Python and run on
+        Tweedie's block-reuse case: committed transactions are replayed in
+        order, and a block revoked by a later committed transaction is
+        skipped.</p>
+
+<pre><code class="language-python"><span class="k">def</span> recover(log, disk, honour_revokes=<span class="k">True</span>):
+    <span class="s">"""Redo recovery: replay committed transactions in order, skipping revoked blocks."""</span>
+    committed = {r[<span class="s">"tid"</span>] <span class="k">for</span> r <span class="k">in</span> log <span class="k">if</span> r[<span class="s">"type"</span>] == <span class="s">"TxE"</span>}
+    revoked = {}                                   <span class="c"># block -&gt; latest tid that revoked it</span>
+    <span class="k">for</span> r <span class="k">in</span> log:                                  <span class="c"># pass 1: find the revoke records</span>
+        <span class="k">if</span> r[<span class="s">"type"</span>] == <span class="s">"revoke"</span> <span class="k">and</span> r[<span class="s">"tid"</span>] <span class="k">in</span> committed <span class="k">and</span> honour_revokes:
+            revoked[r[<span class="s">"block"</span>]] = max(r[<span class="s">"tid"</span>], revoked.get(r[<span class="s">"block"</span>], <span class="n">0</span>))
+    <span class="k">for</span> r <span class="k">in</span> log:                                  <span class="c"># pass 2: redo</span>
+        <span class="k">if</span> r[<span class="s">"type"</span>] == <span class="s">"block"</span> <span class="k">and</span> r[<span class="s">"tid"</span>] <span class="k">in</span> committed:
+<span class="hl">            <span class="k">if</span> revoked.get(r[<span class="s">"block"</span>], <span class="n">0</span>) &gt;= r[<span class="s">"tid"</span>]:</span>
+                <span class="k">continue</span>                           <span class="c"># freed later: do not replay</span>
+            disk[r[<span class="s">"block"</span>]] = r[<span class="s">"data"</span>]
+    <span class="k">return</span> disk
+
+log = [  <span class="c"># Tweedie's case, metadata journaling: directory foo's data is block 1000</span>
+    {<span class="s">"type"</span>: <span class="s">"TxB"</span>, <span class="s">"tid"</span>: <span class="n">1</span>}, {<span class="s">"type"</span>: <span class="s">"block"</span>, <span class="s">"tid"</span>: <span class="n">1</span>, <span class="s">"block"</span>: <span class="n">1000</span>, <span class="s">"data"</span>: <span class="s">"foo's entries"</span>},
+    {<span class="s">"type"</span>: <span class="s">"TxE"</span>, <span class="s">"tid"</span>: <span class="n">1</span>},
+    {<span class="s">"type"</span>: <span class="s">"TxB"</span>, <span class="s">"tid"</span>: <span class="n">2</span>}, {<span class="s">"type"</span>: <span class="s">"revoke"</span>, <span class="s">"tid"</span>: <span class="n">2</span>, <span class="s">"block"</span>: <span class="n">1000</span>},  <span class="c"># foo deleted</span>
+    {<span class="s">"type"</span>: <span class="s">"TxE"</span>, <span class="s">"tid"</span>: <span class="n">2</span>},
+    {<span class="s">"type"</span>: <span class="s">"TxB"</span>, <span class="s">"tid"</span>: <span class="n">3</span>}, {<span class="s">"type"</span>: <span class="s">"block"</span>, <span class="s">"tid"</span>: <span class="n">3</span>, <span class="s">"block"</span>: <span class="n">77</span>, <span class="s">"data"</span>: <span class="s">"bar's inode -&gt; 1000"</span>},
+    {<span class="s">"type"</span>: <span class="s">"TxE"</span>, <span class="s">"tid"</span>: <span class="n">3</span>},
+]
+<span class="k">for</span> honour <span class="k">in</span> (<span class="k">False</span>, <span class="k">True</span>):
+    disk = {<span class="n">1000</span>: <span class="s">"bar's data (not journaled)"</span>}
+    print(<span class="s">"revokes honoured:"</span> <span class="k">if</span> honour <span class="k">else</span> <span class="s">"revokes ignored: "</span>, recover(log, disk, honour)[<span class="n">1000</span>])
+</code></pre>
+
+        <p>Run, it printed <code>foo's entries</code> with revokes ignored, the
+        corruption Tweedie describes, and <code>bar's data (not journaled)</code>
+        with them honoured.</p>
+
+        <h3 id="h-other">Other approaches</h3>
+
+        <p>The chapter ends with alternatives. <b>Soft Updates</b> (Ganger and
+        Patt, 1994) orders every write so that the disk is never inconsistent,
+        for instance data before the inode that points to it. It needs intricate
+        knowledge of every structure, where a journal needs little.
+        <b>Copy-on-write</b>, as in Sun's ZFS, never overwrites in place. It
+        writes updates to unused locations and then flips the root to point at
+        them, and LFS (Part 18) is an early example. The book's group has added
+        two. <b>Backpointer-based consistency</b> (BBC, Chidambaram and
+        colleagues, 2012) enforces no ordering, but gives every block a pointer
+        back to its owner, so a forward pointer whose target does not point back
+        reveals an inconsistency on access. <b>Optimistic crash consistency</b>
+        (2013) generalises the transaction checksum to issue as many writes as
+        possible without waiting. It improves some workloads by an order of
+        magnitude, given a slightly different disk interface.</p>
+
+        <p>The summary: journaling turns recovery from O(size of the volume) into
+        O(size of the log), and ordered metadata journaling is the most common
+        form. Strong guarantees for user data are among the most important things
+        a file system can give, and, the book notes, research by Pillai and
+        colleagues (2014) shows them still a work in progress.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each crash-consistency method, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Method</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">fsck</th><td class="currency">a full-disk scan per crash; cannot fix garbage pointers</td><td>Small disks; as a last resort</td></tr>
+              <tr><th scope="row">Data journaling</th><td class="currency">every block written twice; half sequential bandwidth</td><td>Data guarantees matter more than speed</td></tr>
+              <tr><th scope="row">Two-step commit</th><td class="currency">a wait (often a rotation) before TxE</td><td>Always, unless checksummed</td></tr>
+              <tr><th scope="row">Transaction checksums</th><td class="currency">computing a checksum</td><td>To write a transaction in one go (ext4)</td></tr>
+              <tr><th scope="row">Batching</th><td class="currency">up to ~5 s of updates at risk</td><td>Many small updates to the same blocks</td></tr>
+              <tr><th scope="row">Circular log</th><td class="currency">a journal superblock; checkpoints before reuse</td><td>Always</td></tr>
+              <tr><th scope="row">Ordered metadata journaling</th><td class="currency">data must land before the commit</td><td>The common default</td></tr>
+              <tr><th scope="row">Revoke records</th><td class="currency">an extra recovery pass</td><td>Blocks freed and reused while logged</td></tr>
+              <tr><th scope="row">Soft updates</th><td class="currency">intricate per-structure ordering rules</td><td>No journal wanted</td></tr>
+              <tr><th scope="row">Copy-on-write</th><td class="currency">never updating in place; garbage collection</td><td>ZFS, LFS (Part 18)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The whole chapter turns on one rule, which the book states for ordered
+        journaling: write the pointed-to object before the object that points
+        to it, and make the last write, the one that makes everything visible,
+        a single atomic one. fsck repairs violations afterwards; journaling,
+        soft updates and copy-on-write each arrange never to commit one.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>A careful protocol chapter in a light register. It builds its
+        protocol in numbered steps that grow from two to five as each flaw is
+        found, and uses boxed timelines with dashed lines for the waits. The
+        humour is the authors' usual: "eff-suck", the house searched from the
+        basement for keys, a footnote telling readers who worry about everything
+        to stop worrying, "But now you're probably worried about
+        over-worrying". There is pride, too, in the work from Wisconsin that now
+        runs in ext4.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The crash scenarios and each protocol's correctness are established
+        by argument, and this page's enumeration confirms them. fsck's slowness
+        is asserted from disk sizes, not measured here. Which file systems use
+        which mode is stated, not shown. The claim that some disks ignore write
+        barriers rests on the authors' own cited studies. The optimistic
+        approach's order-of-magnitude gain is the authors' result, quoted for
+        "some workloads".</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Ordered mode's promise about data proved fragile.</b> Ordered
+        journaling guarantees that a committed inode never points at unwritten
+        data. In early 2009, ext4 users found recently replaced files
+        <em>empty</em> after crashes. Ext4's delayed allocation, a feature the
+        chapter does not cover, could commit the rename before the new file's data
+        had even been given blocks. The fix, described in Ted Ts'o's
+        <a href="https://lore.kernel.org/all/20090224132103.GC1362@mit.edu/">messages
+        of the time</a>, was heuristics (the <code>auto_da_alloc</code> option)
+        that force allocation when a file is replaced by rename or truncated to
+        zero. It is a concrete case of the summary's "work in progress", and of
+        Part 15's advice to <code>fsync</code> before renaming.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A crash between writes can leave inconsistent metadata, leaks or
+        pointers to garbage. fsck repairs afterwards by scanning everything.
+        Journaling writes a transaction (TxB, contents, and an atomic TxE
+        written only after the rest), checkpoints it, replays committed
+        transactions after a crash, and reuses the log circularly. Ordered mode
+        logs only metadata and writes data first. Revoke records stop freed
+        blocks being replayed. Part 18 takes copy-on-write to its limit: a file
+        system that is nothing but a log.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="16-vsfs-and-ffs.html"><span class="dir">Previous</span><span class="lbl">Part 16 · A very simple file system, and a fast one</span></a>
+      <a rel="next" href="18-log-structured-storage.html"><span class="dir">Next</span><span class="lbl">Part 18 · Log-structured storage</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

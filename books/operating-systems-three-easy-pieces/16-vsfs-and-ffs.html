@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 16 · A very simple file system, and a fast one — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 40–41 of Operating Systems: Three Easy Pieces: vsfs built block by block (superblock, bitmaps, inode table, data), the multi-level index, directories, the I/O cost of opening, reading, creating and writing, caching and write buffering; then the Fast File System's cure for the old UNIX file system's 2% of disk bandwidth: cylinder groups, placement by directory, the large-file exception and its amortization arithmetic, sub-blocks and parameterized layout.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 16 of 22</span><span>mechanism</span><span>covers chapters 40–41</span><span>~24 min</span>
+      </p>
+
+      <h1 id="h-title">A very simple file system, and a fast one: from blocks to locality</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 15 gave the interface: inodes, directories, descriptors, links.
+        This part builds the file system underneath, first the book's teaching
+        system vsfs, the very simple file system, and then the change that made
+        real UNIX file systems fast, Berkeley's Fast File System. <em>Assumes
+        Part 13's disk model</em>, since everything FFS does is about seeks,
+        and Part 15's vocabulary.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-think">Chapter 40: the way to think about a file system</a></li>
+            <li><a href="#h-layout">Building vsfs, block by block</a></li>
+            <li><a href="#h-figure">The layout, and the inode's index</a></li>
+            <li><a href="#h-dirs">Directories and free space</a></li>
+            <li><a href="#h-ratchet">The ratchet: from vsfs to FFS</a></li>
+            <li><a href="#h-trace">The trace: open, read, create, write, counted</a></li>
+            <li><a href="#h-code">The index, walked</a></li>
+            <li><a href="#h-trace-2">The trace: FFS placing files</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-think">Chapter 40: the way to think about a file system</h3>
+
+        <p>A file system is pure software, the book stresses. Unlike CPU and
+        memory virtualization, no hardware is added to help. That freedom is why
+        there are so many, from AFS, the Andrew File System, to ZFS, Sun's
+        Zettabyte File System. The book learns them through case studies,
+        starting with <b>vsfs</b>, a simplified UNIX file system. An aside on
+        <b>mental models</b> says to understand a file system through two
+        aspects. Its <b>data structures</b> are what sits on disk: arrays of
+        blocks in simple systems, trees in sophisticated ones such as SGI's XFS.
+        Its <b>access methods</b> are how <code>open</code>, <code>read</code>
+        and <code>write</code> map onto those structures, which structures each
+        call reads and writes, and how efficiently. The crux asks what
+        structures are needed on disk, what they must track, and how they are
+        accessed.</p>
+
+        <h3 id="h-layout">Building vsfs, block by block</h3>
+
+        <p>The book builds the layout in steps, on a disk of 64 blocks of 4 KB.
+        Most space should be user data, so the last 56 blocks, 8 to 63, are the
+        <b>data region</b>. Each file needs metadata: which blocks hold it, its
+        size, owner, permissions and times. That goes in an <b>inode</b>, and five
+        blocks, 3 to 7, become the <b>inode table</b>. Inodes are small, 128 or 256
+        bytes, so at 256 bytes a 4 KB block holds 16 and the table holds 80. That
+        is the most files this tiny system can have; a larger disk would simply
+        get a larger table. Next, something must track which inodes and blocks
+        are free. vsfs uses a <b>bitmap</b> for each, one bit per object, 0 free
+        and 1 in use: the <b>inode bitmap</b> in block 1 and the <b>data bitmap</b>
+        in block 2. A whole 4 KB bitmap could track 32,768 objects, which is
+        overkill for 80 inodes and 56 blocks, but simple. The last block, 0, is the
+        <b>superblock</b>. It records how many inodes and data blocks there are
+        (80 and 56), where the inode table starts (block 3), and a <b>magic
+        number</b> identifying the file system as vsfs. Mounting reads the
+        superblock first.</p>
+
+        <p><b>Finding an inode.</b> Inode is short for index node, the name used in
+        Ritchie and Thompson's 1974 UNIX paper and perhaps earlier, in Multics.
+        The name comes from the inode number being an index into an on-disk array.
+        Given an i-number, vsfs computes where the inode is: the block is
+        (i-number × inode size) / block size, and the sector is (block × block
+        size + start of the table) / 512. Inode 32 is 32 × 256 = 8,192 bytes into
+        the table. The table starts at 12 KB, so the inode's block is at 20 KB, and
+        the file system reads sector 20 × 1024 / 512 = 40. Inside the inode is
+        almost everything about the file. The book shows ext2's inode: a 2-byte
+        mode and uid, a 4-byte size, four times (access, inode change,
+        modification, deletion), the group, the <b>links count</b>, the number of
+        blocks, flags, and 60 bytes of <b>disk pointers</b>, fifteen of them. Any
+        information that is not user data is <b>metadata</b>.</p>
+
+        <p><b>Pointing at the data.</b> The simplest inode holds <b>direct
+        pointers</b>, one disk address per block, which caps a file at the block
+        size times their number. To grow, add an <b>indirect pointer</b> to a block
+        holding more pointers. With 12 direct pointers, 4 KB blocks and 4-byte
+        addresses, an indirect block adds 1,024 pointers, for (12 + 1,024) × 4 KB
+        = 4,144 KB. A <b>double indirect</b> pointer, to a block of pointers to
+        indirect blocks, adds 1,024 × 1,024 blocks, just over 4 GB in all. The
+        book asks how far a <b>triple indirect</b> pointer goes ("hint: pretty
+        big"). This page's arithmetic: 1,074,791,436 blocks, about 4 TB. This
+        imbalanced tree is the <b>multi-level index</b>, used by ext2, ext3,
+        NetApp's WAFL and the original UNIX file system. Why imbalanced? Because
+        study after study finds the same "truths", and the first is that most
+        files are small. Twelve direct pointers cover 48 KB without any indirect
+        block. The book's summary of Agrawal and colleagues' 2007 study gives
+        the others. The most common file is about 2 KB and the average almost
+        200 KB. A few big files hold most bytes. A file system holds almost
+        100,000 files. Disks stay about half full however large they grow, and
+        most directories have 20 or fewer entries.</p>
+
+        <p>Two alternatives get asides. <b>Extents</b>, a disk pointer plus a
+        length, describe a contiguous run with one entry. They are less flexible
+        and more compact, used by XFS and ext4, and akin to segments in virtual
+        memory. <b>Linked allocation</b> puts one pointer in the inode and a
+        next-pointer in each block. That is terrible for random access, unless the
+        links are kept in a table in memory, and that table is the <b>file
+        allocation table</b> of FAT, the classic Windows file system before NTFS.
+        FAT has no inodes: directory entries hold the metadata and point at the
+        first block, which makes hard links impossible.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 300" role="img" aria-labelledby="vs-title vs-desc">
+            <title id="vs-title">The vsfs layout, and an inode's multi-level index</title>
+            <desc id="vs-desc">Top: the first eight blocks of a 64-block vsfs disk,
+            superblock in block 0, inode bitmap in 1, data bitmap in 2, inode table
+            in blocks 3 to 7, then data blocks 8 to 63. Inode 32 is in block 5, at
+            20 KB, sector 40. Bottom: an inode with 12 direct pointers reaching 48 KB
+            of data, an indirect pointer to a block of 1,024 pointers reaching 4 MB
+            more, and a double indirect pointer to 1,024 indirect blocks reaching 4 GB
+            more.</desc>
+            <defs>
+              <marker id="vs-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <rect x="0" y="18" width="36" height="34" class="fig-box"/>
+            <text x="18" y="40" class="fig-label" text-anchor="middle">S</text>
+            <rect x="36" y="18" width="36" height="34" class="fig-box"/>
+            <text x="54" y="40" class="fig-label" text-anchor="middle">i</text>
+            <rect x="72" y="18" width="36" height="34" class="fig-box"/>
+            <text x="90" y="40" class="fig-label" text-anchor="middle">d</text>
+            <rect x="108" y="18" width="36" height="34" class="fig-box"/>
+            <text x="126" y="40" class="fig-label" text-anchor="middle">I</text>
+            <rect x="144" y="18" width="36" height="34" class="fig-box"/>
+            <text x="162" y="40" class="fig-label" text-anchor="middle">I</text>
+            <rect x="180" y="18" width="36" height="34" class="fig-box-hi"/>
+            <text x="198" y="40" class="fig-label" text-anchor="middle">I</text>
+            <rect x="216" y="18" width="36" height="34" class="fig-box"/>
+            <text x="234" y="40" class="fig-label" text-anchor="middle">I</text>
+            <rect x="252" y="18" width="36" height="34" class="fig-box"/>
+            <text x="270" y="40" class="fig-label" text-anchor="middle">I</text>
+            <rect x="288" y="18" width="132" height="34" class="fig-box"/>
+            <text x="354" y="40" class="fig-label" text-anchor="middle">D · blocks 8–63</text>
+            <text x="18" y="12" class="fig-sub" text-anchor="middle">0</text>
+            <text x="54" y="12" class="fig-sub" text-anchor="middle">1</text>
+            <text x="90" y="12" class="fig-sub" text-anchor="middle">2</text>
+            <text x="126" y="12" class="fig-sub" text-anchor="middle">3</text>
+            <text x="198" y="12" class="fig-sub" text-anchor="middle">5</text>
+            <text x="270" y="12" class="fig-sub" text-anchor="middle">7</text>
+            <text x="198" y="70" class="fig-sub" text-anchor="middle">inodes 32–47: inode 32 at 20 KB, sector 40</text>
+
+            <rect x="0" y="96" width="120" height="150" rx="4" class="fig-box"/>
+            <text x="60" y="116" class="fig-label" text-anchor="middle">inode</text>
+            <text x="12" y="140" class="fig-val">12 direct</text>
+            <text x="12" y="180" class="fig-val">indirect</text>
+            <text x="12" y="220" class="fig-val">double</text>
+
+            <rect x="300" y="124" width="120" height="26" rx="3" class="fig-box-hi"/>
+            <text x="360" y="142" class="fig-val" text-anchor="middle">12 data blocks</text>
+            <path d="M 96 136 L 298 136" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <text x="200" y="128" class="fig-sub" text-anchor="middle">48 KB</text>
+
+            <rect x="160" y="164" width="96" height="26" rx="3" class="fig-box"/>
+            <text x="208" y="182" class="fig-val" text-anchor="middle">1,024 ptrs</text>
+            <rect x="300" y="164" width="120" height="26" rx="3" class="fig-box-hi"/>
+            <text x="360" y="182" class="fig-val" text-anchor="middle">1,024 blocks</text>
+            <path d="M 90 176 L 158 176" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <path d="M 256 177 L 298 177" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <text x="278" y="202" class="fig-sub" text-anchor="middle">+4 MB</text>
+
+            <rect x="140" y="214" width="70" height="26" rx="3" class="fig-box"/>
+            <text x="175" y="232" class="fig-val" text-anchor="middle">1,024</text>
+            <rect x="226" y="214" width="62" height="26" rx="3" class="fig-box"/>
+            <text x="257" y="232" class="fig-val" text-anchor="middle">×1,024</text>
+            <rect x="300" y="214" width="120" height="26" rx="3" class="fig-box-hi"/>
+            <text x="360" y="232" class="fig-val" text-anchor="middle">1,048,576</text>
+            <path d="M 78 216 L 138 224" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <path d="M 210 227 L 224 227" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <path d="M 288 227 L 298 227" class="fig-flow" marker-end="url(#vs-ah)"/>
+            <text x="278" y="258" class="fig-sub" text-anchor="middle">+4 GB</text>
+            <text x="210" y="288" class="fig-sub" text-anchor="middle">4 KB blocks, 4-byte pointers: just over 4 GB per file</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from the book's vsfs. Top:
+          the first eight of 64 blocks, with the inode block that holds inode 32
+          highlighted. Bottom: the multi-level index. Small files never leave
+          the first row; each further level multiplies reach by 1,024 at the cost
+          of one more block to read.</figcaption>
+        </figure>
+
+        <h3 id="h-dirs">Directories and free space</h3>
+
+        <p>A vsfs directory is a list of (name, inode number) entries in its data
+        blocks. The book's example is directory <code>dir</code>, inode 5, holding
+        <code>foo</code> (inode 12), <code>bar</code> (13) and
+        <code>foobar_is_a_pretty_longname</code> (24). Each entry stores the inode
+        number, a <b>record length</b>, the name's <b>string length</b>, and the
+        name: <code>.</code> is inode 5, <code>..</code> is inode 2, the root, and
+        the long name's record is 36 bytes for a 28-character name. Deleting leaves
+        a hole, marked for instance with inode number 0, and the record length lets
+        a later, smaller entry reuse a bigger slot. A directory is just a file of a
+        special type, with an inode marked "directory" and blocks in the data
+        region, so the layout does not change. Faster structures are possible.
+        XFS keeps directories as B-trees, so checking that a new name is unused
+        does not mean scanning a list.</p>
+
+        <p>Free space: allocating a file means finding a 0 in the inode bitmap and
+        setting it, and the same for data blocks. ext2 and ext3 add a policy. When
+        a new file needs data blocks, they look for a run of free ones, say 8, to
+        keep part of it contiguous, a <b>pre-allocation</b> heuristic. An aside
+        lists the alternatives: <b>free lists</b>, threaded through the free blocks
+        from a pointer in the superblock, in early systems, and B-trees of free
+        extents in XFS.</p>
+
+        <h3 id="h-ratchet">The ratchet: from vsfs to FFS</h3>
+
+        <p>The two chapters form one escalation, which the book narrates and this
+        page lays out as turns. vsfs works and is very slow. Caching makes it
+        tolerable. The old UNIX file system, essentially vsfs on a real disk,
+        shows why that is not enough, and FFS fixes it in several steps. The
+        turns follow the chapters' order; the four-move layout is this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Every operation walks the disk</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>vsfs, with only the superblock in memory.</dd>
+              <dt>What breaks</dt>
+              <dd>The cost of each call. Opening <code>/foo/bar</code> must start
+              at the root, whose inode number is well known (2 in most UNIX file
+              systems), because it has no parent to look it up in. It reads the
+              root inode, then the root directory's data to find <code>foo</code>
+              (say inode 44), then <code>foo</code>'s inode and data, then
+              <code>bar</code>'s inode. Each read then reads the inode, reads the
+              block, and writes the inode back with a new access time. Creating a
+              file costs 10 I/Os, and every block written to a new file costs 5. An
+              aside stresses that plain reads never touch the bitmaps: allocation
+              structures are consulted only to allocate. The trace below counts
+              it all.</dd>
+              <dt>The fix</dt>
+              <dd><b>Caching</b> and <b>write buffering</b> in memory. Early
+              systems reserved a fixed cache of popular blocks, about 10% of
+              memory, managed by LRU or a variant. Modern systems use a
+              <b>unified page cache</b> shared with virtual memory (the book cites
+              NetBSD's UBC), so memory moves to whichever side needs it. A tip on
+              <b>static versus dynamic partitioning</b> generalises the choice.
+              Fixed shares give each user a guaranteed slice, more predictable
+              performance and a simpler implementation. Shares that move with
+              demand use the resource better, but a user whose idle share was
+              lent out may wait a long time to get it back. There is no best
+              method, the tip concludes, only the problem at hand.
+              Repeat opens then hit the cache. Writes still have to reach the disk
+              eventually, but buffering them for five to thirty seconds lets the file
+              system batch them, schedule them, and avoid some entirely, as when a
+              file is created and deleted before anything is written.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Durability. A crash loses whatever is still
+              buffered, the <b>durability/performance trade-off</b>. A tip says
+              to decide it by what the application can lose: browser downloads
+              against a bank transaction, "Unless you're rich". Applications
+              that cannot accept it call <code>fsync</code>, use direct I/O, or
+              bypass the file system for the raw disk, as databases have long
+              tried to. A footnote scolds the "database people" for
+              bad-mouthing the OS.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">The old UNIX file system: 2% of the disk</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Ken Thompson's original file system: a superblock (with a pointer
+              to a free list), an inode region, and data. It was simple, and a real
+              advance on record-based storage and one-level hierarchies.</dd>
+              <dt>What breaks</dt>
+              <dd>Performance, which Kirk McKusick and colleagues at Berkeley
+              measured at only <b>2% of the disk's bandwidth</b>, falling over
+              time. It treated the disk as random-access memory. A file's data sat
+              far from its inode, so reading one meant a long seek. The free list
+              fragmented. Take four two-block files A, B, C, D in a row, delete B
+              and D, and a new four-block file E lands as A1 A2 E1 E2 C1 C2 E3 E4,
+              split in two, the problem defragmenters exist to fix. And 512-byte
+              blocks wasted little space inside blocks but paid a positioning cost
+              for every small transfer.</dd>
+              <dt>The fix</dt>
+              <dd>Make the file system <b>disk aware</b>. Berkeley's <b>Fast File
+              System</b> (McKusick, Joy, Leffler and Fabry, 1984) kept the
+              interface and changed the internals, as virtually every file system
+              since has done. FFS divides the disk into <b>cylinder groups</b>. A
+              cylinder is the set of tracks at the same distance from the centre
+              across all surfaces, and a group is <i>N</i> consecutive cylinders.
+              Modern disks hide their geometry, so ext2, ext3 and ext4 use
+              <b>block groups</b>, consecutive ranges of block addresses, instead.
+              Each group holds its own copy of the superblock (so one corrupt copy
+              is survivable), an inode bitmap, a data bitmap, inodes and data.
+              Bitmaps also make it easy to find large free runs, which a free list
+              does not. An aside counts what creating a one-block file,
+              <code>/foo/bar.txt</code>, now writes in its group: the inode bitmap
+              and the new inode, the data bitmap and the data block, at least four
+              writes. Then the parent: <code>foo</code>'s data gains an entry,
+              perhaps needing a new block and its bitmap, and <code>foo</code>'s
+              inode gets a new length and times. "Perhaps next time you do so,"
+              the book suggests, "you should be more thankful".</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A layout per group, and a policy to decide which
+              group gets what.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Placement: keep related things together</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Groups, with nothing yet deciding what goes where.</dd>
+              <dt>What breaks</dt>
+              <dd>Placed at random, a file's inode and data, or files used
+              together, would still be far apart.</dd>
+              <dt>The fix</dt>
+              <dd>The mantra: "keep related stuff together", and its corollary,
+              keep unrelated stuff far apart. <b>Directories</b> go to a group with
+              few directories and many free inodes, which balances them across the
+              disk and leaves room for their files. A <b>file</b>'s data goes in
+              the same group as its inode, and a file goes in the group of its
+              directory, so <code>/a/b</code>, <code>/a/c</code> and
+              <code>/a/d</code> are near one another and <code>/b/f</code> is
+              elsewhere. The heuristics rest not on studies but on "good
+              old-fashioned common sense (isn't that what CS stands for after
+              all?)", for instance compiling a directory of files and linking them.
+              The book then tests the assumption against the SEER traces
+              (Kuenning, 1994), measuring how far up the tree one must go to find
+              the common ancestor of two consecutive opens. About 7% of opens were
+              of the file opened just before, and nearly 40% were of the same file
+              or another in the same directory. Another 25% or so were at distance
+              two, as in <code>proj/src/foo.c</code> followed by
+              <code>proj/obj/foo.o</code>, a pattern FFS does not capture. A
+              randomly reordered trace shows much less locality.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Groups fill unevenly, and locality across sibling
+              directories is lost.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">The large-file exception, and amortization</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Each file kept with its inode, in its directory's group.</dd>
+              <dt>What breaks</dt>
+              <dd>One large file fills its group. The book's 30-block file
+              <code>/a</code>, in groups of 40 data blocks, takes 30 of group 0's
+              blocks, which with the root directory's one leaves 9 for any related
+              files.</dd>
+              <dt>The fix</dt>
+              <dd>Split large files into chunks across groups. With five-block
+              chunks, <code>/a</code> occupies five blocks in each of groups 0 to
+              5. Spreading a file costs seeks during sequential reads, so the
+              chunks must be big enough to <b>amortize</b> them. The book works the
+              numbers for a 10 ms positioning time and 40 MB/s transfer. To spend
+              half the time transferring, a chunk must take 10 ms to transfer,
+              which is 409.6 KB. For 90% of peak, about 3.6 MB; for 99%, 39.6 MB.
+              FFS did not compute this. It used the inode's structure: the first 12
+              direct blocks (48 KB) stay with the inode, and each indirect block
+              and its 1,024 data blocks (4 MB) go to a different group. This page's
+              arithmetic, on the book's numbers, puts that at 90.9% of peak for
+              each 4 MB chunk. The book adds that transfer rates improve fast and
+              seeks slowly, so the chunks needed keep growing.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A seek every chunk, and the first 48 KB alone
+              achieving only a tenth of peak (this page's figure).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Small files, and the next sector</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>4 KB blocks, good for transfer.</dd>
+              <dt>What breaks</dt>
+              <dd>Two things. Many files of the time were about 2 KB, so 4 KB
+              blocks could waste roughly half a disk to <b>internal
+              fragmentation</b>. And on disks of the day, which the host
+              drove closely, a sequential read missed the next block: by the time
+              the read of block 0 completed and the read of block 1 was issued,
+              block 1 had passed, costing a full rotation.</dd>
+              <dt>The fix</dt>
+              <dd><b>Sub-blocks</b> of 512 bytes. A 1 KB file takes two. As it
+              grows to 4 KB, FFS copies its sub-blocks into a full block and frees
+              them. To avoid paying for those copies, FFS modified <code>libc</code>
+              to buffer writes and issue them in 4 KB pieces. For the rotation,
+              <b>parameterization</b>: FFS measured each disk and laid blocks out
+              skipping one or more sectors, so that the next block arrived just as
+              the read was issued.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Copying for growing files. And for parameterized
+              layout, half the bandwidth at best, since every track must be passed
+              twice to read it once. Modern disks read whole tracks into a track
+              buffer, so file systems no longer need to care.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <p>A tip ends the story on usability. FFS also brought long file names,
+        instead of fixed sizes such as 8 characters; symbolic links; and an atomic
+        <code>rename</code>. None would make a research paper ("The Symbolic Link:
+        Hard Link's Long Lost Cousin"), but they made FFS more useful and so more
+        adopted. A reference notes that McKusick, receiving the IEEE Reynold B.
+        Johnson award, recalled the original FFS as only 1,200 lines of code; its
+        BSD descendant runs to about 50,000. The summary calls FFS a watershed,
+        the ancestor of ext2 and ext3, and gives its lesson: "treat the disk like
+        it's a disk."</p>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Opening, reading, creating and writing <code>/foo/bar</code>, counted</h3>
+
+          <p>The steps are the book's Figures 40.3 and 40.4: a three-block (12 KB)
+          file, nothing cached but the superblock. This page rebuilt each figure as
+          a list of steps and counted them.</p>
+
+          <ol>
+            <li><b>open("/foo/bar").</b> Read the root inode (number 2). Read root's
+            data, finding <code>foo</code>. Read <code>foo</code>'s inode. Read its
+            data, finding <code>bar</code>. Read <code>bar</code>'s inode, check
+            permissions, allocate a descriptor. <span class="val">5</span> reads.
+            Each further directory in the path would add an inode and at least
+            one data block. The book's example of a path a hundred directories
+            deep needs hundreds of reads, at least 203 by this page's count.</li>
+            <li><b>Three reads.</b> Each one reads <code>bar</code>'s inode to find
+            the block, reads the block, and writes the inode's access time:
+            <span class="val">3</span> I/Os each, 9 in all. Open and reads:
+            <span class="val">14</span>. No bitmap is touched.
+            <code>close</code> does no I/O.</li>
+            <li><b>Create instead.</b> Walk to <code>foo</code> as before (4
+            reads). Read and write the inode bitmap to claim an inode. Write
+            <code>foo</code>'s data with the new entry. Read <code>bar</code>'s
+            inode block, because an inode is smaller than a block and must be
+            updated inside it, the footnote's "read-modify-write". Write the
+            initialised inode. Write <code>foo</code>'s inode with its new size and
+            time. <span class="val">10</span> I/Os, and more if the directory
+            needs a new block.</li>
+            <li><b>Three allocating writes.</b> Each reads <code>bar</code>'s inode,
+            reads and writes the data bitmap, writes the data block, and writes the
+            inode with the new pointer: <span class="val">5</span> I/Os each. Create
+            and writes: <span class="val">25</span> I/Os to put 12 KB in a new
+            file.</li>
+          </ol>
+
+          <p>Turn 1's cache removes most of the reads on any second access.
+          Nothing removes the writes, only delays and batches them, which is why
+          the next parts are about writing.</p>
+        </div>
+
+        <h3 id="h-code">The index, walked</h3>
+
+        <p>Finding a file's block through the multi-level index, reimplemented for
+        this page in Python: given a block number, which pointer chain reaches
+        it.</p>
+
+<pre><code class="language-python">BLOCK, PTRS, NDIRECT = <span class="n">4096</span>, <span class="n">1024</span>, <span class="n">12</span>        <span class="c"># 4 KB blocks, 4-byte pointers</span>
+
+<span class="k">def</span> bmap(n):
+    <span class="s">"""Which pointers lead to block n of a file: the path through the index."""</span>
+    <span class="k">if</span> n &lt; NDIRECT:
+        <span class="k">return</span> (<span class="s">"direct"</span>, n)
+    n -= NDIRECT
+    <span class="k">if</span> n &lt; PTRS:
+        <span class="k">return</span> (<span class="s">"indirect"</span>, n)
+    n -= PTRS
+<span class="hl">    <span class="k">if</span> n &lt; PTRS * PTRS:</span>
+<span class="hl">        <span class="k">return</span> (<span class="s">"double"</span>, n // PTRS, n % PTRS)</span>
+    n -= PTRS * PTRS
+    <span class="k">return</span> (<span class="s">"triple"</span>, n // PTRS**<span class="n">2</span>, n // PTRS % PTRS, n % PTRS)
+
+<span class="k">for</span> offset <span class="k">in</span> (<span class="n">0</span>, <span class="n">40_000</span>, <span class="n">49_152</span>, <span class="n">4_243_456</span>, <span class="n">5_000_000_000</span>):
+    print(f<span class="s">"{offset:&gt;13,}  block {offset // BLOCK:&gt;9,}  {bmap(offset // BLOCK)}"</span>)
+</code></pre>
+
+        <p>Run, it showed byte 40,000 in block 9, reached directly. Byte 49,152,
+        the first past 48 KB, is entry 0 of the indirect block. Byte 4,243,456, the
+        first past 4,144 KB, is the double indirect block's entry 0, 0. Byte
+        5,000,000,000, beyond 4 GB, is block 1,220,703, reached by the triple
+        indirect path (0, 167, 83), three pointer blocks to read before the data.</p>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">FFS placing files, and a large one</h3>
+
+          <p>The workloads and group sizes are the book's. This page wrote a small
+          simulator of the stated policies and reproduced each of the book's
+          layout tables exactly. Groups have 10 inodes and 10 data blocks;
+          directories take one block and files two.</p>
+
+          <ol>
+            <li><b>The root</b> goes to group 0: inode <code>/</code>, one data
+            block.</li>
+            <li><b>Directories <code>/a</code> and <code>/b</code></b> each go to
+            the group with the fewest directories and most free inodes. Groups 1
+            to 7 tie, so <code>/a</code> takes group 1 and <code>/b</code> group
+            2.</li>
+            <li><b>Files</b> follow their directories. <code>/a/c</code>,
+            <code>/a/d</code> and <code>/a/e</code> go to group 1, whose inodes
+            read <code>acde</code> and whose data reads
+            <code>accddee</code>. <code>/b/f</code> goes to group 2, as
+            <code>bf</code> and <code>bff</code>. Every file is next to its inode,
+            and siblings are next to each other.</li>
+            <li><b>The spreading policy instead</b>, each new inode in the next
+            group, puts <code>/</code>, <code>a</code>, <code>b</code>,
+            <code>c</code>, <code>d</code>, <code>e</code>, <code>f</code> in
+            groups 0 to 6. Data still sits with its inode, but reading
+            <code>/a/c</code>, <code>/a/d</code> and <code>/a/e</code> now spans
+            <span class="val">three</span> groups instead of one.</li>
+            <li><b>A 30-block file, groups of 40 data blocks.</b> Without the
+            exception, <code>/a</code> takes 30 blocks of group 0, which with the
+            root's block leaves 9 free. With a five-block exception it takes
+            <span class="val">5</span> blocks in each of groups 0 to 5, and no group
+            holds more than 6 of its 40 blocks.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each design choice in vsfs and FFS, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Fixed inode table</th><td class="currency">a hard limit on files (80 in vsfs)</td><td>Simple systems; size it to the disk</td></tr>
+              <tr><th scope="row">Bitmaps</th><td class="currency">a block each; reads on every allocation</td><td>Finding free space, and free runs</td></tr>
+              <tr><th scope="row">Multi-level index</th><td class="currency">one extra block read per level</td><td>Most files are small</td></tr>
+              <tr><th scope="row">Extents</th><td class="currency">flexibility</td><td>Free space is contiguous</td></tr>
+              <tr><th scope="row">Linear directories</th><td class="currency">a scan per lookup or create</td><td>Small directories (most are)</td></tr>
+              <tr><th scope="row">Unified page cache</th><td class="currency">complexity; contention with VM</td><td>Always, over a fixed 10%</td></tr>
+              <tr><th scope="row">Write buffering (5–30 s)</th><td class="currency">durability</td><td>Data that can be lost; else <code>fsync</code></td></tr>
+              <tr><th scope="row">Cylinder or block groups</th><td class="currency">per-group metadata; placement policy</td><td>Any disk with seeks</td></tr>
+              <tr><th scope="row">Large-file chunks</th><td class="currency">a seek per chunk (4 MB: 90.9% of peak)</td><td>Big files that would fill a group</td></tr>
+              <tr><th scope="row">Sub-blocks</th><td class="currency">copying as files grow</td><td>Many tiny files</td></tr>
+              <tr><th scope="row">Parameterized layout</th><td class="currency">half the bandwidth</td><td>Only before track buffers</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>vsfs establishes the structures and FFS the principle. A file system's
+        layout decides how many seeks each operation costs, and the cheapest seek
+        is the one avoided by putting what is used together in the same place.
+        What neither addresses is what happens if the machine crashes in the middle
+        of the 10 or 25 I/Os traced above. That is Part 17.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The vsfs chapter teaches by construction, drawing the disk as a strip of
+        64 lettered blocks that fills in one structure at a time, and then by
+        timelines of reads and writes that the reader is told to "Spend some time"
+        on. The FFS chapter is a history with a moral, and its jokes are the
+        book's usual: "CS" as common sense, horse sense giving way to the
+        "mechanized horse", the paper nobody would write about symbolic links,
+        and the mysterious music cued for future chapters.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The vsfs arithmetic and I/O counts are exact, and reproduce. FFS's
+        2% figure and its improvement rest on McKusick and colleagues' own
+        measurements, which the book cites but does not reproduce. The placement
+        policy's justification is explicitly common sense, tested after the fact
+        on one set of traces (SEER), with the analysis apparently the authors' own.
+        The "truths" about file sizes come from one study. The amortization
+        arithmetic is exact, though FFS itself did not use it. Parameterization's
+        obsolescence is asserted from how modern drives work.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Whose files?</b> The file-system "truths" in the book's table come
+        from Agrawal, Bolosky, Douceur and Lorch's <a href="https://www.usenix.org/legacy/events/fast07/tech/agrawal.html">five-year
+        study</a> (FAST 2007). It took yearly snapshots, from 2000 to 2004, of
+        the metadata of over 60,000 file systems on Windows desktop computers at
+        Microsoft. It is a large and careful study, and also one corporation's
+        desktops in the early 2000s. Servers, phones and data-science machines
+        may well look different, as the book's own advice to revisit designs
+        "should workloads or technologies change" allows.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>On disk: a superblock, inode and data bitmaps, an inode table, and data.
+        An inode points to its blocks through a multi-level index, and a directory
+        is a file of (name, inode number) records. Opening a path reads an inode
+        and a block per component; creating a file costs about ten I/Os and each
+        allocating write five, to bitmaps, inodes, directories and data
+        scattered over the disk. Caching hides reads; buffering delays writes at
+        the price of durability. FFS cut seeks by grouping: inodes with their data,
+        files with their directories, large files in amortized chunks. Part 17
+        asks what a crash does to those multi-block updates.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="15-files-and-directories.html"><span class="dir">Previous</span><span class="lbl">Part 15 · Files and directories</span></a>
+      <a rel="next" href="17-crash-consistency.html"><span class="dir">Next</span><span class="lbl">Part 17 · Crash consistency</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

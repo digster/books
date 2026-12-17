@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 21 · NFS and AFS — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 49–51 of Operating Systems: Three Easy Pieces: Sun's NFS built around fast server crash recovery (a stateless protocol, file handles, idempotent operations, client caching, flush-on-close and the attribute cache, and servers that must commit before replying), then the Andrew File System built around scale (whole-file caching, callbacks, file identifiers, its consistency model and crash recovery), the two compared, and the closing dialogue.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 21 of 22</span><span>mechanism</span><span>covers chapters 49–51</span><span>~24 min</span>
+      </p>
+
+      <h1 id="h-title">NFS and AFS: two distributed file systems, one built to recover and one built to scale</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 20 built messages that survive loss and calls that run at most
+        once. This part builds file systems on them: Sun's NFS, designed so a
+        crashed server is barely noticed, and Carnegie-Mellon's AFS, designed so
+        one server can serve as many clients as possible. The two make opposite
+        choices about where state lives, and that choice explains almost
+        everything else. <em>Assumes Parts 15 and 20</em>: the file interface, and
+        RPC with timeout and retry.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-nfs">Chapter 49: a distributed file system, and NFS's one goal</a></li>
+            <li><a href="#h-ratchet">The ratchet: NFS</a></li>
+            <li><a href="#h-code">A stateless server, in code</a></li>
+            <li><a href="#h-afs">Chapter 50: AFS and its one goal</a></li>
+            <li><a href="#h-ratchet-2">The ratchet: AFS</a></li>
+            <li><a href="#h-figure">Where the state lives</a></li>
+            <li><a href="#h-trace">The trace: NFS under failure and caching</a></li>
+            <li><a href="#h-trace-2">The trace: AFS consistency, replayed</a></li>
+            <li><a href="#h-compare">NFS and AFS compared</a></li>
+            <li><a href="#h-dialogue">Chapter 51: the last dialogue</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-nfs">Chapter 49: a distributed file system, and NFS's one goal</h3>
+
+        <p>Many clients and one server, or a few. The server keeps the data on its
+        disks, and clients reach it with well-formed protocol messages. Why not
+        local disks? Chiefly <b>sharing</b>: the same files from any machine. Then
+        <b>centralized administration</b>, such as backing up a few servers
+        instead of many clients, and <b>security</b>, with servers in a locked
+        room. Two pieces of software make it work: the <b>client-side file
+        system</b>, which turns system calls into messages, and the <b>file
+        server</b>. The goal is <b>transparency</b>, the same API as a local file
+        system. An aside lists why servers crash: power cuts, bugs in hundreds of
+        thousands of lines of code, memory leaks, and network partitions that make
+        a live server look dead.</p>
+
+        <p>Sun's <b>Network File System</b> succeeded partly by being an <b>open
+        protocol</b>. Sun specified the messages and let anyone build servers.
+        Oracle/Sun, NetApp, EMC and IBM, among others, sold them, and the book
+        credits that "open market" approach for NFS's success. The chapter studies
+        <b>NFSv2</b>, "both wonderful and frustrating". NFSv3 changed it a
+        little and NFSv4 a lot. NFSv2's one design goal was <b>simple and fast
+        server crash recovery</b>: with many clients and one server, every minute
+        it is down, every user is idle.</p>
+
+        <h3 id="h-ratchet">The ratchet: NFS</h3>
+
+        <p>Every NFS mechanism follows from that goal, and the chapter adds them in
+        this order; the four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Shared state makes recovery hard: be stateless</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A natural design that would send <code>open("foo")</code> to the
+              server, get back a descriptor, and send reads that name that
+              descriptor.</dd>
+              <dt>What breaks</dt>
+              <dd>The descriptor is <b>shared state</b>, which Ousterhout calls
+              distributed state. If the server crashes between two reads, it
+              reboots with no idea what <code>fd</code> meant, so client and server
+              need a recovery protocol. Worse, if a <em>client</em> crashes holding
+              an open file, the server never gets the <code>close</code>, and must
+              somehow notice the crash to free it.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>stateless protocol</b>. The server tracks nothing about
+              clients: not what they cache, not which files they have open, not
+              their file positions. Every request carries everything needed to
+              complete it. After a crash the server just starts again, and a client
+              at worst retries.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A protocol that cannot contain <code>open</code>, yet
+              must support it (next turn).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Naming files without open: file handles</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A stateless server, and applications calling <code>open</code>,
+              <code>read</code>, <code>write</code> and <code>close</code>.</dd>
+              <dt>What breaks</dt>
+              <dd>Requests need a way to name a file that does not depend on server
+              memory.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>file handle</b>: a <b>volume identifier</b> (which exported
+              file system), an <b>inode number</b>, and a <b>generation number</b>,
+              incremented whenever the inode is reused, so an old handle cannot reach
+              a new file. The protocol (in Callaghan's book in full) includes
+              <code>LOOKUP</code> (directory handle and name, returning a handle and
+              attributes), <code>READ</code> (handle, offset, count) and
+              <code>WRITE</code> (handle, offset, count, data). It also has
+              <code>GETATTR</code> and <code>SETATTR</code>, <code>CREATE</code>,
+              <code>REMOVE</code>, <code>MKDIR</code>, <code>RMDIR</code>, and
+              <code>READDIR</code> with a cookie for more entries. The root's handle
+              comes from the separate mount protocol. The <b>client</b> keeps the
+              state the server will not. It maps each descriptor to a handle and a
+              current offset, turns each <code>read(fd)</code> into
+              <code>READ(FH, offset, count)</code>, advances the offset, and on
+              <code>close</code> just frees its own table entry. Opening
+              <code>/home/remzi/foo.txt</code> costs three <code>LOOKUP</code>s,
+              one per component.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Bigger requests, and a LOOKUP per path
+              component.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Lost messages and crashes: retry idempotent operations</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Requests that sometimes get no reply.</dd>
+              <dt>What breaks</dt>
+              <dd>The client cannot tell why. The request may have been lost, the
+              server may be down, or the server may have done the work and the
+              reply been lost. These are the book's three cases of loss.</dd>
+              <dt>The fix</dt>
+              <dd>Handle them all the same way: time out and <b>retry</b>. That is
+              safe because most NFS operations are <b>idempotent</b>: doing one
+              twice has the same effect as doing it once. Storing a value three
+              times is idempotent; incrementing a counter three times is not.
+              <code>LOOKUP</code> and <code>READ</code> only read. <code>WRITE</code>
+              is idempotent too, because it carries the exact offset, so writing the
+              same data at the same place again changes nothing. A tip: "Idempotency
+              is powerful".</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Operations that cannot be made idempotent. A
+              <code>MKDIR</code> whose reply is lost is retried and fails with
+              "already exists", though it succeeded. The book accepts this under
+              <b>Voltaire's law</b>, perfect is the enemy of the good, after
+              Voltaire's "a wise Italian says that the best is the enemy of the
+              good".</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">The network is slow: client caching, and its consistency problem</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Every read and write crossing the network.</dd>
+              <dt>What breaks</dt>
+              <dd>Performance.</dd>
+              <dt>The fix</dt>
+              <dd><b>Client-side caching</b> of data and metadata in client memory,
+              which also <b>buffers writes</b> so <code>write</code> returns at once.
+              That creates the <b>cache consistency problem</b>, in two forms. In
+              the book's example C1 caches file F[v1], C2 overwrites it as F[v2],
+              and C3 has not read it. <b>Update visibility</b>: while F[v2] sits in
+              C2's cache, C3 reads F[v1] from the server. <b>Stale cache</b>: once
+              the server has F[v2], C1 still reads its cached F[v1]. NFS answers
+              the first with <b>flush-on-close</b> (close-to-open) semantics:
+              closing a written file flushes it, so a later open elsewhere sees it.
+              It answers the second by sending <code>GETATTR</code> before using
+              cached data, discarding the cache if the server's modification time
+              is newer.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A flood of <code>GETATTR</code>s, the next turn's
+              problem, and flushes of even short-lived temporary files.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">GETATTR floods the server: the attribute cache</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Validation before every use of cached data.</dd>
+              <dt>What breaks</dt>
+              <dd>Sun's team found the server swamped by clients asking "has anyone
+              changed this file?", when almost always nobody had. The common case,
+              one client using a file, paid for the rare one.</dd>
+              <dt>The fix</dt>
+              <dd>An <b>attribute cache</b> on each client. A file's attributes are
+              cached when first fetched and trusted until they time out, say after
+              3 seconds, so within that window cached data is used with no message
+              at all.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Understandable semantics. Which version a client sees
+              now depends on a timer: sometimes the latest, sometimes an old one
+              because the attributes have not expired. Usually that is fine, but it
+              produces "odd behavior". It is an example, the book says, of
+              implementation details defining user-visible semantics instead of
+              the other way round.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">The server's own cache: commit before replying</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A server that caches too, which is fine for reads.</dd>
+              <dt>What breaks</dt>
+              <dd>Writes. A client overwrites a three-block file of x's, y's and z's
+              with a's, b's and c's. The server writes the a's, acknowledges the b's
+              while they are only in memory, crashes, restarts and writes the c's.
+              Every write succeeded as far as the client knows, and the file reads
+              a, y, c, "Yikes!" An acknowledgment is a promise the client
+              relies on: it will never retry an acknowledged write.</dd>
+              <dt>The fix</dt>
+              <dd>The server must not reply to a <code>WRITE</code> until the data
+              is on stable storage, so a crash before the reply means the client
+              retries.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Write performance, which can become the bottleneck.
+              Network Appliance was founded to build fast NFS servers. Its tricks
+              are battery-backed memory, to acknowledge writes safely at once, and a
+              file system designed to write quickly when it does go to disk; the
+              book cites WAFL and LFS here.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <p>An aside, "Innovation breeds innovation", credits NFS with its most
+        lasting by-product, the <b>Virtual File System / vnode</b> interface (Kleiman,
+        1986). The VFS layer holds whole-file-system operations: mount, unmount,
+        statistics, syncing dirty data. The vnode layer holds per-file ones: open,
+        close, read, write. A new file system defines these methods, and the kernel
+        routes system calls to it and shares common work such as caching. Linux,
+        the BSDs, macOS and Windows (its Installable File System) all have some
+        form of it. The summary adds that early NFS security was "remarkably lax":
+        a user on a client could easily masquerade as anyone, until integration with
+        authentication such as Kerberos.</p>
+
+        <h3 id="h-code">A stateless server, in code</h3>
+
+        <p>The heart of NFSv2's design, reimplemented for this page in Python, in
+        one process: the client holds descriptor, handle and offset; the server
+        holds only its disk. The server is replaced mid-file, as if it had crashed
+        and rebooted, and then an inode is reused.</p>
+
+<pre><code class="language-python"><span class="k">class</span> Server:
+    <span class="s">"""A stateless NFSv2-style server: every request names what it needs."""</span>
+    <span class="k">def</span> __init__(self, disk):
+        self.disk = disk                                  <span class="c"># survives a crash; nothing else exists</span>
+    <span class="k">def</span> lookup(self, dir_fh, name):
+        vol, inum = self.disk[<span class="s">"dirs"</span>][dir_fh[:<span class="n">2</span>]][name]
+        <span class="k">return</span> (vol, inum, self.disk[<span class="s">"gen"</span>][(vol, inum)])
+    <span class="k">def</span> read(self, fh, offset, count):
+        vol, inum, gen = fh
+<span class="hl">        <span class="k">if</span> self.disk[<span class="s">"gen"</span>].get((vol, inum)) != gen:</span>
+            <span class="k">return</span> <span class="s">"ESTALE"</span>                               <span class="c"># the inode was freed and reused</span>
+        <span class="k">return</span> self.disk[<span class="s">"data"</span>][(vol, inum)][offset:offset + count]
+
+<span class="k">class</span> Client:
+    <span class="s">"""The client keeps all the state: descriptor -&gt; (file handle, offset)."""</span>
+    <span class="k">def</span> __init__(self, server, root_fh):
+        self.server, self.root, self.fds = server, root_fh, {}
+    <span class="k">def</span> open(self, name):
+        fd = <span class="n">3</span> + len(self.fds)
+        self.fds[fd] = [self.server.lookup(self.root, name), <span class="n">0</span>]
+        <span class="k">return</span> fd
+    <span class="k">def</span> read(self, fd, count):
+        fh, offset = self.fds[fd]
+<span class="hl">        data = self.server.read(fh, offset, count)       <span class="c"># READ(FH, offset, count)</span></span>
+        <span class="k">if</span> data != <span class="s">"ESTALE"</span>:
+            self.fds[fd][<span class="n">1</span>] += len(data)
+        <span class="k">return</span> data
+
+disk = {<span class="s">"dirs"</span>: {(<span class="n">1</span>, <span class="n">2</span>): {<span class="s">"foo.txt"</span>: (<span class="n">1</span>, <span class="n">7</span>)}}, <span class="s">"gen"</span>: {(<span class="n">1</span>, <span class="n">2</span>): <span class="n">1</span>, (<span class="n">1</span>, <span class="n">7</span>): <span class="n">1</span>},
+        <span class="s">"data"</span>: {(<span class="n">1</span>, <span class="n">7</span>): <span class="s">b"hello, stateless world"</span>}}
+c = Client(Server(disk), (<span class="n">1</span>, <span class="n">2</span>, <span class="n">1</span>))
+fd = c.open(<span class="s">"foo.txt"</span>)
+print(c.read(fd, <span class="n">7</span>), c.fds[fd])
+c.server = Server(disk)                                  <span class="c"># the server crashes and reboots</span>
+print(c.read(fd, <span class="n">9</span>), c.fds[fd])                          <span class="c"># carries on: nothing was lost</span>
+disk[<span class="s">"gen"</span>][(<span class="n">1</span>, <span class="n">7</span>)] += <span class="n">1</span>; disk[<span class="s">"data"</span>][(<span class="n">1</span>, <span class="n">7</span>)] = <span class="s">b"someone else's file"</span>   <span class="c"># inode 7 reused</span>
+print(c.read(fd, <span class="n">5</span>))
+</code></pre>
+
+        <p>Run, it read <code>b'hello, '</code> with the client at offset 7, then,
+        after the "reboot", <code>b'stateless'</code> at offset 16, because the
+        new server needed nothing the old one knew. After inode 7 was reused with
+        generation 2, the old handle got <code>ESTALE</code> instead of someone
+        else's data.</p>
+
+        <h3 id="h-afs">Chapter 50: AFS and its one goal</h3>
+
+        <p>The <b>Andrew File System</b> came from Carnegie-Mellon in the 1980s,
+        led by Professor M. Satyanarayanan, "Satya". A footnote keeps the
+        university's hyphen, which it later dropped, "if you are into really boring
+        minutiae". Its goal was <b>scale</b>: as many clients per server as possible.
+        The protocol matters most. NFS's periodic checks for changed files spend
+        server CPU and network on every client, which limits scale. AFS also made
+        user-visible behaviour a first concern from the start. In NFS, consistency
+        depends on cache timeouts. In AFS, opening a file generally gets the latest
+        consistent copy.</p>
+
+        <h3 id="h-ratchet-2">The ratchet: AFS</h3>
+
+        <p>The chapter tells AFS as a redesign driven by measurement, turns
+        numbered on from NFS's; the layout is this page's. A tip names
+        <b>Patterson's law</b>, after the authors' adviser David Patterson: measure
+        the system and show the problem before building the fix.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-7">AFSv1: whole-file caching on local disk</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The first version, really the ITC distributed file system. On
+              <code>open</code>, the client side (<b>Venus</b>) sends
+              <code>Fetch</code> with the whole pathname, such as
+              <code>/home/remzi/notes.txt</code>. The server (<b>Vice</b>) walks
+              the path and ships back the <em>entire file</em>, which Venus stores
+              on the client's local disk. Reads and writes then go to that local file,
+              with no network traffic (and its blocks may sit in client memory too).
+              On <code>close</code>, a modified file is sent back whole with
+              <code>Store</code>. On the next open, <code>TestAuth</code> asks the
+              server whether the file has changed.</dd>
+              <dt>What breaks</dt>
+              <dd>Measurement found two main problems. The server spent much of its
+              CPU walking pathnames for every <code>Fetch</code> and
+              <code>Store</code>. And clients sent too many <code>TestAuth</code>s,
+              almost always answered "unchanged", much like NFS's
+              <code>GETATTR</code>s. Two more were load imbalance across servers,
+              solved by <b>volumes</b> that administrators could move, and a process
+              per client, solved by threads. A server could serve only 20
+              clients.</dd>
+              <dt>The fix</dt>
+              <dd>The next turn: stop asking, and stop walking paths on the
+              server.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Server CPU per client, which capped scale.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-8">AFSv2: callbacks and file identifiers</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Clients polling the server.</dd>
+              <dt>What breaks</dt>
+              <dd>Scale, as above.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>callback</b>, the server's promise to tell a client when a
+              file it caches has been modified. The client assumes its copy is
+              valid until told otherwise, which is interrupts instead of polling.
+              And a <b>file identifier</b> (FID) of volume, file and a "uniquifier"
+              for safe reuse, like an NFS handle. With FIDs the client walks the
+              path itself. Opening <code>/home/remzi/notes.txt</code>, with
+              <code>home</code> mounted from AFS, fetches <code>home</code>, caches
+              it and sets a callback. Then it fetches <code>remzi</code> the same
+              way, then <code>notes.txt</code>, and opens the local copy. Every later
+              open whose callbacks are all valid is entirely local. A server could now
+              serve about 50 clients, and client performance came close to local
+              disk.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">State on the server: who caches what. That makes crash
+              recovery harder (turn 10).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-9">The consistency model</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Whole files and callbacks.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing; this is what the design buys. The book calls it easy to
+              describe.</dd>
+              <dt>The fix</dt>
+              <dd>Between machines, an update becomes visible at the server, and
+              cached copies elsewhere become invalid, at one moment: when the writer
+              <em>closes</em> the file. The new file is stored, and the server
+              "breaks" callbacks by telling each caching client its copy is no
+              longer valid. Their next open fetches the new version. On the same
+              machine, AFS keeps UNIX semantics: writes are visible to other local
+              processes at once. If two machines write a file at the same time,
+              <b>last writer wins</b>, or rather last <em>closer</em> wins. The
+              server ends with one client's whole file, never a mix of both, as a
+              block-based protocol like NFS might produce (no use for a JPEG).</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Concurrent writers losing work silently. An aside,
+              "Cache consistency is not a panacea", says applications that truly
+              share, like a code repository, need explicit file locking anyway.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-10">Crash recovery, now with state</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Callbacks held in server memory.</dd>
+              <dt>What breaks</dt>
+              <dd>A client that was rebooting may have missed a callback break, so on
+              rejoining it must treat all its cache as suspect and validate each file
+              with <code>TestAuth</code> before use. A server that reboots has lost
+              every callback, so every client must learn of the crash promptly and
+              distrust its cache, or risk using a stale file.</dd>
+              <dt>The fix</dt>
+              <dd>The server can tell every client "don't trust your cache contents!"
+              when it comes back, or clients can check that it is alive with periodic
+              <b>heartbeat</b> messages.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A server crash becomes a big event. With NFS, the book
+              notes, clients hardly noticed one.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 250" role="img" aria-labelledby="na-title na-desc">
+            <title id="na-title">Where NFS and AFS keep their state</title>
+            <desc id="na-desc">Two panels. NFS version 2: the client holds the map
+            from descriptor to file handle and offset, cached blocks in memory, and
+            attributes cached for 3 seconds; it sends READ with handle, offset and
+            count, and GETATTR; the server holds no per-client state. AFS version 2:
+            the client holds whole files on its local disk with a callback flag for
+            each; it sends Fetch on open and Store on close; the server holds the
+            list of callbacks, which clients cache which file, and breaks them when a
+            changed file is closed.</desc>
+            <defs>
+              <marker id="na-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="100" y="14" class="fig-label" text-anchor="middle">NFSv2</text>
+            <text x="320" y="14" class="fig-label" text-anchor="middle">AFSv2</text>
+
+            <rect x="0" y="24" width="200" height="78" rx="4" class="fig-box-hi"/>
+            <text x="100" y="42" class="fig-label" text-anchor="middle">client</text>
+            <text x="10" y="60" class="fig-sub">fd → handle, offset</text>
+            <text x="10" y="76" class="fig-sub">blocks cached in memory</text>
+            <text x="10" y="92" class="fig-sub">attributes trusted for 3 s</text>
+            <rect x="0" y="170" width="200" height="64" rx="4" class="fig-box"/>
+            <text x="100" y="188" class="fig-label" text-anchor="middle">server</text>
+            <text x="10" y="206" class="fig-sub">no per-client state;</text>
+            <text x="10" y="222" class="fig-sub">replies after data is on disk</text>
+            <path d="M 70 104 L 70 166" class="fig-flow" marker-end="url(#na-ah)"/>
+            <text x="78" y="128" class="fig-sub">READ(handle,</text>
+            <text x="78" y="142" class="fig-sub">offset, count)</text>
+            <text x="78" y="156" class="fig-sub">GETATTR</text>
+
+            <rect x="220" y="24" width="200" height="78" rx="4" class="fig-box-hi"/>
+            <text x="320" y="42" class="fig-label" text-anchor="middle">client</text>
+            <text x="230" y="60" class="fig-sub">whole files on local disk</text>
+            <text x="230" y="76" class="fig-sub">a callback flag per file</text>
+            <text x="230" y="92" class="fig-sub">walks paths itself (FIDs)</text>
+            <rect x="220" y="170" width="200" height="64" rx="4" class="fig-box-hi"/>
+            <text x="320" y="188" class="fig-label" text-anchor="middle">server</text>
+            <text x="230" y="206" class="fig-sub">callbacks: who caches what;</text>
+            <text x="230" y="222" class="fig-sub">breaks them on close</text>
+            <path d="M 270 104 L 270 166" class="fig-flow" marker-end="url(#na-ah)"/>
+            <text x="276" y="128" class="fig-sub">Fetch on open</text>
+            <text x="276" y="142" class="fig-sub">Store on close</text>
+            <path d="M 370 168 L 370 106" class="fig-flow" stroke-dasharray="5 3" marker-end="url(#na-ah)"/>
+            <text x="377" y="140" class="fig-sub">break</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from the two chapters. NFS
+          keeps every piece of state on the client, so a server crash loses nothing,
+          and pays for it in validation messages. AFS keeps callbacks on the server,
+          so clients need not ask, and pays for it in harder crash recovery. Shaded
+          boxes hold state.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">NFS under failure and under caching</h3>
+
+          <p>The scenarios are the book's. The runs are this page's simulations.</p>
+
+          <ol>
+            <li><b>A WRITE through each kind of loss.</b> Request lost: the
+            retry executes it. Server down: the retry, sent after it reboots,
+            executes it. Reply lost: the write executes, the client retries, and it
+            executes again. In all three cases block 4096 holds the data once, after
+            <span class="val">2</span> attempts, because a write to a fixed offset is
+            idempotent.</li>
+            <li><b>A MKDIR whose reply is lost.</b> The first attempt succeeds
+            unseen. The retry returns <span class="val">EEXIST</span>, "already
+            exists", an error for an operation that worked.</li>
+            <li><b>The server acknowledges from memory.</b> Three WRITEs of a, b and
+            c over x, y and z. The a's reach disk; the b's are acknowledged from
+            memory and lost in a crash; the c's are written after the restart. Every
+            write reported success, and the file reads
+            <span class="val">a, y, c</span>. With commit-before-reply the same
+            crash leaves the b-write unacknowledged, so the client retries it, and
+            the file reads <span class="val">a, b, c</span>.</li>
+            <li><b>The attribute cache.</b> C1 caches F at time 0, with its
+            attributes. C2 writes and closes F at time 1, so the server has v2. C1
+            reads at time 2, inside the 3-second window, and trusts its cached
+            attributes. It sees <span class="val">v1</span> and sends no message.
+            At time 4 the attributes have expired, the GETATTR shows a newer
+            modification time, and C1 fetches <span class="val">v2</span>.</li>
+          </ol>
+        </div>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">AFS consistency, the book's timeline replayed</h3>
+
+          <p>The timeline is the book's Figure 50.3: processes P1 and P2 on Client1,
+          P3 on Client2, one file F. This page replayed it with whole-file caching,
+          flush on close and callback breaks, and got every read the book shows.</p>
+
+          <ol>
+            <li><b>P1 creates F, writes A, closes.</b> The server stores A. P2, on the
+            same client, opens and reads <span class="val">A</span>.</li>
+            <li><b>P1 reopens and writes B, still open.</b> P2 reads
+            <span class="val">B</span> at once: local processes see writes
+            immediately, as in UNIX.</li>
+            <li><b>P3, on Client2, opens and reads</b> while P1 still has F open. It
+            fetches the server's copy, <span class="val">A</span>. Remote processes do
+            not see a write until the writer closes.</li>
+            <li><b>P1 closes.</b> The server stores B and breaks Client2's callback.
+            P3's next open fetches again and reads <span class="val">B</span>.</li>
+            <li><b>Both write.</b> P1 writes D, P3 writes C. P3 closes first, so the
+            server has C; P1 closes last, so the server has D. P3 opens and reads
+            <span class="val">D</span>: last closer wins, and P3's C is gone
+            whole.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-compare">NFS and AFS compared</h3>
+
+        <p>The book compares the two analytically (its Figure 50.4) over eleven
+        workloads. Files have <i>N</i><sub>s</sub>, <i>N</i><sub>m</sub> or
+        <i>N</i><sub>L</sub> blocks, and a block costs <i>L</i><sub>net</sub> over the
+        network, <i>L</i><sub>disk</sub> from local disk and <i>L</i><sub>mem</sub>
+        from memory, with <i>L</i><sub>net</sub> &gt; <i>L</i><sub>disk</sub> &gt;
+        <i>L</i><sub>mem</sub>. Small and medium files fit in client memory; large
+        ones fit only on local disk. Many cases come out equal: first reads (fetch
+        time dominates), re-reads of files that fit in memory, and sequential writes
+        of new files. AFS's local-disk writes are hidden in the page cache. AFS wins
+        <b>re-reading a large file</b>, which comes from its disk cache while NFS
+        must refetch it, by a factor of <i>L</i><sub>net</sub> /
+        <i>L</i><sub>disk</sub>. That also spares the server load. AFS loses an
+        <b>overwrite</b> of an existing file, fetching the whole old file only to
+        replace it, which costs twice NFS's time. It loses badly on <b>small accesses
+        to large files</b>, a single read or write. AFS fetches the whole file, and
+        for a write stores it all back: <i>N</i><sub>L</sub> times NFS's cost for a
+        read, and 2<i>N</i><sub>L</sub> times for a write. An aside on workloads
+        names the assumption behind AFS: files mostly not shared and read whole and
+        sequentially. That fails for an application appending small records to a
+        large log, or a database's random updates. Whether the differences matter is,
+        "as always, a question of workload."</p>
+
+        <p>AFS added more. It has a true global namespace, the same names on every
+        client, where NFS clients mount servers wherever they like. It has serious
+        security, with authentication and private files, where NFS was long
+        primitive. It has user-managed access control lists (Part 15), and
+        management tools "light years ahead of the field". Yet the summary expects
+        AFS to decline. NFS, as an open standard with many vendors, and CIFS on
+        Windows dominate. AFS survives at some universities, Wisconsin among them,
+        and its ideas outlast it: NFSv4 adds server state, such as an "open" message,
+        and grows more like AFS.</p>
+
+        <h3 id="h-dialogue">Chapter 51: the last dialogue</h3>
+
+        <p>"Well, that was quick. Too quick," the student complains. Distributed
+        systems are complicated, cool and worth studying, "just not in this book".
+        The student lists the lessons: everything can fail; many components can hide
+        much of that failure; retrying is very useful; and protocols, the exact bits
+        exchanged, shape everything, including how a system responds to failure and
+        how far it scales. Professor and student compliment each other and wonder
+        whether this is the end of the book ("They don't tell me anything"). They try
+        to leave, each insisting the other go first, and find they cannot: the only
+        thing either can do is take part in these dialogues. "And now you've learned
+        our final lesson..."</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each design choice in NFS and AFS, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Stateless server (NFS)</th><td class="currency">bigger requests; validation traffic; no open</td><td>Fast, simple crash recovery matters most</td></tr>
+              <tr><th scope="row">File handles with generations</th><td class="currency">a LOOKUP per path component</td><td>Always, in a stateless design</td></tr>
+              <tr><th scope="row">Idempotent retry</th><td class="currency">odd errors for MKDIR and the like</td><td>Lost messages and crashes treated alike</td></tr>
+              <tr><th scope="row">Flush-on-close</th><td class="currency">flushing even short-lived files</td><td>Close-to-open sharing</td></tr>
+              <tr><th scope="row">Attribute cache (3 s)</th><td class="currency">predictable semantics; stale reads</td><td>Single-client use, to spare the server</td></tr>
+              <tr><th scope="row">Commit before reply</th><td class="currency">server write speed (NVRAM, WAFL)</td><td>Always: an ack is a promise</td></tr>
+              <tr><th scope="row">Whole-file caching (AFS)</th><td class="currency">fetching whole files for small accesses</td><td>Files read whole, rarely shared</td></tr>
+              <tr><th scope="row">Callbacks</th><td class="currency">server state; hard crash recovery</td><td>Scale: about 50 clients per server, not 20</td></tr>
+              <tr><th scope="row">Last closer wins</th><td class="currency">silent loss for concurrent writers</td><td>Casual sharing; lock for more</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two systems answer one question, who remembers what, in opposite ways.
+        NFS's server remembers nothing, so it recovers instantly and is asked
+        constantly. AFS's server remembers who holds each file, so it is rarely asked
+        and recovers slowly. Each system's consistency semantics follow from that
+        choice, as does each one's failure behaviour.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Two case-study chapters in the book's protocol style: message tables,
+        client and server columns side by side, and crux boxes at every turn. The NFS
+        chapter is affectionate and exasperated ("both wonderful and frustrating",
+        "the oddity that is NFS client caching"). The AFS chapter is admiring, and
+        ends sorry that the better-designed system is losing. Asides scatter
+        laws, Voltaire's and Patterson's, and the reference list turns anecdotal, with
+        a meeting with the "W" in awk. The last dialogue ends the book on a joke about
+        its own form.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The protocol arguments, statelessness enabling recovery and idempotency
+        enabling retry, are established by reasoning and by the worked cases this page
+        reran. AFS's 20 and 50 clients per server come from the AFS designers' own
+        measurements (Howard and colleagues, 1988), cited, not shown. The NFS–AFS
+        comparison is explicitly analytical, under stated assumptions, not measured.
+        NFS's market success through openness, and AFS's decline, are the authors'
+        judgments.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The attribute cache's 3 seconds survive.</b> The book's example
+        timeout is still the Linux client's floor. In the
+        <a href="https://www.man7.org/linux/man-pages/man5/nfs.5.html">nfs(5)</a>
+        mount options, as quoted in Red Hat's documentation, <code>acregmin</code>
+        defaults to 3 seconds for a regular file's attributes, growing to
+        <code>acregmax</code>, 60, while directories use 30 seconds
+        (<code>acdirmin</code>). So the "odd behavior" the chapter warns of can last
+        up to a minute, by default, on a current system.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>NFSv2 is stateless: file handles (volume, inode, generation), idempotent
+        operations retried for every kind of failure, client caches kept roughly
+        consistent by flush-on-close and GETATTR behind a 3-second attribute cache,
+        and servers that must commit before replying. AFS caches whole files on
+        client disks and uses server callbacks, which give simple close-to-open
+        semantics with last closer wins, at the cost of hard crash recovery. Both
+        rest on Part 20's retries. The readthrough's last part, Part 22, turns to the
+        book's appendices: virtual machine monitors, monitors, and the labs.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="20-distributed-systems.html"><span class="dir">Previous</span><span class="lbl">Part 20 · Distributed systems</span></a>
+      <a rel="next" href="22-the-appendices.html"><span class="dir">Next</span><span class="lbl">Part 22 · The appendices</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Operating Systems: Three Easy Pieces — The Understudy</title>
+  <meta name="description" content="A readthrough of Remzi and Andrea Arpaci-Dusseau's Operating Systems: Three Easy Pieces: virtualization, concurrency and persistence, with the book's machinery traced on real values.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <span>Operating Systems: Three Easy Pieces</span>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Remzi H. Arpaci-Dusseau and Andrea C. Arpaci-Dusseau</span><span>2018</span><span>22 parts</span><span>~112,207 words</span><span>~641 min</span>
+      </p>
+
+      <h1 id="h-title">Operating Systems: Three Easy Pieces</h1>
+
+      <section id="orientation">
+        <h2 id="h-orientation">Orientation</h2>
+
+        <p>This is an undergraduate textbook on operating systems, written by
+        two professors of computer science at the University of
+        Wisconsin–Madison, Remzi and Andrea Arpaci-Dusseau, for the
+        introductory course they teach there, CS&nbsp;537. Its claim about its
+        subject is in the title. An operating system, it says, comes down to
+        three ideas: <b>virtualization</b>, by which one processor and one
+        memory are made to look like many private ones; <b>concurrency</b>,
+        the problems that arise when many things happen at once against
+        shared state; and <b>persistence</b>, keeping data safe on devices
+        that fail and through crashes that interrupt a write half-way. Nearly
+        everything an operating system does, from choosing which program
+        runs next to recovering a file system after a power cut, is taught as
+        an instance of one of the three. The title borrows from Richard
+        Feynman's <i>Six Easy Pieces</i>, the six most accessible chapters
+        of his physics lectures, and the opening dialogue jokes that
+        operating systems are about half as hard as physics.</p>
+
+        <p>It is a book about machinery, and it teaches machinery in one
+        repeated way. Each piece opens with the <b>abstraction</b> the system
+        offers (a process, an address space, a thread, a file), then the
+        <b>mechanism</b> that makes the abstraction work, then the
+        <b>policy</b> that decides how the mechanism is used. Inside each
+        chapter the authors state the problem before the solution, in a
+        boxed <i>crux</i>, and then build the solution up from a naive design
+        that fails, so that the reader sees why each piece of a real system
+        exists. Most of the machinery is shown working over time, in
+        timelines of what the hardware and the operating system each do, and
+        in real C code for Unix that a reader can compile and run. Short
+        dialogues between a Professor and a Student open and close each piece,
+        and most of the opening ones begin with a peach.</p>
+
+        <p>The book grew out of the course. In a 2014 post on his blog
+        Remzi Arpaci-Dusseau tells how it started: after giving a lecture he
+        would go back to his office and write it down while it was fresh,
+        first as plain text files with figures in ASCII art, then in LaTeX.
+        Students asked for a printed copy; publishers he approached would not
+        accept a book that stayed free online chapter by chapter, so the
+        authors printed it on demand through Lulu and kept the chapters free.
+        The preface is careful to say what that freedom means: the chapters
+        may be downloaded and read at no cost, but the book is copyrighted in
+        the ordinary way and is not open source, because the authors want it
+        to speak with a single voice.</p>
+
+        <p>The authors' research is in file and storage systems, and it
+        shows. The persistence piece is the longest of the three and the most
+        detailed, and its chapters cite the authors' own papers on crash
+        consistency, disk failures and solid-state drives. The book is also
+        unusually historical. It names the papers and the people each idea
+        came from, because, the preface says, seeing how the sausage was made
+        helps a student understand what is, what was and what will be.</p>
+
+        <p><b>What you need before starting.</b> The book assumes you know
+        what a program does when it runs: that a processor fetches, decodes
+        and executes instructions one after another, that a program keeps
+        its data in memory at addresses, and roughly what a register, a
+        stack and a function call are. It assumes you can read C. Chapter 2
+        says that a reader without this background should stop and go and
+        get it, and names Patt and Patel's <i>Introduction to Computing
+        Systems</i> and Bryant and O'Hallaron's <i>Computer Systems: A
+        Programmer's Perspective</i>. These pages explain the hardware facts
+        each part needs as it needs them, and translate the book's C into
+        short sketches, so the C is helpful but not required.</p>
+
+        <p><b>Which edition.</b> The book has been revised in place for well
+        over a decade. Lecture notes date from about 2008, the year its
+        copyright line starts. By early 2014 the authors were counting half a
+        million chapter downloads since 2012, and printed copies existed by
+        July 2013, when the authors' news page records a new hardcover and a
+        revised softcover. The authors call
+        version 1.00, of August 2018, the first one to cite, and the shelf
+        dates the book by it. These pages follow <b>version 1.10</b>, released
+        chapter by chapter from September 2023, and its page numbers.</p>
+      </section>
+
+      <section id="sourcing">
+        <h2 id="h-sourcing">How this was sourced</h2>
+
+        <p>This readthrough is written <b>from the text itself</b>. The
+        authors give the whole book away as one PDF per chapter at
+        <a href="https://pages.cs.wisc.edu/~remzi/OSTEP/">ostep.org</a>,
+        and every chapter, dialogue and appendix the authors wrote, as linked
+        from that page, was read in full, as the authors serve it, on 17 December 2026. Structure
+        and page numbers come from the book's own table of contents for
+        version 1.10. Every part is written from the chapters it covers, and
+        quotations are taken from them directly, kept short and kept rare.
+        The code on these pages is reimplemented, not copied, and every
+        figure is drawn for this site.</p>
+
+        <p>Two things about the text a reader should know. First, the online
+        chapters are revised in place. On the day they were read, the
+        preface, chapter 9 on proportional-share scheduling and chapter 32 on
+        concurrency bugs already carried a "version 1.20" banner while the
+        rest said 1.10. The page extents still match the 1.10 contents. So
+        where a part reports something only the newer text says, such as
+        chapter 9's note that Linux has replaced its Completely Fair
+        Scheduler, the part says so. Second, the authors' own blog post of
+        28 January 2014, "The Case for Free Online Books", is used for the
+        book's history.</p>
+
+        <p>Outside the book, each part checks its claims against the papers
+        the book cites and against current practice, and says where the two
+        disagree. Those checks, and anything the site says about how well an
+        idea has held up, are marked as the site's.</p>
+      </section>
+
+      <section id="arc">
+        <h2 id="h-arc">The arc</h2>
+
+        <p>The book is a slow climb in three stages, each one built on the
+        one before. It begins with a preface, a dialogue and an introductory
+        chapter that run four small C programs. Each one shows a piece in
+        miniature: a loop that prints, run four times at once on one
+        processor; a program that writes to memory, run twice, so that both
+        copies seem to own the same address; two threads incrementing one
+        counter and getting the wrong total; and a program that writes a file
+        that outlives it. The chapter closes with a short history, from early
+        systems that were little more than libraries to the protected,
+        multiprogrammed systems that came with the minicomputer and Unix.</p>
+
+        <p><b>Part I, Virtualization</b> (chapters 3–24), is half the book,
+        and it does the processor first and memory second. For the
+        processor, the abstraction is the <i>process</i>, a running program
+        with its own registers and memory. Its interface is the Unix calls
+        that create and replace processes, and the mechanism that runs it is
+        <i>limited direct execution</i>: let the program run on the real
+        processor at full speed, but arrange with the hardware that the
+        operating system gets control back, through traps and a timer
+        interrupt, whenever it must. Then comes policy, in five chapters on
+        scheduling: a sequence of schedulers, each fixing the last one's
+        failure, ending in the multi-level feedback queue, proportional
+        share, and scheduling on several processors. Memory follows the same
+        pattern. The abstraction is the <i>address space</i>; the interface
+        is <code>malloc</code> and <code>free</code>; and the mechanism climbs
+        a ladder of designs, from one base and bounds register pair per
+        process, to segments, to fixed-size pages, to a cache of
+        translations, to multi-level page tables, and finally to pages that
+        live on disk when memory is full, with the policies that choose which
+        page to evict. Part I ends with two real systems, VAX/VMS and Linux,
+        as a whole.</p>
+
+        <p><b>Part II, Concurrency</b> (chapters 25–34), comes after
+        virtualization on purpose. The preface explains that in the authors'
+        experience students cannot see why concurrency is a problem until
+        they know what an address space is and why a context switch can
+        happen at any instant. Part II begins with threads and the shared
+        counter that comes out wrong, and then builds the tools that fix it:
+        locks, built from hardware instructions and refined until they are
+        fair and do not waste the processor; data structures made safe with
+        locks; condition variables, for waiting until something is true;
+        and semaphores, which can do the work of both. It closes with a study
+        of real concurrency bugs in widely used programs, the conditions for
+        deadlock and what breaks each, and the alternative of building a
+        server around an event loop with no threads at all.</p>
+
+        <p><b>Part III, Persistence</b> (chapters 35–51), starts at the
+        hardware, with how a device talks to the processor and how a disk's
+        rotation and seeks set the cost of every request, then how many
+        disks are combined into one with redundancy. It then turns to the
+        file system: first the interface a program sees, then a simple
+        implementation of it, then the Berkeley Fast File System, which made
+        layout follow the disk's geometry. The middle of Part III is the
+        problem the authors know best, what happens when the power fails in
+        the middle of an update. It covers checking and repair, journaling,
+        the log-structured file system, flash drives, and checksums against
+        the ways disks quietly lose data. The book ends with distribution: how
+        messages and remote procedure calls work over a network that loses
+        them, and two distributed file systems, Sun's NFS and CMU's AFS,
+        which made opposite choices about how to keep a client's cache
+        honest.</p>
+
+        <p>What a first-time reader may not expect is how much of the book
+        is about failure. Each design is shown first as it would be built if
+        nothing went wrong, then broken by a concrete case, and then
+        rebuilt. The book teaches the reasons for a design as much as the
+        design.</p>
+      </section>
+
+      <section id="how">
+        <h2 id="h-how">How to read this one</h2>
+
+        <p>The parts follow the book's order, and nothing is moved. The book
+        has 51 short chapters, so the parts group them by line of thought,
+        with as many chapters to a part as the line of thought takes. The
+        cuts follow the book's own rhythm of abstraction, mechanism and
+        policy. In memory they fall where the unit of allocation changes: one
+        relocated address space, then variable-sized segments and the free
+        space they leave, then fixed-size pages. Every chapter, dialogue and
+        appendix keeps its own row in the coverage table and its own headed
+        stretch inside its part, so a reader can find chapter 19 without
+        knowing it lives in Part 6.</p>
+
+        <p>Most parts are mechanism parts, because the book is mostly
+        machinery: each one walks the book's ratchet of failed designs,
+        traces one complete operation with real values, draws it, and counts
+        its cost. Part 1 is a claim part, since the opening chapters argue
+        that the subject divides into three. Three parts are terrain, where
+        the book lays out a space rather than building a machine: the kinds
+        of concurrency bug and their remedies, the RAID levels, and the ways
+        storage loses data. Where these pages number, group or contrast
+        something the book does not, they say so. The book's homework, which
+        runs simulators the authors provide, is not reproduced. Where a page
+        works an example, it is to show the machinery, and nothing is asked
+        of the reader.</p>
+      </section>
+
+      <section id="coverage">
+        <h2 id="h-coverage">Coverage</h2>
+        <p>Every chapter, with its disposition. Anything short of
+        <span class="disp disp-full">full</span> says why. Page numbers are
+        version 1.10's; the appendices are published only online, so their
+        length is given in pages of the online file.</p>
+
+        <div class="coverage-wrap">
+          <table class="coverage">
+            <caption>Every chapter accounted for (pages in version 1.10)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Ch.</th>
+                <th scope="col">Title</th>
+                <th scope="col">Disposition</th>
+                <th scope="col">Where it lives</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Pref.</th>
+                <td>Preface: To Everyone, To Educators, To Students, Acknowledgments, Final Words (pp. iii–xiv)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="01-three-easy-pieces.html#h-preface">Part 1</a> <span class="why">The acknowledgments, four pages of names of readers who reported errors, are not carried; brief §5 gives them no row.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">1</th>
+                <td>A Dialogue on the Book (pp. 1–2)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="01-three-easy-pieces.html#h-dialogue">Part 1</a></td>
+              </tr>
+              <tr>
+                <th scope="row">2</th>
+                <td>Introduction to Operating Systems (pp. 3–22)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="01-three-easy-pieces.html#h-joints">Part 1</a></td>
+              </tr>
+              <tr>
+                <th scope="row">3</th>
+                <td>A Dialogue on Virtualization (pp. 25–26)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="02-the-process.html#h-dialogue">Part 2</a></td>
+              </tr>
+              <tr>
+                <th scope="row">4</th>
+                <td>The Abstraction: The Process (pp. 27–40)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="02-the-process.html#h-process">Part 2</a></td>
+              </tr>
+              <tr>
+                <th scope="row">5</th>
+                <td>Interlude: Process API (pp. 41–56)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="02-the-process.html#h-api">Part 2</a></td>
+              </tr>
+              <tr>
+                <th scope="row">6</th>
+                <td>Mechanism: Limited Direct Execution (pp. 57–72)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="02-the-process.html#h-lde">Part 2</a></td>
+              </tr>
+              <tr>
+                <th scope="row">7</th>
+                <td>Scheduling: Introduction (pp. 73–86)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="03-scheduling.html#h-assumptions">Part 3</a></td>
+              </tr>
+              <tr>
+                <th scope="row">8</th>
+                <td>Scheduling: The Multi-Level Feedback Queue (pp. 87–98)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="03-scheduling.html#h-turn-5">Part 3</a></td>
+              </tr>
+              <tr>
+                <th scope="row">9</th>
+                <td>Scheduling: Proportional Share (pp. 99–112)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="03-scheduling.html#h-proportional">Part 3</a></td>
+              </tr>
+              <tr>
+                <th scope="row">10</th>
+                <td>Multiprocessor Scheduling (Advanced) (pp. 113–126)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="03-scheduling.html#h-multi">Part 3</a></td>
+              </tr>
+              <tr>
+                <th scope="row">11</th>
+                <td>Summary Dialogue on CPU Virtualization (pp. 127–128)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="03-scheduling.html#h-dialogue">Part 3</a></td>
+              </tr>
+              <tr>
+                <th scope="row">12</th>
+                <td>A Dialogue on Memory Virtualization (pp. 129–130)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="04-address-spaces.html#h-dialogue">Part 4</a></td>
+              </tr>
+              <tr>
+                <th scope="row">13</th>
+                <td>The Abstraction: Address Spaces (pp. 131–140)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="04-address-spaces.html#h-space">Part 4</a></td>
+              </tr>
+              <tr>
+                <th scope="row">14</th>
+                <td>Interlude: Memory API (pp. 141–152)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="04-address-spaces.html#h-api">Part 4</a></td>
+              </tr>
+              <tr>
+                <th scope="row">15</th>
+                <td>Mechanism: Address Translation (pp. 153–168)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="04-address-spaces.html#h-translation">Part 4</a></td>
+              </tr>
+              <tr>
+                <th scope="row">16</th>
+                <td>Segmentation (pp. 169–180)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="05-segmentation-and-free-space.html#h-ratchet">Part 5</a></td>
+              </tr>
+              <tr>
+                <th scope="row">17</th>
+                <td>Free-Space Management (pp. 181–198)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="05-segmentation-and-free-space.html#h-freespace">Part 5</a></td>
+              </tr>
+              <tr>
+                <th scope="row">18</th>
+                <td>Paging: Introduction (pp. 199–214)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="06-paging.html#h-turn-1">Part 6</a></td>
+              </tr>
+              <tr>
+                <th scope="row">19</th>
+                <td>Paging: Faster Translations (TLBs) (pp. 215–230)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="06-paging.html#h-tlb">Part 6</a></td>
+              </tr>
+              <tr>
+                <th scope="row">20</th>
+                <td>Paging: Smaller Tables (pp. 231–246)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="06-paging.html#h-smaller">Part 6</a></td>
+              </tr>
+              <tr>
+                <th scope="row">21</th>
+                <td>Beyond Physical Memory: Mechanisms (pp. 247–258)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="07-beyond-physical-memory.html#h-mech">Part 7</a></td>
+              </tr>
+              <tr>
+                <th scope="row">22</th>
+                <td>Beyond Physical Memory: Policies (pp. 259–276)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="07-beyond-physical-memory.html#h-policy">Part 7</a></td>
+              </tr>
+              <tr>
+                <th scope="row">23</th>
+                <td>Complete Virtual Memory Systems (pp. 277–296)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="08-complete-vm-systems.html#h-vms">Part 8</a></td>
+              </tr>
+              <tr>
+                <th scope="row">24</th>
+                <td>Summary Dialogue on Memory Virtualization (pp. 297–300)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="08-complete-vm-systems.html#h-dialogue">Part 8</a></td>
+              </tr>
+              <tr>
+                <th scope="row">25</th>
+                <td>A Dialogue on Concurrency (pp. 303–304)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="09-threads-and-races.html#h-dialogue">Part 9</a></td>
+              </tr>
+              <tr>
+                <th scope="row">26</th>
+                <td>Concurrency: An Introduction (pp. 305–320)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="09-threads-and-races.html#h-thread">Part 9</a></td>
+              </tr>
+              <tr>
+                <th scope="row">27</th>
+                <td>Interlude: Thread API (pp. 321–332)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="09-threads-and-races.html#h-api">Part 9</a></td>
+              </tr>
+              <tr>
+                <th scope="row">28</th>
+                <td>Locks (pp. 333–354)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="10-locks.html#h-basics">Part 10</a></td>
+              </tr>
+              <tr>
+                <th scope="row">29</th>
+                <td>Lock-based Concurrent Data Structures (pp. 355–370)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="10-locks.html#h-structures">Part 10</a></td>
+              </tr>
+              <tr>
+                <th scope="row">30</th>
+                <td>Condition Variables (pp. 371–390)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="11-condition-variables-and-semaphores.html#h-basics">Part 11</a></td>
+              </tr>
+              <tr>
+                <th scope="row">31</th>
+                <td>Semaphores (pp. 391–410)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="11-condition-variables-and-semaphores.html#h-sema">Part 11</a></td>
+              </tr>
+              <tr>
+                <th scope="row">32</th>
+                <td>Common Concurrency Problems (pp. 411–426)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="12-concurrency-bugs-and-events.html#h-study">Part 12</a></td>
+              </tr>
+              <tr>
+                <th scope="row">33</th>
+                <td>Event-based Concurrency (Advanced) (pp. 427–438)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="12-concurrency-bugs-and-events.html#h-events">Part 12</a></td>
+              </tr>
+              <tr>
+                <th scope="row">34</th>
+                <td>Summary Dialogue on Concurrency (pp. 439–440)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="12-concurrency-bugs-and-events.html#h-dialogue">Part 12</a></td>
+              </tr>
+              <tr>
+                <th scope="row">35</th>
+                <td>A Dialogue on Persistence (pp. 443–444)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="13-devices-and-disks.html#h-dialogue">Part 13</a></td>
+              </tr>
+              <tr>
+                <th scope="row">36</th>
+                <td>I/O Devices (pp. 445–458)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="13-devices-and-disks.html#h-device">Part 13</a></td>
+              </tr>
+              <tr>
+                <th scope="row">37</th>
+                <td>Hard Disk Drives (pp. 459–474)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="13-devices-and-disks.html#h-disk">Part 13</a></td>
+              </tr>
+              <tr>
+                <th scope="row">38</th>
+                <td>Redundant Arrays of Inexpensive Disks (RAIDs) (pp. 475–492)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="14-raid.html#h-intro">Part 14</a></td>
+              </tr>
+              <tr>
+                <th scope="row">39</th>
+                <td>Interlude: Files and Directories (pp. 493–522)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="15-files-and-directories.html#h-intro">Part 15</a></td>
+              </tr>
+              <tr>
+                <th scope="row">40</th>
+                <td>File System Implementation (pp. 523–540)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="16-vsfs-and-ffs.html#h-think">Part 16</a></td>
+              </tr>
+              <tr>
+                <th scope="row">41</th>
+                <td>Locality and The Fast File System (pp. 541–554)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="16-vsfs-and-ffs.html#h-turn-2">Part 16</a></td>
+              </tr>
+              <tr>
+                <th scope="row">42</th>
+                <td>Crash Consistency: FSCK and Journaling (pp. 555–576)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="17-crash-consistency.html#h-example">Part 17</a></td>
+              </tr>
+              <tr>
+                <th scope="row">43</th>
+                <td>Log-structured File Systems (pp. 577–592)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="18-log-structured-storage.html#h-lfs">Part 18</a></td>
+              </tr>
+              <tr>
+                <th scope="row">44</th>
+                <td>Flash-based SSDs (pp. 593–616)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="18-log-structured-storage.html#h-flash">Part 18</a></td>
+              </tr>
+              <tr>
+                <th scope="row">45</th>
+                <td>Data Integrity and Protection (pp. 617–630)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="19-data-integrity.html#h-faults">Part 19</a></td>
+              </tr>
+              <tr>
+                <th scope="row">46</th>
+                <td>Summary Dialogue on Persistence (pp. 631–632)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="19-data-integrity.html#h-dialogue">Part 19</a></td>
+              </tr>
+              <tr>
+                <th scope="row">47</th>
+                <td>A Dialogue on Distribution (pp. 633–634)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="20-distributed-systems.html#h-dialogue">Part 20</a></td>
+              </tr>
+              <tr>
+                <th scope="row">48</th>
+                <td>Distributed Systems (pp. 635–652)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="20-distributed-systems.html#h-intro">Part 20</a></td>
+              </tr>
+              <tr>
+                <th scope="row">49</th>
+                <td>Sun’s Network File System (NFS) (pp. 653–670)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="21-nfs-and-afs.html#h-nfs">Part 21</a></td>
+              </tr>
+              <tr>
+                <th scope="row">50</th>
+                <td>The Andrew File System (AFS) (pp. 671–684)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="21-nfs-and-afs.html#h-afs">Part 21</a></td>
+              </tr>
+              <tr>
+                <th scope="row">51</th>
+                <td>Summary Dialogue on Distribution (pp. 685–686)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="21-nfs-and-afs.html#h-dialogue">Part 21</a></td>
+              </tr>
+              <tr>
+                <th scope="row">A</th>
+                <td>A Dialogue on Virtual Machine Monitors (online only; 1 page)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-dialogue-vmm">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">B</th>
+                <td>Virtual Machine Monitors (online only; 13 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-vmm">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">C</th>
+                <td>A Dialogue on Monitors (online only; 1 page)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-dialogue-monitors">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">D</th>
+                <td>Monitors (Deprecated) (online only; 13 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-monitors">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">E</th>
+                <td>A Dialogue on Labs (online only; 2 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-dialogue-labs">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">F</th>
+                <td>Laboratory: Tutorial (online only; 13 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-tutorial">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">G</th>
+                <td>Laboratory: Systems Projects (online only; 4 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-projects">Part 22</a></td>
+              </tr>
+              <tr>
+                <th scope="row">H</th>
+                <td>Laboratory: xv6 Projects (online only; 3 pages)</td>
+                <td><span class="disp disp-full">full</span></td>
+                <td><a href="22-the-appendices.html#h-xv6">Part 22</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Two things are not rows. The <b>homework</b> sections at the ends
+        of chapters, which run the authors' simulators and code, are
+        exercises, and this site sets none (see <a href="#h-still-required">whether
+        the book is still required</a>). The <b>security chapters</b> on the
+        book's web page, chapters 52–57, are by another author, Peter Reiher
+        of UCLA, under his own name on each chapter. The authors' news page
+        says they appear only on the web page, not in the printed book or the
+        full PDF. They are outside version 1.10's contents and are not
+        covered by this readthrough.</p>
+      </section>
+
+      <section id="parts">
+        <h2 id="h-parts">The parts</h2>
+        <p>Twenty-two parts, in the book's order.</p>
+
+        <div class="parts-list">
+          <a class="part-entry" href="01-three-easy-pieces.html">
+            <span class="num">Part 1</span>
+            <span class="title">Three easy pieces</span>
+            <span class="sub"><span class="kind">claim</span> · covers the preface and chapters 1–2 · ~29 min</span>
+          </a>
+          <a class="part-entry" href="02-the-process.html">
+            <span class="num">Part 2</span>
+            <span class="title">The process, and how it is run</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 3–6 · ~29 min</span>
+          </a>
+          <a class="part-entry" href="03-scheduling.html">
+            <span class="num">Part 3</span>
+            <span class="title">Scheduling</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 7–11 · ~33 min</span>
+          </a>
+          <a class="part-entry" href="04-address-spaces.html">
+            <span class="num">Part 4</span>
+            <span class="title">Address spaces</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 12–15 · ~21 min</span>
+          </a>
+          <a class="part-entry" href="05-segmentation-and-free-space.html">
+            <span class="num">Part 5</span>
+            <span class="title">Segmentation and free space</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 16–17 · ~22 min</span>
+          </a>
+          <a class="part-entry" href="06-paging.html">
+            <span class="num">Part 6</span>
+            <span class="title">Paging</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 18–20 · ~26 min</span>
+          </a>
+          <a class="part-entry" href="07-beyond-physical-memory.html">
+            <span class="num">Part 7</span>
+            <span class="title">Beyond physical memory</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 21–22 · ~19 min</span>
+          </a>
+          <a class="part-entry" href="08-complete-vm-systems.html">
+            <span class="num">Part 8</span>
+            <span class="title">Complete virtual memory systems</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 23–24 · ~22 min</span>
+          </a>
+          <a class="part-entry" href="09-threads-and-races.html">
+            <span class="num">Part 9</span>
+            <span class="title">Threads and races</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 25–27 · ~18 min</span>
+          </a>
+          <a class="part-entry" href="10-locks.html">
+            <span class="num">Part 10</span>
+            <span class="title">Locks</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 28–29 · ~24 min</span>
+          </a>
+          <a class="part-entry" href="11-condition-variables-and-semaphores.html">
+            <span class="num">Part 11</span>
+            <span class="title">Condition variables and semaphores</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 30–31 · ~29 min</span>
+          </a>
+          <a class="part-entry" href="12-concurrency-bugs-and-events.html">
+            <span class="num">Part 12</span>
+            <span class="title">Concurrency bugs and events</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapters 32–34 · ~27 min</span>
+          </a>
+          <a class="part-entry" href="13-devices-and-disks.html">
+            <span class="num">Part 13</span>
+            <span class="title">Devices and disks</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 35–37 · ~30 min</span>
+          </a>
+          <a class="part-entry" href="14-raid.html">
+            <span class="num">Part 14</span>
+            <span class="title">RAID</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapter 38 · ~20 min</span>
+          </a>
+          <a class="part-entry" href="15-files-and-directories.html">
+            <span class="num">Part 15</span>
+            <span class="title">Files and directories</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 39 · ~23 min</span>
+          </a>
+          <a class="part-entry" href="16-vsfs-and-ffs.html">
+            <span class="num">Part 16</span>
+            <span class="title">A simple file system, and a fast one</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 40–41 · ~24 min</span>
+          </a>
+          <a class="part-entry" href="17-crash-consistency.html">
+            <span class="num">Part 17</span>
+            <span class="title">Crash consistency</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapter 42 · ~19 min</span>
+          </a>
+          <a class="part-entry" href="18-log-structured-storage.html">
+            <span class="num">Part 18</span>
+            <span class="title">Log-structured storage</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 43–44 · ~27 min</span>
+          </a>
+          <a class="part-entry" href="19-data-integrity.html">
+            <span class="num">Part 19</span>
+            <span class="title">Data integrity</span>
+            <span class="sub"><span class="kind">terrain</span> · covers chapters 45–46 · ~19 min</span>
+          </a>
+          <a class="part-entry" href="20-distributed-systems.html">
+            <span class="num">Part 20</span>
+            <span class="title">Distributed systems</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 47–48 · ~18 min</span>
+          </a>
+          <a class="part-entry" href="21-nfs-and-afs.html">
+            <span class="num">Part 21</span>
+            <span class="title">NFS and AFS</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers chapters 49–51 · ~24 min</span>
+          </a>
+          <a class="part-entry" href="22-the-appendices.html">
+            <span class="num">Part 22</span>
+            <span class="title">The appendices</span>
+            <span class="sub"><span class="kind">mechanism</span> · covers appendices A–H · ~44 min</span>
+          </a>
+        </div>
+
+        <p>Then the two pages that close the book:
+        <a href="afterword.html">the afterword</a>, which gathers how the book
+        landed, the critique that names it, and what has held up and what has
+        moved since, kept out of the readthrough so that it cannot contaminate
+        the reading; and the <a href="glossary.html">glossary</a> of the book's
+        own vocabulary.</p>
+      </section>
+
+      <section id="still-required">
+        <h2 id="h-still-required">Is the book still required?</h2>
+
+        <p class="required">
+          <b>For the practice, yes; for the explanations, no</b>
+          These pages carry the whole of the book's machinery, every chapter
+          and appendix of it: every ratchet, the arithmetic behind every cost,
+          and a trace of each mechanism. A reader who wants to understand how
+          an operating system works, and to explain it, can stop here. What
+          they cannot carry is the half of the course the
+          book does not print. The authors say plainly that the way to learn
+          the subject is to do it. Their homework simulators, which generate
+          endless worked problems and solve them, and their projects, in
+          which a student writes a Unix shell, a memory allocator, a threaded
+          web server or a file-system checker in C, or changes the xv6
+          teaching kernel, are where that happens.
+          A reader who wants to be able to build these systems, rather than
+          explain them, needs those. So does a reader who wants Peter
+          Reiher's six security chapters, which sit beside the book on the
+          authors' page and which these pages do not cover.
+        </p>
+
+        <p>The book costs nothing to read. Every chapter is free from the
+        authors at <a href="https://pages.cs.wisc.edu/~remzi/OSTEP/">ostep.org</a>,
+        and printed copies and a combined PDF can be bought from the same
+        page. The authors ask readers to link to their chapters rather than
+        copy them.</p>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

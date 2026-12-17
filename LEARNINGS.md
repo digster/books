@@ -304,3 +304,39 @@ source page; parts written from reviews run about 60–120.
 
 **Rule:** say so on the book index, and let a part be short rather than pad
 it with recall.
+
+## A simulator can be wrong in the same way as the page
+
+Part 3 of *Operating Systems: Three Easy Pieces* traces MLFQ from a
+millisecond-by-millisecond simulator. Its first run reported the gaming job
+at 13.5% of the processor under the fixed rules, which looked like a strong
+result. It was a bug: at the bottom queue, resetting the used allotment also
+reset the time slice, so the long job never yielded. It was caught only
+because 13.5% contradicted Rule 2 (equal priorities share in round robin).
+In Part 2, the fork–redirect–exec sketch failed on its first run ("Bad file
+descriptor") because Python, unlike C, opens descriptors close-on-exec.
+
+**Rule:** executing a trace is necessary but not sufficient. Check the
+simulator's output against the book's own rules and numbers before writing
+from it, and run every code sketch that appears on a page.
+
+## A regex over the shelf can match the commented exemplar
+
+`index.html` keeps a commented-out exemplar book card with
+`status-draft` in it. A script that found "the first draft card, then the
+book's heading" matched from the comment and rewrote the exemplar's numbers.
+
+**Rule:** locate a shelf card by its own `<h3 id="h-book-SLUG">` and walk
+outwards to its `<article>`; never by the first match of a class.
+
+## `check.py | grep` hides the checker's exit status
+
+A commit was chained after `uv run tools/check.py | grep failure`. The
+checker reported one failure (a one-word drift between `meta.json` and the
+pages, after a heading was edited), but `grep` matched the summary line and
+succeeded, so the `&&` went on to commit and push. It was caught only by
+reading the output afterwards.
+
+**Rule:** gate a commit on the checker's own exit status (`uv run
+tools/check.py && git commit …`), and re-measure after any edit to a page's
+text, however small, since `words` in `meta.json` must match exactly.

@@ -1,0 +1,2040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossary — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="The vocabulary of Operating Systems: Three Easy Pieces, as the book uses it: virtualization, concurrency, persistence, the crux, mechanism and policy, and the machinery of each piece.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~61 min</span>
+      </p>
+
+      <h1 id="h-title">Glossary</h1>
+
+      <section id="using">
+        <h2 id="h-using">How to use this</h2>
+        <p>The book's vocabulary is the field's: most of these words mean in
+        the book what they mean to any systems programmer, and the book's
+        habit is to define each one in bold the first time it uses it. Each
+        entry here says what the book means by the word and where in this
+        readthrough it first does work. The glossary is written alongside the
+        parts, so it covers only the parts that exist.</p>
+      </section>
+
+      <section id="vocabulary">
+        <h2 id="h-vocabulary">The vocabulary</h2>
+
+        <dl>
+          <dt id="g-abstraction">Abstraction</dt>
+          <dd>A simpler interface that hides the layer beneath it, as
+          C hides assembly and assembly hides logic gates. The
+          first design goal of an operating system, and the way
+          each of the book's pieces opens: the abstraction first,
+          then the mechanisms and policies that provide it. See <a
+          href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-acl">Access control list (ACL)</dt>
+          <dd>A per-object list of exactly who may do what, more
+          precise than permission bits; AFS keeps one per directory.
+          See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-ack">Acknowledgment, timeout and retry</dt>
+          <dd>The receiver confirms each message; a sender that hears
+          nothing before its timer fires assumes loss and resends from
+          a kept copy. See <a
+          href="20-distributed-systems.html#h-turn-2">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-subtractive-parity">Additive and subtractive parity</dt>
+          <dd>Two ways to update parity on a small write: additive
+          reads the stripe's other data blocks; subtractive reads the
+          old data and old parity and computes new parity = (old data
+          ⊕ new data) ⊕ old parity, four I/Os in all. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-address-space">Address space</dt>
+          <dd>A running program's private view of memory. Two
+          processes can use the same address and each see their
+          own value, because the OS maps each address space
+          separately onto physical memory. First met in <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-asid">Address-space identifier (ASID)</dt>
+          <dd>A short tag on each TLB entry naming its process, so
+          entries survive a context switch instead of being
+          flushed. x86's version is the PCID. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-afs">AFS (Andrew File System); Venus and Vice</dt>
+          <dd>Carnegie-Mellon's distributed file system
+          (Satyanarayanan, 1980s), built for scale; Venus is its
+          client side and Vice its servers. See <a
+          href="21-nfs-and-afs.html#h-afs">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-allotment">Allotment</dt>
+          <dd>How long a job may run at one MLFQ priority level before
+          it is demoted. Under the final Rule 4 it is counted
+          across every time the job gives up the processor. See <a
+          href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-anon">Anonymous memory</dt>
+          <dd>Heap and stack pages, backed by swap rather than a named
+          file. See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-approx-counter">Approximate counter</dt>
+          <dd>A counter with one locked local count per processor and
+          a locked global count; each local count is moved to the
+          global one when it reaches a threshold <i>S</i>. Updates
+          scale, and the global value lags by at most processors ×
+          <i>S</i>. See <a
+          href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-aio">Asynchronous I/O</dt>
+          <dd>Interfaces that issue a disk request and return before
+          it completes, such as <code>aio_read</code> with an
+          <code>aiocb</code>, and report completion later, by polling
+          <code>aio_error</code> or by a signal. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-atomic">Atomic</dt>
+          <dd>Executed all at once, with no other thread able to see
+          or act on a half-finished state. Adding one to a shared
+          counter takes three instructions (load, add, store) and
+          is not atomic, which is why two threads lose updates.
+          See <a
+          href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rename">Atomic <code>rename</code></dt>
+          <dd>Renaming is (usually) atomic with respect to crashes, so
+          writing a temporary file, <code>fsync</code>ing it and
+          renaming it over the original replaces a file all at once.
+          See <a
+          href="15-files-and-directories.html#h-turn-6">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-atomicity-violation">Atomicity violation</dt>
+          <dd>A concurrency bug in which code assumed to run as one
+          unit, such as a test and the use that depends on it, is not
+          protected, so another thread runs in between. Fixed with a
+          lock around the region. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-attribute-cache">Attribute cache</dt>
+          <dd>NFS clients trust cached file attributes for a few
+          seconds (3 in the book) instead of sending GETATTR before
+          every use, at the price of sometimes reading stale data. See
+          <a
+          href="21-nfs-and-afs.html#h-turn-5">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-amat">Average memory access time (AMAT)</dt>
+          <dd>T<sub>M</sub> + P<sub>miss</sub> × T<sub>D</sub>: memory
+          cost plus disk cost times the miss rate. With a
+          10&nbsp;ms disk, even a 0.1% miss rate dominates. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-base-bounds">Base and bounds (dynamic relocation)</dt>
+          <dd>Two registers per processor: the hardware checks each
+          virtual address against the bounds and adds the base to
+          get the physical address. Set by privileged
+          instructions, saved and restored at every switch. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-batch">Batch processing</dt>
+          <dd>The earliest mode of use: jobs set up and run one after
+          another by a human operator, with nobody at the machine.
+          See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-belady-anomaly">Belady's anomaly and the stack property</dt>
+          <dd>Under FIFO, a bigger memory can miss more: the stream 1
+          2 3 4 1 2 5 1 2 3 4 5 gives 9 misses with three frames
+          and 10 with four. Policies with the stack property, such
+          as LRU, cannot do this. See <a
+          href="07-beyond-physical-memory.html#h-trace">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-fit">Best, worst, first and next fit</dt>
+          <dd>Free-list policies: the smallest chunk that fits, the
+          largest, the first, or the first after where the last
+          search stopped. See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-bkl">Big kernel lock (BKL)</dt>
+          <dd>Linux's single lock around the kernel from its first
+          move to multiprocessors, later replaced by many smaller
+          locks. Sun took the other route and built Solaris for
+          concurrency from the start. See <a
+          href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-binary-semaphore">Binary semaphore</dt>
+          <dd>A semaphore initialised to 1 and used as a lock, wait
+          before the critical section and post after. See <a
+          href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-block-corruption">Block corruption</dt>
+          <dd>A block whose contents are wrong although the disk
+          reports no error, from buggy firmware or a faulty bus; seen
+          on 0.50% of cheap and 0.05% of costly drives in the cited
+          studies. See <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-hybrid-mapping">Block, hybrid and cached FTL mapping</dt>
+          <dd>Ways to shrink a page map (1 GB per TB): map whole
+          blocks (small writes then copy), keep page-mapped log blocks
+          merged back by switch, partial or full merges, or cache only
+          the active part of the page map. See <a
+          href="18-log-structured-storage.html#h-turn-10">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-blocking">Blocking and non-blocking interfaces</dt>
+          <dd>A blocking (synchronous) call finishes its work before
+          returning; a non-blocking (asynchronous) one starts it and
+          returns at once. An event-based server must make no blocking
+          calls. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-brk"><code>brk</code>, <code>sbrk</code>, <code>mmap</code></dt>
+          <dd>The system calls the allocation library uses to get
+          memory from the OS: moving the break (the end of the
+          heap), or mapping an anonymous region backed by swap
+          space. Programmers should not call <code>brk</code> or
+          <code>sbrk</code> themselves. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-buddy">Buddy allocation</dt>
+          <dd>Halving a power-of-two space until a request fits; on
+          free, merging a block with its buddy, whose address
+          differs in one bit, up the tree. Fast coalescing at the
+          cost of internal fragmentation. See <a
+          href="05-segmentation-and-free-space.html#h-buddy">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-buffer-overflow">Buffer overflow</dt>
+          <dd>Writing past the end of an allocated block, as when
+          <code>malloc(strlen(s))</code> forgets the terminating
+          byte. Often silent, sometimes a crash, sometimes a
+          security hole. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-xdr">Byte order and XDR</dt>
+          <dd>Big-endian and little-endian machines store integers
+          differently; Sun RPC's eXternal Data Representation fixes
+          one order on the wire. See <a
+          href="20-distributed-systems.html#h-turn-7">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-affinity">Cache affinity</dt>
+          <dd>The advantage of running a process on the processor
+          whose caches it has already warmed. Single-queue
+          multiprocessor scheduling loses it; per-processor queues
+          keep it. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-coherence">Cache coherence</dt>
+          <dd>Keeping several processors' cached copies of the same
+          memory consistent, done by hardware, for instance by bus
+          snooping. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-cache-consistency">Cache consistency: update visibility and stale caches</dt>
+          <dd>With several client caches, when do one client's writes
+          reach the server and others, and when do others stop using
+          an old copy? NFS answers with flush-on-close and validation;
+          AFS with whole-file caching and callbacks. See <a
+          href="21-nfs-and-afs.html#h-turn-4">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-callback">Callback</dt>
+          <dd>An AFS server's promise to tell a client when a file it
+          caches changes, so the client need not ask; the server
+          breaks callbacks when a changed file is closed. See <a
+          href="21-nfs-and-afs.html#h-turn-8">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-checkpoint">Checkpoint</dt>
+          <dd>Writing a committed transaction's blocks to their final
+          locations in the file system. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-checkpoint-region">Checkpoint region and roll forward</dt>
+          <dd>LFS's fixed-location record of where the latest imap
+          pieces are, kept in two copies with timestamps and updated
+          about every 30 seconds; after a crash, roll forward replays
+          segments written since. See <a
+          href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-checksum">Checksum and collision</dt>
+          <dd>A small summary (4 or 8 bytes) of a block, stored with
+          it and recomputed on every read; a mismatch reveals
+          corruption. Different blocks can share a checksum, a
+          collision. See <a
+          href="19-data-integrity.html#h-item-2">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-circular-log">Circular log and journal superblock</dt>
+          <dd>Reusing journal space once transactions are
+          checkpointed; a journal superblock records which
+          transactions are still live. See <a
+          href="17-crash-consistency.html#h-turn-4">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-cleaning">Cleaning and the segment summary block</dt>
+          <dd>LFS's garbage collection, segment by segment: each
+          segment's summary records each block's inode and offset, and
+          a block is live only if the current inode still points to
+          it. Cold segments are cleaned sooner than hot ones. See <a
+          href="18-log-structured-storage.html#h-turn-5">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-clock">Clock algorithm and use bit</dt>
+          <dd>Corbató's approximation of LRU: pages in a circle, a
+          hand that clears set use bits and evicts the first page
+          whose bit is 0. Hardware sets the bit on every access;
+          only the OS clears it. See <a
+          href="07-beyond-physical-memory.html#h-clock">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-grain">Coarse- and fine-grained locking</dt>
+          <dd>One big lock around everything, against many small locks
+          for different data. Fine-grained locking lets more threads
+          into locked code at once, but is harder to get right and not
+          always faster. See <a
+          href="10-locks.html#h-basics">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-compaction">Compaction</dt>
+          <dd>Copying allocated pieces together to make one large free
+          region. Possible for an OS moving segments, expensive,
+          and impossible for <code>malloc</code>, whose blocks
+          cannot be moved. See <a
+          href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-cas">Compare-and-swap (compare-and-exchange)</dt>
+          <dd>An instruction that writes a new value only if memory
+          still holds the expected one, and returns what it found. It
+          builds the same spin lock as test-and-set; the book calls it
+          more powerful, a power later used for lock-free structures.
+          See <a
+          href="10-locks.html#h-turn-4">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-compiler-driver">Compiler driver</dt>
+          <dd>What <code>gcc</code> is: a program that runs the steps
+          of compilation in turn, the preprocessor <code>cpp</code>,
+          the compiler proper <code>cc1</code>, the assembler
+          <code>as</code> and the linker <code>ld</code>. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-cfs">Completely Fair Scheduler (CFS)</dt>
+          <dd>Linux's fair-share scheduler from 2.6 until EEVDF began
+          replacing it in 6.6: run the process with the least
+          virtual runtime, with slices carved from
+          <code>sched_latency</code>, weighted by nice value, kept
+          in a red-black tree. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-three-cs">Compulsory, capacity and conflict misses</dt>
+          <dd>The architects' three Cs: a first touch, an eviction
+          forced by size, and a placement restriction, which a
+          fully associative page cache never has. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-concurrency">Concurrency</dt>
+          <dd>The second piece: the problems that arise when many
+          things happen at once against shared state, first inside
+          the operating system and then in multi-threaded
+          programs. See <a
+          href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-cv">Condition variable</dt>
+          <dd>An explicit queue that a thread joins, with
+          <code>wait</code>, when the program's state is not what it
+          needs, and from which another thread, having changed the
+          state, wakes one waiter with <code>signal</code>. Wait
+          releases the caller's lock while it sleeps and retakes it
+          before returning. See <a
+          href="11-condition-variables-and-semaphores.html#h-basics">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-consistent-update">Consistent-update problem</dt>
+          <dd>A crash between the physical writes of one logical write
+          can leave a RAID's disks disagreeing. Solved with a
+          write-ahead log, usually in battery-backed RAM. See <a
+          href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-context-switch">Context switch</dt>
+          <dd>Making the return-from-trap land in a different process:
+          the OS saves the current process's kernel registers in
+          its process structure, loads the next one's, and
+          switches to its kernel stack. The hardware has already
+          saved the user registers on the trap. See <a
+          href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-continuation">Continuation (manual stack management)</dt>
+          <dd>In an event-based program, the state needed to finish a
+          piece of work, saved by hand, for example the socket to
+          answer, keyed by the file descriptor being read, because no
+          thread's stack holds it. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-convoy">Convoy effect</dt>
+          <dd>Short jobs queued behind a long one, as under FIFO. See
+          <a href="03-scheduling.html#h-turn-1">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-cooperative">Cooperative scheduling</dt>
+          <dd>Trusting processes to give the processor back, by system
+          calls, an explicit <code>yield</code>, or an illegal act
+          that traps. It fails on an infinite loop, whose only
+          cure is a reboot. Early Macintosh systems and the Xerox
+          Alto worked this way. See <a
+          href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-cow">Copy-on-write (COW)</dt>
+          <dd>Sharing a page read-only between address spaces and
+          copying it only when one side writes. It makes
+          <code>fork</code> cheap. See <a
+          href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-cow-fs">Copy-on-write file system; backpointer-based consistency</dt>
+          <dd>Never overwriting in place: updates go to free space and
+          the root is switched to point at them (ZFS, LFS).
+          Backpointer-based consistency instead lets each block name
+          its owner, so mismatches reveal inconsistency. See <a
+          href="17-crash-consistency.html#h-other">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-covering">Covering condition and broadcast</dt>
+          <dd><code>pthread_cond_broadcast</code> wakes every waiter;
+          each rechecks its own condition and most sleep again.
+          Lampson and Redell's name for the condition it serves, for
+          when the signaller cannot know which waiter can proceed. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-turn-4">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-crash-consistency">Crash-consistency problem</dt>
+          <dd>A crash between the several writes of one update can
+          leave the disk half-updated: metadata that disagree, leaked
+          blocks, or an inode pointing at garbage. Also called the
+          consistent-update problem. See <a
+          href="17-crash-consistency.html#h-example">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-critical-section">Critical section</dt>
+          <dd>Code that accesses a shared resource and must not be run
+          by more than one thread at a time. See <a
+          href="09-threads-and-races.html#h-terms">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-crux">Crux (plural cruces)</dt>
+          <dd>The book's boxed statement of the single most important
+          problem a chapter must solve, given before the solution.
+          See <a
+          href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-curse">Curse of generality</dt>
+          <dd>An OS that must run well everywhere runs no one
+          installation especially well: VMS across the VAX family,
+          Linux from phones to datacenters. See <a
+          href="08-complete-vm-systems.html#h-vms">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-cylinder-group">Cylinder group and block group</dt>
+          <dd>FFS divides the disk into groups of consecutive
+          cylinders, each with its own superblock copy, bitmaps,
+          inodes and data; ext2 to ext4 use groups of consecutive
+          block addresses instead. See <a
+          href="16-vsfs-and-ffs.html#h-turn-2">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-dangling">Dangling pointer, double free, invalid free</dt>
+          <dd>Using memory after freeing it; freeing it twice; freeing
+          a pointer <code>malloc</code> never returned. All
+          undefined, all common. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-data-integrity">Data integrity (data protection)</dt>
+          <dd>Making sure what a storage system returns is what was
+          stored, despite disks that fail partially or silently. See
+          <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-deadlock">Deadlock and its four conditions</dt>
+          <dd>Threads each holding something the next one in a ring is
+          waiting for, so none can proceed. It needs mutual exclusion,
+          hold-and-wait, no preemption and circular wait together
+          (Coffman and colleagues, 1971); removing any one prevents
+          it. See <a
+          href="12-concurrency-bugs-and-events.html#h-deadlock">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-avoidance">Deadlock avoidance (Banker's algorithm)</dt>
+          <dd>Scheduling threads, with advance knowledge of the locks
+          each may take, so that no two that could deadlock ever run
+          together. Dijkstra's Banker's Algorithm is the famous form.
+          See <a
+          href="12-concurrency-bugs-and-events.html#h-item-8">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-demand-paging">Demand paging and prefetching</dt>
+          <dd>Loading a page when it is first touched, or ahead of
+          time when the guess is good (code page P + 1 with P).
+          Denning's page-selection policy. See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-demand-zero">Demand zeroing</dt>
+          <dd>Mapping a new page as inaccessible and zeroing a frame
+          for it only when it is first touched. The zeroing is for
+          security. See <a
+          href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-device-driver">Device driver</dt>
+          <dd>The OS code that knows how one kind of device works,
+          hiding it behind a generic interface such as the block
+          layer. Drivers are most of a kernel's code and a leading
+          source of its bugs. See <a
+          href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-io-interrupt">Device interrupt and interrupt handler</dt>
+          <dd>A device signals completion with a hardware interrupt,
+          and the CPU jumps to the OS's interrupt service routine,
+          which finishes the request and wakes the waiting process, so
+          the CPU can run something else in the meantime. See <a
+          href="13-devices-and-disks.html#h-turn-1">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-dining">Dining philosophers</dt>
+          <dd>Dijkstra's problem of five philosophers sharing five
+          forks, each needing both neighbours' forks to eat. Everyone
+          taking the left fork first can deadlock; having one
+          philosopher take the right fork first breaks the cycle. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-philosophers">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-dma">Direct memory access (DMA)</dt>
+          <dd>A DMA engine copies data between memory and a device on
+          the OS's instruction, then interrupts when done, freeing the
+          CPU from copying. See <a
+          href="13-devices-and-disks.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-directory">Directory, directory tree and pathname</dt>
+          <dd>A directory is a list of (name, inode number) pairs,
+          including <code>.</code> for itself and <code>..</code> for
+          its parent. Nested directories form a tree rooted at
+          <code>/</code>, and an absolute pathname walks it. See <a
+          href="15-files-and-directories.html#h-intro">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-dirty">Dirty (modified) bit</dt>
+          <dd>Set when a page is written. A dirty page must be written
+          back before its frame is reused, so policies prefer
+          clean victims. See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-scrubbing">Disk scrubbing</dt>
+          <dd>Periodically reading and checking every block, nightly
+          or weekly, so damage to rarely read data is found while a
+          good copy remains. See <a
+          href="19-data-integrity.html#h-item-5">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-dsm">Distributed shared memory (DSM)</dt>
+          <dd>One virtual address space across machines, fetching
+          remote pages on page faults; abandoned because failures
+          leave holes in memory and access costs became unpredictable.
+          See <a
+          href="20-distributed-systems.html#h-turn-5">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-dup"><code>dup</code> and shared entries</dt>
+          <dd><code>dup</code> makes a second descriptor for the same
+          open-file-table entry, as <code>fork</code> does for a
+          child, so both share one offset; shells use
+          <code>dup2</code> for redirection. See <a
+          href="15-files-and-directories.html#h-turn-4">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-end-to-end">End-to-end argument</dt>
+          <dd>Saltzer, Reed and Clark's principle that some
+          guarantees, such as a correct file transfer, can only be
+          made by a check at the ends; lower layers may help only for
+          performance. See <a
+          href="20-distributed-systems.html#h-e2e">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-event-loop">Event loop and event handler</dt>
+          <dd>A single-threaded structure that waits for events, such
+          as a readable socket, and runs a short handler for each.
+          Choosing the next event is the application's own scheduling,
+          and on one processor nothing needs locking. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-10">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-at-most-once">Exactly-once and at-most-once</dt>
+          <dd>With retries and sequence numbers, an RPC over UDP runs
+          each call exactly once when nothing fails, and at most once
+          when something does. See <a
+          href="20-distributed-systems.html#h-turn-7">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-exec"><code>exec</code></dt>
+          <dd>The Unix call that replaces the calling process's
+          program with another: new code and static data, fresh
+          heap and stack, same process. A successful call never
+          returns. See <a
+          href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-backoff">Exponential back-off</dt>
+          <dd>Doubling the timeout after each failed retry, so clients
+          stop overwhelming an overloaded server; from the Aloha
+          network and early Ethernet. See <a
+          href="20-distributed-systems.html#h-turn-4">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-extent">Extent</dt>
+          <dd>A disk pointer plus a length, describing a contiguous
+          run of blocks in one entry; more compact than per-block
+          pointers, used by XFS and ext4. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-external-frag">External fragmentation</dt>
+          <dd>Free memory broken into holes too small to use, though
+          their total would suffice. Inevitable with
+          variable-sized allocation; reduced, not cured, by
+          policy. See <a
+          href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-fail-partial">Fail-partial model; silent and non-silent faults</dt>
+          <dd>Prabhakaran and colleagues' view that a working disk can
+          still fail on single blocks: some failures the disk reports
+          (latent sector errors), others it does not (silent
+          corruption). See <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-fail-stop">Fail-stop fault model</dt>
+          <dd>The assumption that a disk is either fully working or
+          permanently failed, and that a failure is detected at once.
+          It excludes silent corruption and single unreadable blocks.
+          See <a href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-ffs">Fast File System (FFS)</dt>
+          <dd>Berkeley's 1984 redesign of the UNIX file system
+          (McKusick, Joy, Leffler, Fabry): the same interface, a
+          disk-aware layout. The old system had delivered 2% of disk
+          bandwidth. See <a
+          href="16-vsfs-and-ffs.html#h-turn-2">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-ticket-lock">Fetch-and-add and the ticket lock</dt>
+          <dd>Fetch-and-add atomically increments a value and returns
+          the old one. The ticket lock (Mellor-Crummey and Scott,
+          1991) uses it to hand each arriving thread a number, and
+          admits threads when <code>turn</code> reaches theirs, so
+          every waiter gets in, in order. See <a
+          href="10-locks.html#h-turn-5">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-fat">File allocation table (FAT)</dt>
+          <dd>Linked allocation with the next-block links kept in a
+          table, the classic Windows file system before NTFS. It has
+          no inodes, so no hard links. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-file">File and inode number</dt>
+          <dd>A linear array of bytes the OS stores without
+          interpreting. Its low-level name is a number, the inode (or
+          i-number), which users rarely see. See <a
+          href="15-files-and-directories.html#h-intro">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-fd">File descriptor</dt>
+          <dd>The small per-process integer <code>open</code> returns,
+          a capability used for every later read and write.
+          Descriptors 0, 1 and 2 are standard input, output and error.
+          See <a
+          href="15-files-and-directories.html#h-turn-1">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-file-handle">File handle</dt>
+          <dd>NFS's name for a file in requests: volume identifier,
+          inode number and generation number, the last changed on
+          inode reuse so stale handles fail. See <a
+          href="21-nfs-and-afs.html#h-turn-2">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-fid">File identifier (FID)</dt>
+          <dd>AFS's file name in the protocol: volume, file and a
+          uniquifier, letting clients walk paths themselves instead of
+          the server. See <a
+          href="21-nfs-and-afs.html#h-turn-8">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-file-system">File system</dt>
+          <dd>The part of the OS that stores files on persistent
+          devices, deciding where data goes, recording it in its
+          own structures, and ordering writes so that a crash
+          leaves a recoverable state. See <a
+          href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-flash">Flash (SLC, MLC, TLC)</dt>
+          <dd>NAND flash stores bits as trapped charge: one bit per
+          cell (SLC), two (MLC) or three (TLC), trading speed and
+          lifetime for density. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-flash-ops">Flash block and page; read, erase, program</dt>
+          <dd>Flash is read by page (tens of µs), programmed once per
+          page (hundreds of µs), and erased only a whole block at a
+          time (milliseconds), which sets every bit to 1. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-ftl">Flash translation layer (FTL)</dt>
+          <dd>The SSD's firmware that presents a disk's block
+          interface over flash, mapping logical blocks to physical
+          pages; modern FTLs are log-structured. See <a
+          href="18-log-structured-storage.html#h-ratchet-2">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-flush-on-close">Flush-on-close (close-to-open)</dt>
+          <dd>An NFS client sends a file's dirty data to the server
+          when the file is closed, so a later open on another client
+          sees it. See <a
+          href="21-nfs-and-afs.html#h-turn-4">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-fork"><code>fork</code></dt>
+          <dd>The Unix call that creates a process as a near copy of
+          its caller. Both return from the same call; the parent
+          gets the child's process identifier and the child gets
+          zero. See <a
+          href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-free-list">Free list</dt>
+          <dd>The OS's record of which parts of physical memory are
+          unused. Under base and bounds, a list of free
+          equal-sized slots. See <a
+          href="04-address-spaces.html#h-os">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-fsck">fsck</dt>
+          <dd>The file system checker: run before mounting after a
+          crash, it scans every inode, bitmap and directory to make
+          metadata consistent again, putting orphaned inodes in
+          lost+found. Correct but slow on large disks. See <a
+          href="17-crash-consistency.html#h-turn-1">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-fsync"><code>fsync</code></dt>
+          <dd>Forces a file's buffered writes to disk and returns when
+          they are done. A new file's directory may need an
+          <code>fsync</code> too. See <a
+          href="15-files-and-directories.html#h-turn-5">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-full-stripe-write">Full-stripe write</dt>
+          <dd>Writing every data block of a stripe at once, so the
+          parity can be computed from the new data and written in
+          parallel with no reads. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-futex">Futex</dt>
+          <dd>Linux's kernel support for sleeping locks: a memory
+          location with an in-kernel queue. <code>futex_wait</code>
+          sleeps only if the location still holds the expected value;
+          <code>futex_wake</code> wakes one waiter. An uncontended
+          glibc mutex never enters the kernel. See <a
+          href="10-locks.html#h-turn-8">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-gaming">Gaming the scheduler</dt>
+          <dd>Doing something sneaky, such as an I/O just before the
+          allotment runs out, to get more than a fair share.
+          Closed in MLFQ by accounting for the whole allotment.
+          See <a
+          href="03-scheduling.html#h-trace">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-hand-over-hand">Hand-over-hand locking (lock coupling)</dt>
+          <dd>A lock per list node, taking the next node's lock before
+          releasing the current one, so several traversals can proceed
+          at once. In practice the per-node locking usually costs more
+          than one list lock. See <a
+          href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-hard-link">Hard link, link count and <code>unlink</code></dt>
+          <dd>A second directory entry for the same inode. The inode
+          counts its links; <code>unlink</code> removes one name, and
+          the file is freed when the count reaches zero. Not allowed
+          for directories or across file systems. See <a
+          href="15-files-and-directories.html#h-turn-7">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-soft-tlb">Hardware- and software-managed TLB</dt>
+          <dd>Whether the hardware walks the page table on a miss
+          (x86, through CR3) or traps to an OS handler that loads
+          the TLB with privileged instructions (MIPS, SPARC). See
+          <a href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-header">Header and magic number</dt>
+          <dd>The few bytes an allocator keeps just before each block
+          it hands out, holding the block's size and, in the
+          book's version, the integrity check 1234567. See <a
+          href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-heap-stack">Heap and stack</dt>
+          <dd>The two growing regions of an address space: the heap
+          for memory the programmer allocates and frees
+          explicitly, the stack for the call chain and local
+          variables, managed automatically by the compiler. See <a
+          href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-heartbeat">Heartbeat</dt>
+          <dd>A periodic message by which clients check that a server
+          is alive, one way for AFS clients to learn of a server crash
+          and stop trusting their caches. See <a
+          href="21-nfs-and-afs.html#h-turn-10">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-watermarks">High and low watermarks; swap daemon</dt>
+          <dd>Thresholds of free memory: below the low one, a
+          background thread (the swap or page daemon) evicts until
+          the high one is reached, clustering its writes. See <a
+          href="07-beyond-physical-memory.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-hills-law">Hill's law</dt>
+          <dd>Simple and dumb can be better: after Mark Hill's 1987
+          finding that direct-mapped caches beat set-associative ones.
+          "Big and dumb is better." See <a
+          href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-hint">Hint</dt>
+          <dd>In Lampson's sense, information that is often right but
+          may be wrong, so the user must check it. Under Mesa
+          semantics a signal is a hint that the condition changed. See
+          <a
+          href="22-the-appendices.html#h-turn-10">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-hot-spare">Hot spare and software RAID</dt>
+          <dd>A hot spare is an idle disk ready to replace a failed
+          one. Software RAID does the RAID layer's work in the host
+          OS, cheaply but without the hardware's non-volatile memory
+          for logging. See <a
+          href="14-raid.html#h-others">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-huge-pages">Huge pages</dt>
+          <dd>Linux's name for x86's 2&nbsp;MB and 1&nbsp;GB pages,
+          used to cut TLB misses; first on request, then
+          transparently. See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-mmio">I/O instructions and memory-mapped I/O</dt>
+          <dd>Two ways to reach device registers: privileged port
+          instructions such as x86 <code>in</code> and
+          <code>out</code>, or ordinary loads and stores to addresses
+          the hardware routes to the device. See <a
+          href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-idempotent">Idempotent operation</dt>
+          <dd>One whose effect is the same done once or many times,
+          such as NFS's READ and WRITE at an explicit offset; it lets
+          a client retry after any kind of failure. MKDIR is not. See
+          <a
+          href="21-nfs-and-afs.html#h-turn-3">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-implicit-information">Implicit information (gray-box inference)</dt>
+          <dd>Learning about another layer of a system without an
+          interface to it, by observing its behaviour: a monitor
+          noticing an OS switch to low-power mode, or an application
+          probing which file blocks are cached. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-information-gap">Information gap</dt>
+          <dd>What a virtual machine monitor cannot know about the OS
+          above it, such as that it is spinning in an idle loop or
+          zeroing a page the monitor already zeroed. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-bitmap">Inode and data bitmaps</dt>
+          <dd>One bit per inode or data block, 0 free and 1 allocated,
+          read and written only when allocating. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-inode">Inode and <code>stat</code></dt>
+          <dd>The persistent per-file structure holding its metadata:
+          size, owner, permissions, link count, times and where its
+          blocks are. <code>stat</code> reports it. See <a
+          href="15-files-and-directories.html#h-dirs">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-imap">Inode map (imap)</dt>
+          <dd>LFS's table from inode number to the disk address of the
+          newest inode, written in pieces alongside the inodes and
+          cached in memory. See <a
+          href="18-log-structured-storage.html#h-turn-3">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-inode-table">Inode table</dt>
+          <dd>The on-disk array of inodes; an inode's number locates
+          it by arithmetic. In vsfs, five 4 KB blocks of 256-byte
+          inodes, 80 in all. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-internal-frag">Internal fragmentation</dt>
+          <dd>Space wasted inside an allocated unit, such as the
+          unused middle of an address space given a fixed-size
+          slot. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-interposition">Interposition</dt>
+          <dd>Inserting something on a well-defined interface to add a
+          feature without the client noticing, as the MMU does on
+          every memory reference. See <a
+          href="04-address-spaces.html#h-translation">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-coalescing">Interrupt coalescing</dt>
+          <dd>A device delays its interrupt briefly so that several
+          completions share one, lowering interrupt overhead at the
+          cost of latency. See <a
+          href="13-devices-and-disks.html#h-turn-2">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-inverted">Inverted page table</dt>
+          <dd>One system-wide table with an entry per physical frame,
+          saying which process and virtual page use it; searched
+          through a hash table. The PowerPC used one. See <a
+          href="06-paging.html#h-more">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-isolation">Isolation</dt>
+          <dd>Keeping processes from affecting one another or the OS.
+          The chapter calls it one of the main principles
+          underlying an operating system, and the basis of
+          protection. See <a
+          href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-redo-logging">Journal commit and redo logging</dt>
+          <dd>Write the transaction's contents, wait, then write the
+          end block as one atomic 512-byte sector. After a crash,
+          uncommitted transactions are ignored and committed ones are
+          replayed in order. See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-journaling">Journaling (write-ahead logging)</dt>
+          <dd>Writing a description of an update to a journal before
+          applying it in place, so a crash can be repaired by
+          replaying the journal instead of scanning the disk. First
+          used for a file system in Cedar (1987). See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-kernel-logical">Kernel logical and kernel virtual addresses</dt>
+          <dd>Linux's two kinds of kernel memory: directly mapped onto
+          the start of physical memory (<code>kmalloc</code>,
+          contiguous, usable for DMA), or contiguous only
+          virtually (<code>vmalloc</code>). See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-kernel-mode">Kernel mode and user mode</dt>
+          <dd>The two privilege levels of the processor. Applications
+          run in user mode, where the hardware forbids I/O and
+          direct access to physical memory; the OS runs in kernel
+          mode, with the whole machine. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-kernel-stack">Kernel stack</dt>
+          <dd>A stack each process has inside the kernel, onto which
+          the hardware saves the process's user registers on a
+          trap or interrupt, and from which return-from-trap
+          restores them. See <a
+          href="02-the-process.html#h-figure">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-large-file-exception">Large-file exception and amortization</dt>
+          <dd>FFS spreads a large file's chunks across groups so it
+          does not fill one; chunks must be big enough to amortize the
+          seek between them (4 MB at 40 MB/s and 10 ms gives about 91%
+          of peak). See <a
+          href="16-vsfs-and-ffs.html#h-turn-4">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-last-writer-wins">Last writer (closer) wins</dt>
+          <dd>When two AFS clients write the same file, whichever
+          closes last stores its whole version; the other's changes
+          are lost entire, never mixed. See <a
+          href="21-nfs-and-afs.html#h-turn-9">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-latent-sector-error">Latent sector error</dt>
+          <dd>A single block that cannot be read on an otherwise
+          working disk. Outside the fail-stop model; the book takes it
+          up in its data-integrity chapter. See <a
+          href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-lde">Limited direct execution</dt>
+          <dd>The book's name for how the OS virtualizes the
+          processor: run the program directly on the hardware, but
+          first set up user mode, the trap table and the timer so
+          that the OS gets control back. See <a
+          href="02-the-process.html#h-lde">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-livelock">Livelock</dt>
+          <dd>Threads that keep running but make no progress, as when
+          two threads using trylock and back-off repeatedly take one
+          lock each, fail on the other, release and retry. A random
+          delay before retrying breaks the lockstep. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-6">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-llsc">Load-linked / store-conditional</dt>
+          <dd>A pair of instructions (MIPS; similar on Alpha, PowerPC
+          and ARM). The conditional store succeeds only if nothing has
+          written the address since the load-linked, so of two threads
+          that both load 0, only one can store 1. See <a
+          href="10-locks.html#h-turn-4">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-lock">Lock (available, acquired, owner)</dt>
+          <dd>A variable that is either available or acquired by
+          exactly one thread, its owner, so that at most one thread is
+          ever inside the code it guards. <code>lock</code> on a held
+          lock does not return until the caller has it. POSIX calls it
+          a mutex. See <a
+          href="10-locks.html#h-basics">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-lock-order">Lock ordering</dt>
+          <dd>Preventing circular wait by always acquiring locks in an
+          agreed total or partial order, or, for locks taken together
+          in one routine, in order of their addresses. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-3">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-lock-free">Lock-free and wait-free structures</dt>
+          <dd>Data structures updated with atomic instructions such as
+          compare-and-swap instead of locks, retrying when another
+          thread got there first. No lock means no deadlock; building
+          one is hard (Herlihy). See <a
+          href="12-concurrency-bugs-and-events.html#h-item-7">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-lfs">Log-structured file system (LFS)</dt>
+          <dd>Rosenblum and Ousterhout's file system (early 1990s)
+          that buffers all updates, metadata included, and writes them
+          as large sequential segments, never overwriting in place.
+          See <a
+          href="18-log-structured-storage.html#h-lfs">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-lost-write">Lost write and write verify</dt>
+          <dd>A write reported complete that never reached the medium,
+          leaving a self-consistent old block; caught by reading back
+          each write, or by a checksum kept in the parent (ZFS). See
+          <a
+          href="19-data-integrity.html#h-item-4">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-lottery">Lottery scheduling</dt>
+          <dd>Proportional share by random draw: each process holds
+          tickets, and the holder of the winning ticket runs.
+          Right in the long run, not in any short stretch. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-lru">LRU and LFU</dt>
+          <dd>Evict the least recently, or least frequently, used
+          page: history standing in for the future, on the
+          principle of locality. Exact LRU is too costly to run on
+          memory. See <a
+          href="07-beyond-physical-memory.html#h-workloads">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-lseek"><code>lseek</code></dt>
+          <dd>Sets an open file's current offset, from the start, the
+          current position or the end. It changes a variable in kernel
+          memory and does no disk I/O itself. See <a
+          href="15-files-and-directories.html#h-turn-3">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-machine-memory">Machine memory and machine frame number</dt>
+          <dd>Under a virtual machine monitor, the real physical
+          memory. The OS maps virtual pages to what it thinks are
+          physical frames; the monitor maps those to machine frames
+          (MFNs) with one table per OS. See <a
+          href="22-the-appendices.html#h-turn-4">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-machine-state">Machine state</dt>
+          <dd>What a program can read or change while running: its
+          address space, its registers (including the program
+          counter and stack pointer) and its I/O state, such as
+          open files. The inventory that defines a process. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-machine-switch">Machine switch</dt>
+          <dd>A virtual machine monitor's context switch between
+          operating systems: save one OS's whole machine state,
+          privileged hardware state included, restore another's, and
+          jump to its saved program counter. See <a
+          href="22-the-appendices.html#h-turn-1">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-makefile">Makefile rule</dt>
+          <dd><i>target: prerequisites</i>, then commands, each line
+          starting with a tab. <code>make</code> rebuilds a target
+          that is missing or older than any of its prerequisites, so
+          only what an edit affects is recompiled. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-man-sections">Man page sections</dt>
+          <dd>The numbered divisions of the manual: commands in
+          section 1, system calls in section 2. <code>man</code>
+          returns the lowest-numbered match, so <code>man kill</code>
+          finds the command, not <code>kill(2)</code>. See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-mechanism-policy">Mechanism and policy</dt>
+          <dd>A mechanism is how the OS does something, such as
+          switching from one program to another; a policy decides
+          which to do, such as which program runs next. The book
+          keeps them apart throughout. See <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-kpti">Meltdown, Spectre and KPTI</dt>
+          <dd>Attacks of 2018 that read protected memory through
+          traces left by speculative execution; kernel page-table
+          isolation answers part of them by no longer mapping most
+          of the kernel into every process. See <a
+          href="08-complete-vm-systems.html#h-security">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-leak">Memory leak</dt>
+          <dd>Memory never freed. Harmless in a short program, whose
+          pages the OS reclaims at exit; fatal in a long-running
+          one, and not cured by garbage collection if references
+          remain. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-mmu">Memory management unit (MMU)</dt>
+          <dd>The part of the processor that translates addresses;
+          under base and bounds, just the two registers and an
+          adder and comparator. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-mesa">Mesa and Hoare semantics</dt>
+          <dd>Two meanings of a signal. Under Mesa semantics, used by
+          virtually every real system, a signal is only a hint and the
+          woken thread must recheck the condition, hence the
+          <code>while</code> loop. Under Hoare semantics the woken
+          thread runs at once and finds the state as the signaller
+          left it. See <a
+          href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-ordered-journaling">Metadata (ordered) journaling</dt>
+          <dd>Journaling only metadata and writing data to its final
+          place before the commit, so no committed inode points at
+          unwritten data. ext3's ordered mode; also data and unordered
+          modes. See <a
+          href="17-crash-consistency.html#h-turn-5">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-ms-queue">Michael and Scott queue</dt>
+          <dd>A concurrent queue with a head lock for dequeue and a
+          tail lock for enqueue, kept apart by a dummy node allocated
+          at initialisation. See <a
+          href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-migration">Migration and work stealing</dt>
+          <dd>Moving jobs between per-processor queues to fix load
+          imbalance; in work stealing, an underloaded queue takes
+          jobs from a fuller one. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-mirroring">Mirroring (RAID-1); RAID-10 and RAID-01</dt>
+          <dd>Keeping two copies of every block on different disks.
+          RAID-10 stripes across mirrored pairs; RAID-01 mirrors two
+          striped arrays, and survives fewer double failures. See <a
+          href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-misdirected-write">Misdirected write and physical ID</dt>
+          <dd>Correct data written to the wrong block or disk; caught
+          by storing each block's disk and block number with its
+          checksum. See <a
+          href="19-data-integrity.html#h-item-3">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-mount"><code>mkfs</code> and <code>mount</code></dt>
+          <dd><code>mkfs</code> writes an empty file system onto a
+          device; <code>mount</code> attaches it at a directory, the
+          mount point, so many file systems form one tree. See <a
+          href="15-files-and-directories.html#h-mount">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-monitor">Monitor (concurrency)</dt>
+          <dd>A class in which only one thread may be active at a
+          time: every method implicitly takes the monitor lock, and
+          condition variables inside it let threads wait. Brinch
+          Hansen, then Hoare, in the early 1970s; Java's synchronized
+          methods are one form. See <a
+          href="22-the-appendices.html#h-ratchet-2">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-mlfq">Multi-level feedback queue (MLFQ)</dt>
+          <dd>A scheduler of several priority queues that learns a
+          job's nature from its behaviour, by five rules:
+          priority, round robin within a level, new jobs at the
+          top, demotion by allotment, and a periodic boost. See <a
+          href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-multilevel-index">Multi-level index</dt>
+          <dd>An inode's block pointers: direct pointers, then an
+          indirect block of 1,024 pointers, a double indirect block,
+          perhaps a triple. With 12 direct pointers and 4 KB blocks:
+          48 KB, 4,144 KB, just over 4 GB, about 4 TB. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-multilevel">Multi-level page table and page directory</dt>
+          <dd>A page table chopped into page-sized pieces, with only
+          the non-empty pieces allocated and a page directory (of
+          PDEs) recording where they are. One extra memory access
+          per level on a TLB miss. See <a
+          href="06-paging.html#h-turn-5">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-multiprogramming">Multiprogramming</dt>
+          <dd>Loading several jobs into memory and switching among
+          them, so that the processor is not idle while one waits
+          for slow I/O. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-mutex">Mutual exclusion</dt>
+          <dd>The guarantee that only one thread at a time executes a
+          critical section. See <a
+          href="09-threads-and-races.html#h-terms">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-nfs">NFS (Network File System)</dt>
+          <dd>Sun's distributed file system, defined as an open
+          protocol; NFSv2's single goal was simple and fast recovery
+          from server crashes. See <a
+          href="21-nfs-and-afs.html#h-nfs">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-nice">Nice value</dt>
+          <dd>A Unix priority hint from −20 to +19; CFS turns it into
+          a weight. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-nx-aslr">NX bit, ROP and ASLR</dt>
+          <dd>No-execute pages stop injected code from running;
+          return-oriented programming answers by chaining existing
+          code fragments; address space layout randomization (and
+          KASLR for the kernel) answers that. See <a
+          href="08-complete-vm-systems.html#h-security">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-open-file-table">Open file table and current offset</dt>
+          <dd>The system-wide table of open files that descriptors
+          point into. Each entry records the file, its access mode, a
+          reference count and the current offset, which reads and
+          writes advance. See <a
+          href="15-files-and-directories.html#h-turn-2">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-optimal">Optimal replacement (Belady's MIN)</dt>
+          <dd>Evict the page used furthest in the future. Unbuildable,
+          but the yardstick for every real policy. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-order-violation">Order violation</dt>
+          <dd>A concurrency bug in which one access must come before
+          another but nothing enforces it, as when a new thread reads
+          a handle before its creator has stored it. Fixed with a
+          condition variable or semaphore. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-2">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-packet-loss">Packet loss</dt>
+          <dd>Networks lose packets to bit errors and broken links,
+          but fundamentally because routers and hosts run out of
+          buffer space and must drop what they cannot hold. See <a
+          href="20-distributed-systems.html#h-intro">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-page">Page and page frame</dt>
+          <dd>A fixed-size unit of virtual memory, and the same-sized
+          slot of physical memory that holds one. Any page can go
+          in any frame. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-page-cache">Page cache and 2Q</dt>
+          <dd>Linux's unified cache of file pages and anonymous
+          memory, replaced by a form of 2Q: pages enter an
+          inactive list and are promoted to an active list on a
+          second touch, so a large scan cannot flush the hot set.
+          See <a
+          href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-page-fault">Page fault</dt>
+          <dd>An access to a valid page that is not in memory, served
+          by the OS's page-fault handler: find or free a frame,
+          read the page from swap while the process blocks, update
+          the PTE, retry. Better called a page miss, the book
+          says. See <a
+          href="07-beyond-physical-memory.html#h-turn-2">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-page-table">Page table</dt>
+          <dd>The per-process structure mapping virtual page numbers
+          to frame numbers. Linear (an array), segmented,
+          multi-level or inverted. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-pte">Page-table entry (PTE)</dt>
+          <dd>One translation, with its valid, protection, present,
+          dirty and reference (accessed) bits. x86's has no
+          separate valid bit: P=0 just traps. See <a
+          href="06-paging.html#h-memtrace">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-paravirtualization">Para-virtualization</dt>
+          <dd>Running an operating system modified to cooperate with
+          the monitor beneath it, giving up full transparency for
+          efficiency. The term is credited to Denali (2002); Xen
+          showed overheads near native. See <a
+          href="22-the-appendices.html#h-turn-7">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-parallelization">Parallelization</dt>
+          <dd>Turning a single-threaded program into one that does its
+          work on several processors at once, typically one thread
+          per processor. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-parity">Parity (XOR) and RAID-4</dt>
+          <dd>One parity block per stripe holds the XOR of its data
+          blocks, so any one lost block can be rebuilt by XORing the
+          rest. RAID-4 keeps all parity on one disk. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-park">Park, unpark and setpark</dt>
+          <dd>Solaris calls: <code>park</code> puts the caller to
+          sleep, <code>unpark</code> wakes a named thread.
+          <code>setpark</code> announces a coming park, so that an
+          unpark arriving first makes the park return at once, closing
+          the wakeup/waiting race. See <a
+          href="10-locks.html#h-turn-7">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-permission-bits">Permission bits and the superuser</dt>
+          <dd>Read, write and execute rights for a file's owner, its
+          group and everyone else, set with <code>chmod</code>;
+          execute on a directory means it may be entered. The
+          superuser (root) can override them. See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-persistence">Persistence</dt>
+          <dd>The third piece: keeping data safe on devices that
+          outlive power and crashes. Unlike processor and memory,
+          storage is not given to each program privately; files
+          are meant to be shared. See <a
+          href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-persistent-memory">Persistent memory (memory-mapped files)</dt>
+          <dd><code>mmap</code>ing a backing file so that loads and
+          stores reach persistent data directly; updates must be made
+          atomic with respect to crashes. See <a
+          href="15-files-and-directories.html#h-code">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-physical-logging">Physical and logical logging</dt>
+          <dd>Logging the exact new contents of each block, as ext3
+          does, or a compact description of the operation, which saves
+          space but is more complex. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-polling">Polling and programmed I/O (PIO)</dt>
+          <dd>Polling is reading a device's status register in a loop
+          until it is ready or done. Programmed I/O is the CPU itself
+          moving data to or from the device, word by word. Both spend
+          CPU time on the device. See <a
+          href="13-devices-and-disks.html#h-turn-1">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-pthreads">POSIX threads (pthreads)</dt>
+          <dd>The standard C interface: <code>pthread_create</code>,
+          <code>pthread_join</code>,
+          <code>pthread_mutex_lock</code>/<code>unlock</code>,
+          <code>pthread_cond_wait</code>/<code>signal</code>;
+          compiled with <code>-pthread</code>. See <a
+          href="09-threads-and-races.html#h-api">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-preallocation">Pre-allocation</dt>
+          <dd>Reserving a run of free blocks (say 8) for a new file so
+          part of it is contiguous, as ext2 and ext3 do. See <a
+          href="16-vsfs-and-ffs.html#h-dirs">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-preemption">Preemption</dt>
+          <dd>Stopping a running job to run another, which the timer
+          and context switch make possible. Virtually all modern
+          schedulers preempt. See <a
+          href="03-scheduling.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-present-bit">Present bit</dt>
+          <dd>The PTE bit saying whether a valid page is in memory or
+          on disk. When it is 0, an access raises a page fault.
+          See <a
+          href="07-beyond-physical-memory.html#h-turn-2">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-boost">Priority boost</dt>
+          <dd>MLFQ's Rule 5: every period <i>S</i>, move all jobs to
+          the top queue, so that none starves and changed jobs are
+          reclassified. See <a
+          href="03-scheduling.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-priority-inversion">Priority inversion and priority inheritance</dt>
+          <dd>A high-priority thread kept waiting by a lower one, as
+          when a low thread holds a lock the high one needs and a
+          middle thread keeps the low one from running. Priority
+          inheritance lends the waiter's priority to the holder. See
+          <a href="10-locks.html#h-inversion">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-process">Process</dt>
+          <dd>A running program: the OS's abstraction of the
+          processor, described by its machine state. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-pcb">Process list and process control block</dt>
+          <dd>The OS's list of all processes, and the structure
+          describing one of them: memory, kernel stack, state,
+          identifier, parent, open files and saved register
+          context. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-bounded-buffer">Producer/consumer (bounded buffer)</dt>
+          <dd>Dijkstra's problem: producers put items into a buffer of
+          fixed size and consumers take them out, each waiting when
+          the buffer is full or empty. A shell pipe and a web server's
+          request queue are examples. See <a
+          href="11-condition-variables-and-semaphores.html#h-ratchet">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-proportional-share">Proportional share (fair share)</dt>
+          <dd>Scheduling to give each job a set fraction of the
+          processor, rather than to optimise turnaround or
+          response. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-protection-bits">Protection bits</dt>
+          <dd>Read, write and execute permissions per segment (later
+          per page). A read-execute code segment can be shared
+          among processes safely. See <a
+          href="05-segmentation-and-free-space.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-race">Race condition (data race) and indeterminate</dt>
+          <dd>Threads entering a critical section at about the same
+          time and updating shared data, with an outcome that
+          depends on timing; a program with races is
+          indeterminate. Term largely Dijkstra's. See <a
+          href="09-threads-and-races.html#h-trace">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-raid">RAID</dt>
+          <dd>A Redundant Array of Inexpensive Disks: many disks
+          presented to the system as one, arranged to be faster,
+          larger or more reliable. Named by Patterson, Gibson and Katz
+          at Berkeley in 1988. See <a
+          href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-raid5">RAID-5 (rotated parity)</dt>
+          <dd>RAID-4 with each stripe's parity on a different disk, so
+          the I/Os of small writes spread across all disks; small
+          random writes reach (<i>N</i>/4)·<i>R</i>. See <a
+          href="14-raid.html#h-item-5">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-raid-dp">RAID-DP (double parity)</dt>
+          <dd>NetApp's arrangement with the equivalent of two parity
+          disks, so a latent sector error found while rebuilding a
+          failed disk can still be repaired. See <a
+          href="19-data-integrity.html#h-item-1">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-rwlock">Reader-writer lock</dt>
+          <dd>A lock that admits many readers or one writer. In the
+          book's semaphore version the first reader takes the write
+          lock for all readers and the last releases it, so a stream
+          of readers can starve a writer. See <a
+          href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-recursive-update">Recursive update problem</dt>
+          <dd>In a file system that never updates in place, moving an
+          inode would force its directory to change, and that
+          directory's parent, up to the root; LFS's imap avoids it,
+          since directories hold inode numbers. See <a
+          href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-rpc">Remote procedure call (RPC)</dt>
+          <dd>Making a call to code on another machine look like a
+          local function call, through generated stubs and a run-time
+          library (Birrell and Nelson, 1984). See <a
+          href="20-distributed-systems.html#h-turn-5">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
+          <dd>VMS's per-process cap on pages in memory, enforced by
+          evicting the process's first-in page to a global clean
+          or dirty second-chance list, from which the process can
+          reclaim it without disk I/O. See <a
+          href="08-complete-vm-systems.html#h-turn-3">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-response-time">Response time</dt>
+          <dd>The time from a job's arrival to its first run. The
+          metric of interactive systems, and the one round robin
+          optimises. See <a
+          href="03-scheduling.html#h-turn-3">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-revoke">Revoke record</dt>
+          <dd>A journal record marking a block freed, so recovery does
+          not replay an older logged copy over data that has since
+          reused the block. See <a
+          href="17-crash-consistency.html#h-turn-6">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-round-robin">Round robin (time slicing)</dt>
+          <dd>Running each job for a time slice, a multiple of the
+          timer period, then moving to the next. Good for response
+          time, nearly the worst for turnaround. See <a
+          href="03-scheduling.html#h-turn-3">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-process-states">Running, ready, blocked</dt>
+          <dd>The three states of the book's simple model. Ready and
+          running are swapped by the OS at will; a process that
+          starts I/O is blocked until it completes, and then only
+          ready. See <a
+          href="02-the-process.html#h-states">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-scan">SCAN, F-SCAN and C-SCAN (the elevator)</dt>
+          <dd>Disk schedulers that sweep across the tracks serving
+          requests in order, so none starves. F-SCAN freezes the queue
+          during a sweep; C-SCAN sweeps one way only, to be fairer to
+          the edges. See <a
+          href="13-devices-and-disks.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-scheduler">Scheduler</dt>
+          <dd>The part of the OS that decides, whenever it regains
+          control, whether to keep running the current process or
+          switch, and to which. Its policies are Part&nbsp;3.
+          First met in <a
+          href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-sector">Sector, and torn write</dt>
+          <dd>A disk's unit of access, 512 bytes in the book's model,
+          numbered 0 to <i>n</i> − 1. Only a single-sector write is
+          guaranteed atomic; a larger write cut short by power loss is
+          torn. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-seek">Seek, rotational delay and transfer</dt>
+          <dd>The three parts of a disk access: moving the arm to the
+          track (accelerate, coast, decelerate, settle), waiting for
+          the sector to rotate under the head (half a turn on
+          average), and reading or writing it. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-lfs-segment">Segment (LFS)</dt>
+          <dd>The large chunk, a few MB, in which LFS buffers updates
+          and writes them at once. To reach a fraction F of peak
+          bandwidth it must be F/(1−F) × peak rate × positioning time.
+          Not to be confused with memory segments. See <a
+          href="18-log-structured-storage.html#h-turn-1">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-segment">Segment and segmentation</dt>
+          <dd>A contiguous piece of an address space (code, heap,
+          stack) with its own base and bounds, so each can be
+          placed in physical memory independently. Coarse-grained
+          with a few segments, fine-grained with thousands and a
+          segment table. See <a
+          href="05-segmentation-and-free-space.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-segfault">Segmentation fault</dt>
+          <dd>An illegal memory access on a segmented machine. The
+          name survives on machines with no segments. See <a
+          href="05-segmentation-and-free-space.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-segregated">Segregated lists</dt>
+          <dd>Separate free lists for popular request sizes, served
+          without search or fragmentation; the question is how
+          much memory each list gets. See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-select"><code>select</code> and <code>poll</code></dt>
+          <dd>System calls that report which of a set of file
+          descriptors are ready for reading or writing, optionally
+          waiting up to a timeout. The usual source of events for an
+          event loop. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-semaphore">Semaphore (<code>sem_wait</code>, <code>sem_post</code>; P and V)</dt>
+          <dd>Dijkstra's integer with two operations: wait decrements
+          it and sleeps if it is negative; post increments it and
+          wakes one waiter. Its initial value is how many may pass at
+          once: 1 for a lock, 0 for ordering. See <a
+          href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-sequence-counter">Sequence counter</dt>
+          <dd>A counter on each side; each message carries the
+          sender's value, so the receiver can ack and discard retries
+          it has already delivered, giving exactly-once delivery
+          without unbounded memory. See <a
+          href="20-distributed-systems.html#h-turn-3">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-shadow-page-table">Shadow page table</dt>
+          <dd>A page table the monitor keeps for each process, mapping
+          virtual addresses straight to machine pages, installed in
+          place of the OS's own table when the hardware walks page
+          tables itself. The monitor must track every change the OS
+          makes. See <a
+          href="22-the-appendices.html#h-turn-6">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
+          <dd>Run the shortest job first; with preemption, run the job
+          with the least time remaining (shortest
+          time-to-completion first). Optimal for turnaround, if
+          job lengths are known. See <a
+          href="03-scheduling.html#h-turn-1">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-signal">Signal</dt>
+          <dd>A message the OS delivers to a process, sent with
+          <code>kill</code> or by keystrokes such as control-c
+          (<code>SIGINT</code>) and control-z
+          (<code>SIGTSTP</code>); a process can catch one with
+          <code>signal</code>. See <a
+          href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-slab">Slab allocator</dt>
+          <dd>Bonwick's kernel allocator for Solaris: per-object-type
+          caches of pre-initialised objects, refilled with slabs
+          from a general allocator. A form of segregated lists.
+          See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-small-write-problem">Small-write problem</dt>
+          <dd>In parity RAID each small write costs four physical
+          I/Os, and in RAID-4 all of them pass through the one parity
+          disk, so small random writes run at half one disk's random
+          rate however many disks there are. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-soft-updates">Soft Updates</dt>
+          <dd>Ganger and Patt's method of ordering every write so the
+          disk is never inconsistent, without a journal, at the cost
+          of intricate per-structure rules. See <a
+          href="17-crash-consistency.html#h-other">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-vmm-soft-tlb">Software TLB (in a monitor)</dt>
+          <dd>Disco's table of every translation an OS has tried to
+          install, with the virtual-to-machine mapping the monitor
+          substituted. A later miss on the same page is served without
+          running the OS. Not to be confused with a software-managed
+          TLB. See <a
+          href="22-the-appendices.html#h-turn-5">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-spin-lock">Spin lock</dt>
+          <dd>A lock whose waiters loop, testing it, until it is free.
+          Correct when built on an atomic instruction, but it
+          guarantees no fairness and, on one processor, can waste a
+          whole time slice per waiter. See <a
+          href="10-locks.html#h-turn-3">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-split-coalesce">Splitting and coalescing</dt>
+          <dd>Dividing a free chunk to satisfy a smaller request;
+          merging neighbouring free chunks when one is freed. See
+          <a
+          href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-sptf">SPTF (SATF)</dt>
+          <dd>Shortest positioning (or access) time first: serve the
+          request whose seek plus rotation is shortest. It needs
+          geometry and head position, so drives do it internally. See
+          <a
+          href="13-devices-and-disks.html#h-turn-7">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-spurious">Spurious wakeup</dt>
+          <dd>A thread woken from a condition variable although no
+          signal was meant for it, as some implementations allow.
+          Another reason to recheck the condition in a
+          <code>while</code> loop. See <a
+          href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-ssd-gc">SSD garbage collection, trim and overprovisioning</dt>
+          <dd>Reclaiming blocks by copying their live pages and
+          erasing them; trim tells the device a range is no longer
+          used; spare capacity lets cleaning wait for idle time. See
+          <a
+          href="18-log-structured-storage.html#h-turn-8">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-sstf">SSTF and nearest-block-first</dt>
+          <dd>Shortest seek time first serves the request on the
+          nearest track; nearest block first uses block addresses
+          because the OS cannot see tracks. Both can starve distant
+          requests. See <a
+          href="13-devices-and-disks.html#h-turn-5">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-stateless">Stateless protocol</dt>
+          <dd>A protocol in which the server keeps nothing about
+          clients and every request carries all it needs, so a
+          rebooted server just carries on and clients at worst retry.
+          See <a
+          href="21-nfs-and-afs.html#h-turn-1">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-static-dynamic-lib">Static and dynamic libraries</dt>
+          <dd>A static library (<code>.a</code>) is copied into the
+          executable by the linker; a dynamic one (<code>.so</code>)
+          is referenced and linked in by the loader at run time,
+          saving disk space and letting programs share it in memory.
+          See <a
+          href="22-the-appendices.html#h-tutorial">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-static-reloc">Static relocation</dt>
+          <dd>Rewriting a program's addresses in software, by the
+          loader, before it runs. It gives no protection and makes
+          moving the program hard. See <a
+          href="04-address-spaces.html#h-turn-2">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-stride">Stride scheduling</dt>
+          <dd>Deterministic proportional share: each job's stride is a
+          large number over its tickets, and the job with the
+          lowest pass value runs and adds its stride. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-striping">Striping (RAID-0), stripe and chunk size</dt>
+          <dd>Spreading blocks round-robin across disks. A stripe is
+          one row across all disks; the chunk size is how many blocks
+          go on one disk before moving to the next. No redundancy. See
+          <a href="14-raid.html#h-item-0">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-stub">Stubs and marshaling</dt>
+          <dd>An RPC stub generator writes a client stub that packs a
+          function ID and arguments into a message (marshaling) and
+          unpacks the reply, and a server stub that does the reverse
+          and calls the function. See <a
+          href="20-distributed-systems.html#h-turn-6">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-sub-block">Sub-blocks and parameterization</dt>
+          <dd>FFS's 512-byte sub-blocks for small files, copied into a
+          full block as a file grows; and parameterized layout,
+          skipping sectors so a sequential read does not miss the next
+          block. See <a
+          href="16-vsfs-and-ffs.html#h-turn-5">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-superblock">Superblock</dt>
+          <dd>The block describing a whole file system: how many
+          inodes and data blocks, where the inode table starts, and a
+          magic number naming the type. Read first at mount; FFS keeps
+          a copy in every group. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-superuser">Superuser (root)</dt>
+          <dd>The one user who can control every process and run
+          commands such as <code>shutdown</code>; the book advises
+          being root rarely. See <a
+          href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-supervisor-mode">Supervisor mode</dt>
+          <dd>A MIPS processor mode between user and kernel: no
+          privileged instructions, but access to a little more memory.
+          Disco ran guest operating systems in it to protect their
+          data from their own processes. See <a
+          href="22-the-appendices.html#h-turn-3">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-swap">Swap space</dt>
+          <dd>A region of disk, read and written in page-sized units,
+          where pages that are not in memory are kept. Its size
+          caps how many pages a system can use. See <a
+          href="07-beyond-physical-memory.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-symlink">Symbolic (soft) link</dt>
+          <dd>A file whose contents are the pathname of another,
+          usable across file systems and for directories; it dangles
+          if its target is removed. See <a
+          href="15-files-and-directories.html#h-turn-8">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-sync-primitive">Synchronization primitive</dt>
+          <dd>A general tool (lock, condition variable, semaphore)
+          built from a few atomic hardware instructions and OS
+          support, to make critical sections atomic or to let
+          threads wait. See <a
+          href="09-threads-and-races.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-synchronized">Synchronized method</dt>
+          <dd>Java's monitor: a method marked
+          <code>synchronized</code> runs holding the object's lock.
+          Original Java gave each such object one condition variable,
+          used with <code>wait()</code>, <code>notify()</code> and
+          <code>notifyAll()</code>. See <a
+          href="22-the-appendices.html#h-java">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-system-call">System call</dt>
+          <dd>The controlled way a program asks the OS for something.
+          A trap instruction jumps to a handler the OS registered
+          in advance and at the same moment raises the privilege
+          level, unlike a procedure call. The book credits it to
+          the Atlas. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-tcp">TCP</dt>
+          <dd>The reliable byte-stream protocol used almost
+          everywhere, with acknowledgments, retries and sequence
+          numbers, plus congestion control and many refinements. See
+          <a
+          href="20-distributed-systems.html#h-turn-3">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-locality">Temporal and spatial locality</dt>
+          <dd>The tendency of programs to reuse what they used
+          recently, and to use what is near what they just used.
+          What every cache, including the TLB, depends on. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-test-and-set">Test-and-set (atomic exchange)</dt>
+          <dd>An instruction that stores a new value and returns the
+          old one in one atomic step: <code>ldstub</code> on SPARC, a
+          locked <code>xchg</code> on x86. Looping on it until it
+          returns 0 is the simplest working spin lock. See <a
+          href="10-locks.html#h-turn-3">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-thrashing">Thrashing and working set</dt>
+          <dd>Constant paging when the pages processes are actively
+          using exceed memory. Answered by admission control (run
+          fewer processes) or, in Linux, an out-of-memory killer.
+          See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-thread">Thread and thread control block (TCB)</dt>
+          <dd>One of several points of execution in a process, with
+          its own program counter, registers and stack, sharing
+          the address space with the others. Its state is saved in
+          a TCB at a switch, with no page table to change. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-thread-safe">Thread safe</dt>
+          <dd>Usable by several threads at once without corruption,
+          usually because locks guard the structure's operations. See
+          <a href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-tls">Thread-local storage</dt>
+          <dd>The book's name for what lives on a thread's own stack:
+          its locals, parameters and return values, private to
+          that thread. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-throttling">Throttling (admission control)</dt>
+          <dd>Capping how many threads may be in a region of code at
+          once with a semaphore initialised to that number, for
+          instance to keep memory-hungry threads from thrashing. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-thundering-herd">Thundering herd</dt>
+          <dd>The cost of a broadcast that wakes many waiting threads
+          when only one can proceed: each pays a context switch to
+          recheck and block again. See <a
+          href="22-the-appendices.html#h-turn-11">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-time-sharing">Time sharing and space sharing</dt>
+          <dd>Sharing a resource by turns (the processor) or by
+          division (disk blocks). Time sharing is how the OS gives
+          each process the illusion of its own processor. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-timer-interrupt">Timer interrupt</dt>
+          <dd>An interrupt raised by a timer device every few
+          milliseconds, which halts the running process and runs a
+          handler the OS registered at boot, so the OS regains
+          control without the process's cooperation. See <a
+          href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-tlb-coverage">TLB coverage (Culler's law)</dt>
+          <dd>The memory a TLB can map at once: entries times page
+          size. A program that touches more pages than that runs
+          far slower than its reference count suggests: RAM isn't
+          always RAM. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-tocttou">TOCTTOU</dt>
+          <dd>Time of check to time of use: a gap between validating
+          something and acting on it, during which an attacker changes
+          it, as in a privileged mail server tricked into writing
+          <code>/etc/passwd</code>. See <a
+          href="15-files-and-directories.html#h-perms">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-tom-west">Tom West's law</dt>
+          <dd>"Not everything worth doing is worth doing well": if a
+          failure is rare and cheap, do not spend much preventing it.
+          The book's name for the attitude behind detecting and
+          recovering from deadlock. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-9">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-track-buffer">Track buffer; write-back and write-through</dt>
+          <dd>A drive's cache. Write-back acknowledges a write once it
+          is in the cache, which is faster but can reorder writes;
+          write-through acknowledges only once it is on the surface.
+          See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-track-skew">Track skew and zones</dt>
+          <dd>Skew offsets sector numbering between tracks so that a
+          sequential read crossing tracks does not just miss the next
+          sector. Multi-zoned disks give outer tracks, which are
+          longer, more sectors. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-txb-txe">Transaction begin and end (TxB, TxE)</dt>
+          <dd>A journal transaction opens with a block giving the
+          update's final addresses and an ID, and closes with an end
+          block carrying the same ID; it counts as committed only once
+          the end block is on disk. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-tx-checksum">Transaction checksum</dt>
+          <dd>A checksum of a journal transaction stored in its begin
+          and end blocks, so the whole transaction can be written at
+          once and a torn one detected; adopted in ext4. See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-tlb">Translation-lookaside buffer (TLB)</dt>
+          <dd>A small, fully associative hardware cache of recent
+          translations in the MMU. A hit translates at once; a
+          miss walks the page table. See <a
+          href="06-paging.html#h-turn-2">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-transparency">Transparency</dt>
+          <dd>In the book's sense, the property of an illusion the
+          program cannot see: it should not be able to tell its
+          memory is virtualized. See <a
+          href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-trap-table">Trap table and system-call number</dt>
+          <dd>The table of handler addresses the OS gives the hardware
+          at boot, by a privileged instruction; and the number a
+          program puts in an agreed place to say which system call
+          it wants, since it may not name an address. See <a
+          href="02-the-process.html#h-turn-1">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-trap">Trap, trap handler, return-from-trap</dt>
+          <dd>The instruction that enters the OS while raising
+          privilege; the OS code it jumps to; and the instruction
+          that returns to the program while lowering privilege
+          again. See <a
+          href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-turnaround">Turnaround time</dt>
+          <dd>Completion time minus arrival time; the first scheduling
+          metric. See <a
+          href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-two-phase-lock">Two-phase lock</dt>
+          <dd>A lock that spins for a while, in case the holder is
+          about to release it, and then sleeps. Traced to Dahm locks
+          of the early 1960s; Linux's futex-based mutex spins once.
+          See <a href="10-locks.html#h-turn-8">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-udp">UDP and datagrams</dt>
+          <dd>An unreliable messaging layer: processes exchange
+          datagrams through sockets, lost ones are never reported, and
+          a checksum catches some corruption. See <a
+          href="20-distributed-systems.html#h-turn-1">Part&nbsp;20</a>.</dd>
+
+          <dt id="g-unified-page-cache">Unified page cache; static and dynamic partitioning</dt>
+          <dd>One pool of memory pages shared between virtual memory
+          and the file system, in place of a fixed file cache of about
+          10% of memory: dynamic partitioning rather than static. See
+          <a
+          href="16-vsfs-and-ffs.html#h-turn-1">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-unwritten-contract">Unwritten contract</dt>
+          <dd>Schlosser and Ganger's name for what clients assume of
+          disks but no interface states: nearby blocks are faster to
+          access together than distant ones, and sequential access is
+          fastest. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-vfs">VFS and vnodes</dt>
+          <dd>Sun's interface (Kleiman, 1986) letting many file
+          systems plug into one kernel: whole-file-system operations
+          in the VFS layer, per-file operations on vnodes. See <a
+          href="21-nfs-and-afs.html#h-turn-6">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-virtual-address">Virtual and physical address</dt>
+          <dd>The address a program uses, and the one the hardware
+          sends to memory after translation. Every address a user
+          program can see or print is virtual. See <a
+          href="04-address-spaces.html#h-dialogue">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-vmm">Virtual machine monitor (hypervisor)</dt>
+          <dd>Software beneath one or more operating systems that
+          gives each the illusion of controlling the machine while
+          itself multiplexing the hardware: "an operating system for
+          operating systems", built by extending limited direct
+          execution. See <a
+          href="22-the-appendices.html#h-vmm">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-vruntime">Virtual runtime (vruntime)</dt>
+          <dd>CFS's per-process count of run time, scaled by 1,024
+          over the process's weight; the process with the least
+          runs next. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-virtualization">Virtualization</dt>
+          <dd>The first piece, and the one the book calls the crux of
+          its problem: turning a physical resource into a more
+          general, easier virtual form of itself, so that one
+          processor looks like many and one memory looks like many
+          private ones. See <a
+          href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-voodoo">Voo-doo constant (Ousterhout's law)</dt>
+          <dd>A parameter, such as the boost period, whose right value
+          seems to need black magic. The book's law: avoid them
+          where possible. See <a
+          href="03-scheduling.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-vpn">VPN, PFN and offset</dt>
+          <dd>A virtual address is a virtual page number and an
+          offset; translation replaces the VPN with a physical
+          frame number and leaves the offset alone. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-vsfs">vsfs</dt>
+          <dd>The book's Very Simple File System: a superblock, an
+          inode bitmap, a data bitmap, an inode table and a data
+          region, on a 64-block disk. See <a
+          href="16-vsfs-and-ffs.html#h-think">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-wear-leveling">Wear leveling</dt>
+          <dd>Moving long-lived data off blocks that are rarely
+          rewritten so that every block shares the erase load and the
+          device wears evenly. See <a
+          href="18-log-structured-storage.html#h-turn-11">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-wear-out">Wear out and disturbance</dt>
+          <dd>Each program/erase cycle leaves charge behind until bits
+          cannot be read (rated about 10,000 cycles for MLC, 100,000
+          for SLC); accessing one page can also flip bits in its
+          neighbours. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-whole-file-caching">Whole-file caching</dt>
+          <dd>AFS fetches an entire file to the client's local disk on
+          open, serves reads and writes locally, and stores the whole
+          file back on close if changed. See <a
+          href="21-nfs-and-afs.html#h-turn-7">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-wired">Wired TLB entries</dt>
+          <dd>TLB slots reserved for the OS so that, for instance, the
+          TLB-miss handler can never miss. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-work-conserving">Work-conserving and anticipatory scheduling; I/O merging</dt>
+          <dd>A work-conserving scheduler never idles the disk while a
+          request waits; anticipatory scheduling waits briefly for a
+          better request. Merging joins adjacent requests, such as
+          blocks 33 and 34, into one. See <a
+          href="13-devices-and-disks.html#h-turn-8">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-workload">Workload</dt>
+          <dd>The set of jobs a system runs, and the assumptions a
+          policy makes about them. See <a
+          href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-amplification">Write amplification</dt>
+          <dd>Bytes an FTL writes to flash divided by bytes the client
+          wrote; raised by garbage collection, merges and wear
+          leveling. See <a
+          href="18-log-structured-storage.html#h-ratchet-2">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-write-barrier">Write barrier</dt>
+          <dd>A request that guarantees every write issued before it
+          reaches the disk before any issued after it, needed because
+          drives with write caches may report writes complete early.
+          See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-write-buffering">Write buffering and the durability/performance trade-off</dt>
+          <dd>Holding writes in memory for five to thirty seconds so
+          they can be batched, scheduled or avoided, at the risk of
+          losing them in a crash. See <a
+          href="16-vsfs-and-ffs.html#h-turn-1">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-checksum-functions">XOR, addition, Fletcher and CRC</dt>
+          <dd>Checksum functions from cheapest to strongest: XOR and
+          addition ignore order and miss some multi-bit changes;
+          Fletcher's two running sums and the CRC's polynomial
+          remainder catch far more. See <a
+          href="19-data-integrity.html#h-item-2">Part&nbsp;19</a>.</dd>
+
+          <dt id="g-xv6">xv6</dt>
+          <dd>MIT's small teaching kernel, a port of an early UNIX,
+          used in the book for a real device driver and for kernel
+          projects: system calls, schedulers, copy-on-write, threads,
+          and file systems with extents, FFS and journaling. See <a
+          href="22-the-appendices.html#h-xv6">Part&nbsp;22</a>.</dd>
+
+          <dt id="g-yield">Yield</dt>
+          <dd>A system call by which a thread gives up the processor,
+          moving from running to ready. A lock that yields instead of
+          spinning wastes context switches rather than time slices,
+          and can still starve a waiter. See <a
+          href="10-locks.html#h-turn-6">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-zemaphore">Zemaphore</dt>
+          <dd>The book's semaphore built from one lock, one condition
+          variable and an integer. Its value never goes below zero, so
+          it does not count the waiters. See <a
+          href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-zombie">Zombie</dt>
+          <dd>A process that has exited but not been cleaned up, kept
+          so that its parent can read its return code with
+          <code>wait</code>. See <a
+          href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+        </dl>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Book">
+      <a rel="prev" href="afterword.html"><span class="dir">Previous</span><span class="lbl">Afterword</span></a>
+      <a rel="next" href="index.html"><span class="dir">Back to</span><span class="lbl">Book index</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

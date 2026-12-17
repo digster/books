@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 1 · Three easy pieces — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="The preface and chapters 1–2 of Operating Systems: Three Easy Pieces: the claim that an operating system is virtualization, concurrency and persistence, walked through the book's four small programs and its history.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 1 of 22</span><span>claim</span><span>covers the preface and chapters 1–2</span><span>~29 min</span>
+      </p>
+
+      <h1 id="h-title">Three easy pieces, and the one that carries the other two</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The beginning. This part covers everything before the first piece:
+        the preface, the opening dialogue and the introductory chapter. Its
+        subject is the book's one large claim, that an operating system can be
+        understood as three ideas. It also introduces the devices the book
+        uses on every later page. Nothing is assumed beyond the
+        <a href="index.html#h-orientation">orientation</a>: you should know
+        roughly what a program does when it runs.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-preface">The preface: how the book works</a></li>
+            <li><a href="#h-dialogue">Chapter 1: the dialogue on the book</a></li>
+            <li><a href="#h-joints">Chapter 2: the three pieces</a></li>
+            <li><a href="#h-goals">What every design is graded on</a></li>
+            <li><a href="#h-walk">The case walked: edit, compile, run</a></li>
+            <li><a href="#h-history">The history: pieces arriving one at a time</a></li>
+            <li><a href="#h-contrast">The contrast: the PC's leap backwards</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-preface">The preface: how the book works</h3>
+
+        <p>The preface is short on argument and long on method, and the method
+        is worth having before the first chapter, because the book never
+        explains it again. The title is a tribute to Richard Feynman. Basic
+        Books published the six easiest chapters of his 1963 physics lectures
+        as <i>Six Easy Pieces</i>. The three pieces here are the three
+        themes the whole book is organised around: virtualization,
+        concurrency and persistence. Each theme gets a set of chapters, and
+        most chapters take one problem and solve it.</p>
+
+        <p>The authors name their devices, and a reader who knows them can
+        read any chapter faster. The first is the <b>crux of the
+        problem</b>: before solving anything, a chapter states in a shaded box
+        the single most important question it has to answer. Chapter 2's
+        first crux is how the operating system virtualizes resources, and by
+        the end of the book there are dozens. (The authors note, with some
+        pleasure, that the plural is <i>cruces</i>.) The second device is
+        the <b>timeline</b>, showing what happens over time when, say, a
+        process takes a page fault or a journaling file system writes a
+        block. The preface calls these timelines the essence of
+        understanding. The third is a scatter of <b>asides</b> and
+        <b>tips</b>: asides discuss something relevant but not essential, and
+        tips are general lessons for anyone building a system. An index of
+        all cruces, asides and tips sits at the back of the book.
+        The fourth is the <b>dialogue</b>, "one of the oldest didactic
+        methods", which opens and closes each piece in a lighter register.
+        Fifth, each piece opens with an <b>abstraction</b> the operating
+        system provides and then spends its chapters on the mechanisms and
+        policies that make it work. The book uses real C code that runs on
+        Unix rather than pseudocode, wherever it can.</p>
+
+        <p>Then come the parts of the course that are not in the text. Many
+        chapters end with homework that runs small simulators of pieces of the
+        operating system. Given a different random seed, a simulator generates
+        a new problem, so the supply is in effect endless, and it can be told
+        to solve its own problems so that a student can check their work.
+        The preface calls the projects the book's most important addendum:
+        real code, in C, of two kinds. One kind is systems-programming
+        projects for students new to C and Unix. The other is projects inside
+        <b>xv6</b>, a small teaching kernel from MIT ported from the sixth
+        edition of Unix. At Wisconsin the course has been run all one way,
+        all the other, or as a mix.</p>
+
+        <p>The note to educators says the book fills a fifteen-week semester
+        and that a ten-week quarter means dropping detail from each piece.
+        The authors usually squeeze its chapters on virtual machine
+        monitors in somewhere, either at the end of virtualization or near
+        the end of the term as an aside. It also explains the one unusual choice in the
+        book's order, which shapes everything after this part.
+        <b>Concurrency comes after virtualization</b>, though many operating
+        systems books teach it first. In nearly twenty years of teaching,
+        the authors found that students cannot see how the concurrency problem
+        arises, or why anyone is solving it, until they know what an address
+        space is, what a process is, and why a context switch can happen at
+        any instant. The note to students explains why the book is free:
+        textbooks cost too much. A footnote adds that free does not mean open
+        source, since the book is copyrighted and the authors want a single
+        voice throughout, something closer to a conversation with one person.
+        The book also tries to send the reader to the original papers and
+        people behind each idea. The authors cite Thomas Kuhn's <i>The
+        Structure of Scientific Revolutions</i> against textbooks that write
+        as if their ideas had always been there.</p>
+
+        <p>The preface ends with "Final Words". The authors quote the line,
+        usually credited to W. B. Yeats, that education is not the filling of
+        a pail but the lighting of a fire, and a footnote admits the source
+        is murky. They say the line is right and wrong at once: a student has
+        to fill the pail a bit, and if a Google interviewer asks how to use a
+        semaphore it helps to know what one is. They also pass on the motto
+        of Remzi's father, Vedat Arpaci, "Learn beyond the classroom", and
+        sign as a married couple and "Chief Lighters of Fires, hopefully".</p>
+
+        <h3 id="h-dialogue">Chapter 1: the dialogue on the book</h3>
+
+        <p>Two pages, and the first appearance of the book's two characters,
+        named simply Professor and Student. The Student asks why the book is
+        called <i>Three Easy Pieces</i>; the Professor explains the Feynman
+        debt and adds that operating systems are about half as hard as
+        physics. The three pieces are named, with a preview of what they will
+        cover: choosing which program runs next on a processor, handling
+        memory overload, virtual machine monitors, disks, and a distributed
+        system that keeps working when parts have failed. Asked how best to
+        learn, the Professor prescribes a routine: go to class, read the notes
+        at the end of each week, read them again before the exam, and do the
+        homework and projects, because writing real code against real
+        problems is the best way to learn. He starts on "As Confucius
+        said…" and the Student finishes it: I hear and I forget, I see and I
+        remember, I do and I understand. Then the Student adds that the
+        Confucian philosopher Xunzi is the better source. (A footnote gives
+        Xunzi's longer original and thanks the reader who reported it.) The
+        last exchange explains the dialogues themselves: they are places to
+        step outside the narrative and think.</p>
+
+        <h3 id="h-joints">Chapter 2: the three pieces</h3>
+
+        <p>The introductory chapter starts from what a running program does.
+        It executes instructions: the processor fetches one from memory,
+        decodes it, executes it, and moves to the next, millions or billions
+        of times a second. This is the Von Neumann model. Then the chapter
+        names the body of software that makes running programs easy (running
+        many seemingly at once, sharing memory, talking to devices): the
+        <b>operating system</b>. A footnote records that early names for it
+        included the <i>supervisor</i> and the <i>master control
+        program</i>. The chapter gives the OS three job descriptions, one per
+        thing it provides. Because it turns physical resources into more
+        general and easier virtual ones, it is sometimes called a
+        <b>virtual machine</b>. Because it exports a few hundred <b>system
+        calls</b> that programs use to run programs, reach memory and use
+        devices, it is a <b>standard library</b>. Because it shares the
+        processor, memory and disks among many programs, efficiently or fairly
+        or towards some other goal, it is a <b>resource manager</b>.</p>
+
+        <p>The claim the rest of the book rests on follows. The book names its
+        three pieces itself, in this order, and this page uses them as the
+        joints under the book's names. It does not say whether all three are
+        needed, or how they relate. The cross-references between joints
+        below are this page's reading of what chapter 2 shows.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">Virtualization</span>
+            <p>The operating system takes a physical resource and turns it
+            into a more general, more powerful, easier virtual form of
+            itself. The chapter shows this with two tiny C programs. The first
+            is a loop that waits a second (by calling a helper,
+            <code>Spin</code>, that checks the clock until a second has passed)
+            and then prints the string it was given, forever. Run once with
+            the argument <code>A</code>, it prints a column of A's until
+            interrupted. Now run four copies at once in the background, with
+            arguments A, B, C and D, on a machine with <em>one</em> processor.
+            The shell reports four process numbers, 7353 to 7356, and the
+            output interleaves: A, B, D, C, A, B, D, C. All four seem to run at
+            once on a processor that can only run one. That illusion of a
+            practically unlimited number of virtual processors is
+            <b>virtualizing the CPU</b>. The question of which one runs when
+            two want to is answered by a <b>policy</b>, and the book separates
+            policies from the <b>mechanisms</b> that carry them out from here
+            on.</p>
+            <p>The second program allocates one integer with
+            <code>malloc</code>, prints its address and the process's
+            identifier, sets it to zero, and then once a second adds one and
+            prints it. Run once, it reports process 2134 with its integer at
+            address <span class="val">0x200000</span>, counting 1, 2, 3.
+            Run twice at once, as processes 24113 and 24114, <em>both</em>
+            report the same address, <span class="val">0x200000</span>, and
+            each counts up on its own, 1, 1, 2, 2, 3, 3, as if each had the
+            machine's memory to itself. That is <b>virtualizing memory</b>.
+            Each process has its own private <b>virtual address space</b>,
+            which the OS somehow maps onto the one physical memory, so that a
+            reference in one process cannot touch another's. How the OS does
+            this is the subject of the book's first piece, and the chapter
+            marks it as the central question of the whole book. Its first
+            crux asks how the operating system virtualizes resources and calls
+            this "the crux of our problem". The why, it says, is obvious:
+            virtualization makes the system easier to use. What the book
+            means to answer is how.</p>
+            <aside class="note">
+              <p class="note-label">Note</p>
+              <p>A reader who runs the memory program on a current Linux will
+              see two <em>different</em> addresses. The book's footnote warns
+              that the demonstration needs address-space randomization turned
+              off. Modern systems randomize where each process's heap starts
+              as a defence against some attacks, so the shared address appears
+              only when that defence is disabled. The point the demonstration
+              makes still holds: the address is virtual either way.</p>
+            </aside>
+          </li>
+          <li id="j2">
+            <span class="joint-name">Concurrency</span>
+            <p>The chapter's term for the problems that arise, and have to be
+            solved, when many things happen at once in the same program. It
+            notes that these problems appeared first inside the operating
+            system itself, because, as the two virtualization demonstrations
+            show, the OS is always juggling several processes. Then it shows
+            the same problems in an ordinary program. Two threads (for now, a
+            thread is a function running in the same memory as other
+            functions, with more than one active at a time) each add one to a
+            shared counter in a loop. With each thread looping 1,000 times
+            the final value is 2,000, as expected. With 100,000 loops each,
+            the expected 200,000 comes out as <span class="val">143,012</span>
+            on one run and <span class="val">137,298</span> on the next:
+            wrong, and wrong differently each time. Now and then it comes
+            out right.</p>
+            <p>The chapter gives the cause in one sentence and defers the rest
+            to the book's second piece. The increment is three instructions:
+            load the counter into a register, add one, store it back. Those
+            three do not execute <b>atomically</b>, all at once. The book
+            does not trace it here. In this page's illustration, if one thread
+            loads 50 and the processor switches to the other thread, which
+            also loads 50, adds one and stores 51, then when the first thread
+            resumes it adds one to its stale 50 and stores 51 again. Two
+            increments have produced one. The crux this time asks how to build
+            correct programs when many threads run concurrently in one memory
+            space, and what the OS and the hardware must provide.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">Persistence</span>
+            <p>Memory chips (DRAM) hold their values only while powered, so a
+            crash or a power cut loses everything in memory. Data that must
+            last needs hardware, an input/output device such as a hard drive
+            or, increasingly, a solid-state drive, and software, the
+            <b>file system</b>. The fourth program opens a file called
+            <code>/tmp/file</code>, creating it, writes the twelve bytes of
+            "hello world" and a newline, and closes it. Each of the three is a
+            call into the operating system, routed to the file system. The
+            chapter declines to show what happens next ("you'd have to
+            promise to close your eyes first"), but names the work. The file
+            system must decide where on disk the data will go and record that
+            in its own structures. It usually delays writes in order to batch
+            them, and it orders its writes carefully, with
+            <b>journaling</b> or <b>copy-on-write</b>, so that a crash
+            part-way through leaves something it can recover. Its structures
+            run from simple lists to complex b-trees.</p>
+            <p>The chapter also marks where this piece departs from the first.
+            For processor and memory the OS builds a private copy for each
+            program. For the disk it does not: there is no private virtual disk
+            per application, because users want to <em>share</em>
+            information in files. Its example is an editor, a compiler and the
+            program they produce, all reading and writing the same files. So
+            persistence sits partly outside virtualization: its default is
+            sharing, where virtualization's default is privacy.</p>
+          </li>
+        </ol>
+
+        <p class="joint-verdict"><strong>The book itself names virtualization
+        as the joint that carries the others.</strong> It is "the crux of our
+        problem", and it gets half the book, chapters 3–24, nearly 280 of
+        686 pages. The book does not spell out the reason; this page's
+        reading of chapter 2 supplies it. Concurrency is a consequence of
+        virtualization: the OS met it first because it was juggling the
+        processes it had virtualized. And persistence, as the history section
+        below shows, depends on the protection that virtualization's machinery
+        provides. As a description of a modern operating system the three are
+        conjunctive: every one has all three. As a classification of what an
+        OS does they overlap rather than partition, since a file system is
+        persistence and concurrency at once.</p>
+
+        <h3 id="h-goals">What every design is graded on</h3>
+
+        <p>Before the history, the chapter sets out the goals each design in
+        the book will be judged against, and the later parts judge by them
+        constantly. The first is <b>abstraction</b>, which makes the system
+        convenient. Abstraction is what lets a programmer write C without
+        thinking in assembly, write assembly without thinking in logic gates,
+        and build a processor from gates without thinking much about
+        transistors. The second is <b>performance</b>, which the chapter
+        restates as minimising the OS's <b>overheads</b> in extra time (more
+        instructions) and extra space (in memory or on disk). Virtualization
+        is worth it, but not at any cost. The third is <b>protection</b>,
+        between applications and between applications and the OS. The
+        chapter calls <b>isolation</b> one of the main principles underlying
+        an operating system: one program's malice or accident must not harm
+        the others, still less the OS itself. The fourth is
+        <b>reliability</b>, because when the OS fails every application fails
+        with it. The chapter notes that operating systems run to millions of
+        lines of code, and that much current research is on exactly this
+        problem, including the authors' own. Last come goals that depend on
+        the setting: energy efficiency, security against malicious
+        applications, and mobility as operating systems run on smaller
+        devices.</p>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">Edit, compile, run: one afternoon, through the three pieces</h3>
+
+          <p>The case is the book's own, from its section on persistence: a
+          programmer opens an editor (Emacs, the chapter insists, with a
+          footnote suggesting something is wrong with users of vi), writes
+          <code>main.c</code>, compiles it with <code>gcc</code>, and runs the
+          result. The book uses it only to show files being shared. Walking
+          it through all three joints in order is this page's construction.
+          Every fact in it is from chapter 2.</p>
+
+          <ol>
+            <li><strong>Joint 1 is engaged at every step, and fully.</strong>
+            The editor, the compiler and the finished program are each a
+            process with what looks like its own processor, as the four copies
+            of the printing loop showed. Each has its own private memory, as
+            the two counters at <span class="val">0x200000</span> showed.
+            None of them can reach the disk directly. Each asks the OS through
+            a system call, one of the few hundred the OS exports. The history
+            section explains why: the call switches the processor into a
+            privileged mode that the program itself never runs in.</li>
+            <li><strong>Joint 2 is engaged, though chapter 2 leaves it in the
+            background here.</strong> The editor stays open while the compiler
+            runs, and both share the processor with whatever else is running.
+            Which process runs next is a policy decision the OS makes
+            constantly. On this page's reading, the file system's structures
+            are touched on behalf of every process that calls into it, so
+            the OS meets the shared-counter problem in its own data. That
+            is the sense in which the chapter says concurrency arose first
+            inside the operating system.</li>
+            <li><strong>Joint 3 is what the case is for.</strong> The editor
+            writes <code>main.c</code>, and it has to outlive the editor and
+            any power cut afterwards. The file system chooses where it goes,
+            records the placement, perhaps holds the write back to batch it,
+            and orders its writes so that a crash leaves a recoverable
+            state. Then the defining difference from joint 1 appears. The
+            file is not private: the compiler reads what the editor wrote,
+            writes an executable, and the shell runs that.</li>
+            <li><strong>The outcome closes the loop.</strong> The executable,
+            a file produced by persistence, is loaded and run as a new process,
+            which returns it to joint 1. "And thus a new program is born!" is
+            the chapter's line. A single ordinary afternoon of programming has
+            used all three pieces. It works only because the private parts
+            (processor, memory) and the shared part (files) sit on the two
+            sides of the system-call boundary.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-history">The history: pieces arriving one at a time</h3>
+
+        <p>The chapter closes with a short history. It tells it as good ideas
+        accumulating as engineers learned what mattered, and it points to
+        Per Brinch Hansen's essay on the evolution of operating systems for
+        more. The book gives four eras under its own headings. Read against
+        the joints, which is this page's reading, each era adds a piece of
+        joint 1, and the others follow from it.</p>
+
+        <p><b>Early operating systems: just libraries.</b> At first the "OS"
+        was a set of commonly used functions, such as low-level I/O
+        routines, so that each programmer did not have to write their own.
+        One program ran at a time on the mainframe, and the order of jobs
+        was decided by a human operator, whom a smart developer kept
+        friendly. Jobs were set up and run in a batch: <b>batch
+        processing</b>. Nobody used the machine interactively, because
+        leaving it idle while someone sat in front of it cost the facility,
+        the chapter says, hundreds of thousands of dollars an hour.</p>
+
+        <p><b>Beyond libraries: protection.</b> Then came the realisation
+        that code run on the OS's behalf is special, because it controls the
+        devices. If any application can read anywhere on the disk, privacy is
+        gone, since any program can read any file. So a file system built as a
+        library, which any program calls like an ordinary procedure, makes
+        little sense. The answer was the <b>system call</b>, which the
+        chapter credits to the Atlas computer. A pair of special hardware
+        instructions and some hardware state make the move into the OS a
+        formal, controlled transition. Applications run in <b>user mode</b>,
+        where the hardware stops them from starting disk I/O, touching
+        arbitrary physical memory or sending a network packet. A system call
+        executes a <b>trap</b> instruction. The hardware jumps to a
+        <b>trap handler</b> that the OS registered in advance and at the same
+        moment raises the privilege level to <b>kernel mode</b>, where the
+        OS has the whole machine. When the OS is done, a
+        <b>return-from-trap</b> instruction drops back to user mode and
+        resumes the application where it left off. The difference from a
+        procedure call is exactly that simultaneous jump and change of
+        privilege. Part 2 builds its whole mechanism on it.</p>
+
+        <p><b>The era of multiprogramming.</b> Minicomputers, such as Digital
+        Equipment's PDP family, made computers cheap enough for a small group
+        to have one. More people at the controls meant more ideas. To use the
+        machine better, the OS now loaded several jobs into memory and
+        switched rapidly among them: <b>multiprogramming</b>. Switching paid
+        because I/O devices were slow, and a job waiting for its I/O wasted
+        the processor if nothing else could run. That forced two
+        developments: memory protection, so that one program could not reach
+        another's memory, and the handling of concurrency inside an OS that
+        could be interrupted at any moment. Unix belongs to this era,
+        credited mainly to Ken Thompson and Dennis Ritchie at Bell Labs. It
+        took good ideas from Multics, TENEX and the Berkeley Time-Sharing
+        System and made them simpler. An aside on Unix gives its principle of
+        small programs joined into larger ones by the shell's pipes (its
+        example, <code>grep foo file.txt|wc -l</code>, counts the lines
+        containing "foo"). It covers C, the kernel's readable source given
+        away to anyone who asked, Bill Joy's group at Berkeley and their
+        BSD, and the variants that followed (SunOS, IBM's AIX, HP's HPUX,
+        which the book says was nicknamed "H-Pucks", and SGI's IRIX) and the
+        legal fights over them. A second aside tells how Linus Torvalds
+        wrote a Unix-like system from the principles, not the code, using
+        the GNU tools. Linux went on to run the internet companies and
+        Android, while Steve Jobs took his Unix-based NeXTStep to Apple.</p>
+
+        <p><b>The modern era</b> is the personal computer, led by the Apple
+        II and the IBM PC, one machine per desk instead of one minicomputer per
+        workgroup. It is also where the book finds its contrast.</p>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">The PC's leap backwards: two joints present, one hollowed out</h3>
+
+          <p>The contrast is the book's own. Chapter 2 calls the early PC "a
+          great leap backwards" for operating systems, because early PC
+          systems forgot, or never knew, what the minicomputer era had learned.
+          Running it through the joints in order is this page's layout.</p>
+
+          <ol>
+            <li><strong>Joint 1: the illusion without the control.</strong>
+            Several programs could be open and take turns, so the processor was
+            shared. But the first generations of Mac OS, version 9 and
+            earlier, scheduled <em>cooperatively</em>: a program ran until it
+            chose to give the processor back. Microsoft's DOS, the Disk
+            Operating System, did not treat memory protection as important,
+            so nothing stopped one program writing over another's memory.</li>
+            <li><strong>Joint 2 is present.</strong> Programs, and threads
+            within them, took turns on a shared machine.</li>
+            <li><strong>Joint 3 is present.</strong> It is in DOS's very name:
+            files on disk were the point.</li>
+            <li><strong>The outcome is what the joint map predicts once
+            enforcement is gone.</strong> In the book's words, a thread that
+            accidentally got stuck in an infinite loop could take over the
+            whole system and force a reboot. A malicious or merely badly
+            written program could scribble all over memory. Every program's
+            fault became every program's problem, and the book adds that the
+            full list of missing features is too long to give.</li>
+          </ol>
+
+          <p>What the contrast shows is which half of joint 1 is
+          load-bearing. The illusion of many processors survived on the early
+          PC. What was missing was the operating system's power to take the
+          processor back and to fence each program's memory, which is the
+          protection the "beyond libraries" era had introduced. The book's
+          happy ending agrees. The old minicomputer features came back to the
+          desktop: macOS has Unix at its core, Windows NT was a great leap
+          forward for Microsoft, and today's phones run systems far more like
+          a 1970s minicomputer's than a 1980s PC's.</p>
+        </div>
+
+        <h3 id="h-omitted">What the book says it leaves out</h3>
+
+        <p>The chapter's summary names the gaps itself. A great deal of an
+        operating system is networking code, which it leaves to a networking
+        course. Graphics devices matter, and it leaves them to a graphics
+        course. Some books say a great deal about security; this one will
+        cover protection between running programs and users' ability to
+        protect their files, and no more. What it will cover is the
+        virtualization of processor and memory, concurrency, and persistence
+        through devices and file systems. Its last words are "Now get to
+        work!" A homework note follows, explaining the simulators and
+        warning that a simulation is only an approximation, to be treated
+        with some suspicion, since what a real system does in the real world
+        is what matters.</p>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <p>Per joint, what chapter 2 actually offers for the claim that an
+        operating system is these three pieces.</p>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>Two programs with transcripts: four loops sharing one processor; two processes at one address</td><td class="evidence">demonstration</td><td>Shows the illusion exists. How it is built is deferred to chapters 3–24</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>The shared counter: 2,000 at 1,000 loops; 143,012 and 137,298 at 100,000</td><td class="evidence">demonstration</td><td>Shows the problem is real and non-deterministic. The cause is stated in one sentence and argued in chapter 26</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>The file-writing program; the editor–compiler chain; a list of what file systems do</td><td class="evidence">demonstration and assertion</td><td>The sharing is shown. The internals (batching, journaling, copy-on-write) are named and deferred to Part III</td></tr>
+              <tr><th scope="row">Whole</th><td>Four eras of history; the PC's regression</td><td class="evidence">history</td><td>The strongest support for joint 1 being central, and the book's only contrast</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><strong>How the cases were selected.</strong> Each demonstration
+        program was written to isolate one piece, so the cases cannot test
+        whether the pieces are the right division; they show only that each
+        piece names something real. All four are C on Unix. The history is a
+        Unix-centred story of ideas accumulating, with one regression, and it
+        is told to motivate the protection machinery the book builds next.
+        It is not a survey. <strong>What the claim buys and pays.</strong> It
+        buys an order a student can climb, and a quick test of where any
+        feature belongs. It pays in two currencies. Some topics fall between
+        pieces: swapping pages to disk is virtualization built on
+        persistence, and a file system is concurrency and persistence at
+        once. Other topics fit no piece. Networking, graphics and security in
+        depth are left out by name, virtual machine monitors are moved to an
+        appendix, and distributed systems are tucked into the end of
+        persistence.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Chatty, joking and unembarrassed about it. The footnotes are where
+        the jokes live: Von Neumann "played in the NBA for six years", the
+        "master control program" is borrowed from <i>Tron</i>, vi users have
+        something wrong with them, and an aside admits that many of the jokes
+        are bad. The authors write as "we", two teachers talking. Each
+        chapter has the same build: a problem stated plainly, a crux box, a
+        demonstration you can run, and a promise that the rest will follow. The
+        Professor and Student are cartoon types, eager and weary by turns,
+        and the dialogues let the book admit what a lecturer would say aloud,
+        such as that the peaches are getting tiresome.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The part establishes, by demonstration, that each piece names a real
+        and separate problem. A reader has watched one processor run four
+        programs, two programs share an address without sharing memory, a
+        counter lose increments, and a file outlive its writer. It
+        <em>asserts</em> that these three cover most of what an operating
+        system does, and the support for that is the book's own table of
+        contents, not an argument. The book is candid where it stops,
+        naming what it leaves out. It also asserts, without argument here,
+        that virtualization is the central problem. The history supports
+        that only as narrative: the protection machinery arrives first and
+        the rest is built on it. The dependency of concurrency and
+        persistence on virtualization is this page's reading. The book
+        implies it and never states it.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The quotation in the preface.</b> The authors are right to doubt
+        it. Quote Investigator (2013) found no evidence that Yeats said it.
+        It traces the idea to Plutarch's essay <i>On Listening to
+        Lectures</i>, which compares the mind to wood that needs kindling
+        rather than a vessel that needs filling. The Yeats wording seems to
+        have attached itself to a collection that printed the two
+        side by side.</p>
+        <p><b>The history holds up where checked.</b> The first production
+        Atlas was inaugurated at Manchester University in December 1962. Its
+        <i>extracodes</i>, instructions that trapped into the Atlas
+        Supervisor to be carried out in software, are the system call the
+        book credits it with. Classic Mac OS did multitask cooperatively. Mac
+        OS X 10.0, released in March 2001, brought protected memory and
+        preemptive multitasking to the Mac, which bears out the book's
+        account of the PC era and of its ending.</p>
+        <p><b>One slip in the Unix aside.</b> The book expands BSD as the
+        "Berkeley Systems Distribution". It is the Berkeley Software
+        Distribution.</p>
+        <p><b>Security came back as an add-on.</b> The book's scope statement
+        excludes security beyond protection. In 2020 the authors added six
+        security chapters by Peter Reiher of UCLA to the book's web page, but
+        not to the printed book. That suggests the three-piece frame had
+        room for security only beside it, not inside it. These pages, like
+        version 1.10's contents, leave those chapters out.</p>
+        <p><b>Scale.</b> The authors' own figures show how widely the book
+        is used. Their 2014 blog post counts half a million chapter downloads
+        since 2012 and nearly three million views of the book's page in one
+        year, and the current preface speaks of a million chapters
+        downloaded each month.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>The three pieces in their order, with virtualization as the one
+        that carries the other two. The split between <b>mechanism</b> and
+        <b>policy</b>. The four demonstration programs, which later parts
+        return to. Above all, the machinery from the history: user mode and
+        kernel mode, the trap, the trap handler registered in advance, and
+        return-from-trap. Part 2 asks how the operating system can let a
+        program run at full speed on the real processor and still take the
+        processor back, which the early PC could not do. It answers with
+        that machinery and a timer.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="index.html"><span class="dir">Previous</span><span class="lbl">Book index</span></a>
+      <a rel="next" href="02-the-process.html"><span class="dir">Next</span><span class="lbl">Part 2 · The process</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
