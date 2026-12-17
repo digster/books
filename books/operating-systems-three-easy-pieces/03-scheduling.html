@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 3 · Scheduling — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 7–11 of Operating Systems: Three Easy Pieces: FIFO to round robin, the multi-level feedback queue and its five rules, lottery, stride and Linux's CFS, and scheduling on many processors — with an MLFQ run traced to the millisecond.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 3 of 22</span><span>mechanism</span><span>covers chapters 7–11</span><span>~33 min</span>
+      </p>
+
+      <h1 id="h-title">Scheduling: learning which job is short without being told</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 2 built the mechanism: the operating system gets the
+        processor back at every timer tick and can switch to any process
+        it likes. This part is the policy that decides which one. It covers
+        the book's five scheduling chapters: the basic policies and their
+        metrics, the multi-level feedback queue, proportional share, and
+        scheduling on several processors. They close with the summary
+        dialogue on virtualizing the processor. <em>Assumes Part 2</em>: the
+        timer interrupt, the context switch and the three process states.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-assumptions">Chapter 7: five assumptions and a metric</a></li>
+            <li><a href="#h-ratchet">The ratchet, from FIFO to the feedback queue</a></li>
+            <li><a href="#h-figure">Four schedules of the same three jobs</a></li>
+            <li><a href="#h-trace">The trace: MLFQ against a job that games it</a></li>
+            <li><a href="#h-tuning">Tuning the queue, and where it runs</a></li>
+            <li><a href="#h-proportional">Chapter 9: proportional share</a></li>
+            <li><a href="#h-multi">Chapter 10: more than one processor</a></li>
+            <li><a href="#h-dialogue">Chapter 11: the summary dialogue</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-assumptions">Chapter 7: five assumptions and a metric</h3>
+
+        <p>Scheduling, the chapter begins, is older than computers. Its first
+        ideas came from operations management, the study of assembly lines
+        and queues of customers, which shares the same keen interest in
+        efficiency. Its crux is how to build a framework for thinking about
+        scheduling policies at all: what to assume, what to measure, and
+        which approaches the earliest systems used. Its method is the one the
+        rest of the book's policy chapters share. State a set of assumptions
+        about the <b>workload</b>, the jobs the system will run, that are
+        frankly unrealistic. Build the best policy for them. Then relax the
+        assumptions one at a time, and watch each policy fail and be
+        replaced, until what is left is what the chapter, with a
+        <i>Star Wars</i> footnote, calls a fully operational scheduling
+        discipline. The book's assumptions, in its order:</p>
+
+        <ol>
+          <li>Each job runs for the same amount of time.</li>
+          <li>All jobs arrive at the same time.</li>
+          <li>Once started, each job runs to completion.</li>
+          <li>All jobs only use the processor; they do no I/O.</li>
+          <li>The run time of each job is known.</li>
+        </ol>
+
+        <p>Like the animals in <i>Animal Farm</i>, the chapter says, some
+        assumptions are more unrealistic than others, and the fifth is the
+        worst, since it makes the scheduler omniscient. The first measure is
+        <b>turnaround time</b>: the time a job completes minus the time it
+        arrived. It is a performance metric. The chapter names a second
+        kind, <b>fairness</b>, measured for instance by Jain's fairness
+        index, and warns that the two are often at odds. A scheduler can
+        improve performance by never running some jobs at all.</p>
+
+        <h3 id="h-ratchet">The ratchet, from FIFO to the feedback queue</h3>
+
+        <p>Chapters 7 and 8 together are a ratchet that the book builds
+        openly. Chapter 7 relaxes its five assumptions in its own order, and
+        chapter 8 numbers its attempts at the feedback queue itself. The
+        turns below follow both. The four-move layout, and the joining of the
+        two chapters into one climb, are this page's. Every number is the
+        book's and has been recomputed.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">First in, first out, until the jobs differ in length</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd><b>FIFO</b> (first in, first out, also called first come,
+              first served). It is simple, and under all five assumptions it
+              works. Three jobs, A, B and C, arrive together (A a hair before B,
+              and B a hair before C), each needing 10 seconds. They finish at
+              10, 20 and 30, so the average turnaround is
+              <span class="val">20 s</span>.</dd>
+              <dt>What breaks</dt>
+              <dd>Relax assumption 1. Now A needs 100 seconds and B and C 10
+              each. A runs first, and B and C wait behind it, finishing at
+              110 and 120: an average of <span class="val">110 s</span>. This
+              is the <b>convoy effect</b>, named in a 1979 paper by Blasgen,
+              Gray, Mitoma and Price: short consumers of a resource queued behind a
+              heavyweight one. It is the single checkout line with the shopper
+              ahead of you pushing three loaded carts and getting out a
+              chequebook.</dd>
+              <dt>The fix</dt>
+              <dd><b>Shortest job first</b> (SJF), an idea the book says was
+              taken from operations research. Run B and C first. They finish at
+              10 and 20, A at 120, and the average falls to
+              <span class="val">50 s</span>, better than halved. A tip points out
+              the same principle at the supermarket's "ten items or less"
+              lane. With all jobs arriving at once SJF is optimal, the chapter
+              says, and declines to prove it because this is a systems class.
+              The proof is short; on this page's account, take any schedule in
+              which a longer job immediately precedes a shorter one and swap
+              them. The shorter job now finishes earlier by the longer one's
+              length, the longer job later by the shorter one's length, and
+              no one else moves, so the total turnaround falls. A schedule
+              with no such pair left is shortest first.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Knowledge: SJF needs every job's length in
+              advance (assumption 5). And it inherits FIFO's habit of running
+              each job to completion once started.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Shortest first, until the short jobs arrive late</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>SJF, which never interrupts a job it has started.</dd>
+              <dt>What breaks</dt>
+              <dd>Relax assumption 2. A arrives at time 0 needing 100 seconds,
+              and B and C arrive at time 10 needing 10 each. A is already
+              running, so B and C wait for it, and the convoy is back: an
+              average of (100 + 100 + 110) / 3 = <span class="val">103.33 s</span>.</dd>
+              <dt>The fix</dt>
+              <dd>Relax assumption 3 and use the machinery of Part 2: the timer
+              and the context switch let the scheduler <b>preempt</b> A.
+              <b>Shortest time-to-completion first</b> (STCF, also called
+              preemptive SJF), from a 1968 paper by Coffman and Kleinrock,
+              runs, whenever a job arrives, the job with the least time
+              remaining. A runs for 10 seconds, B and C run to completion, and
+              A finishes at 120. The average is back to
+              <span class="val">50 s</span>, and again the result is provably
+              optimal. An aside notes that the batch era had non-preemptive
+              schedulers, while virtually all modern schedulers preempt.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Still the oracle. And, it turns out, everything
+              that a person at a keyboard cares about.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Good turnaround, until someone is waiting at a terminal</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>STCF, optimal for turnaround. For the batch machines it was
+              built for, that was the whole story.</dd>
+              <dt>What breaks</dt>
+              <dd>Time-sharing put users at terminals, and they wanted the
+              machine to answer. A new metric, <b>response time</b>, is the time
+              from a job's arrival to the first time it is scheduled. (The
+              book's definition is the best case, which assumes a job produces
+              its response the instant it runs.) In the STCF schedule above,
+              C waits 10 seconds, for an average of 3.33. In general, three
+              jobs that arrive together under SJF wait 0, 5 and 10 seconds if
+              each needs 5, an average of <span class="val">5 s</span> before
+              the third is touched at all. That is like typing at a terminal
+              and waiting ten seconds to see anything.</dd>
+              <dt>The fix</dt>
+              <dd><b>Round robin</b> (RR, or time-slicing), which the book
+              traces to a 1964 analysis by Leonard Kleinrock. Run each job
+              for a <b>time slice</b> (a scheduling quantum), then move to the
+              next in the queue. The slice must be a multiple of the timer
+              period, so with a 10&nbsp;ms timer it can be 10, 20 or 30&nbsp;ms.
+              With a 1-second slice the same three 5-second jobs start at 0,
+              1 and 2, an average response of <span class="val">1 s</span>.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Two things. First, switching. A tip on
+              <b>amortization</b> puts numbers on it: with a 10&nbsp;ms slice
+              and a 1&nbsp;ms switch, about 10% of the machine is lost to
+              switching, and with a 100&nbsp;ms slice under 1%. The real cost
+              is larger than the registers saved, because a running program
+              fills the processor's caches, translation buffer and branch
+              predictors with its own state, and the next program finds them
+              full of someone else's. So the slice must be long enough to
+              amortize the switch and short enough to stay responsive.
+              Second, turnaround. Under RR the three 5-second jobs finish at 13,
+              14 and 15, an average of <span class="val">14 s</span> against 10
+              for SJF. RR stretches every job out as far as it can, and the
+              book calls it nearly pessimal for turnaround, often worse than
+              FIFO. The general lesson is stated as a trade-off. Any policy that
+              is fair, dividing the processor evenly over short intervals, will
+              do badly on turnaround, and you cannot have it both ways.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Jobs that do I/O, and a scheduler with no oracle</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Two families: SJF and STCF for turnaround, RR for response
+              time. Each is bad where the other is good.</dd>
+              <dt>What breaks</dt>
+              <dd>Relax assumption 4: every real program does I/O. A program
+              with no input would always produce the same output, and one with
+              no output is the proverbial tree falling in the forest. The
+              chapter's example has two jobs each needing 50&nbsp;ms of
+              processor time. A runs for 10&nbsp;ms and then does a 10&nbsp;ms
+              I/O, five times over; B simply computes for 50&nbsp;ms. Running
+              all of A and then all of B leaves the processor idle during each
+              of A's I/Os.</dd>
+              <dt>The fix</dt>
+              <dd>Treat each of A's 10&nbsp;ms bursts as a separate job. STCF
+              then picks a 10&nbsp;ms piece of A over 50&nbsp;ms of B. When A
+              goes off to do I/O, B runs, and when A's next burst is ready it
+              preempts B. Processor and disk are busy at once, and the
+              <b>overlap</b> earns its own tip. Interactive jobs, which are
+              mostly short bursts, run often.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Nothing new, except that it leans harder on the
+              oracle: the scheduler must know the length of each <em>burst</em>.
+              Relaxing assumption 5 removes the oracle altogether. The book
+              calls it the worst assumption of the five. A general-purpose OS
+              knows very little about how long a job will run, so the question
+              becomes how to behave like SJF, with RR's responsiveness, without
+              knowing the future.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Chapter 8, attempt #1: let the job's history set its priority</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>No knowledge of job lengths, and two goals at odds.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing yet; this is the first design for the new problem.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>multi-level feedback queue</b> (MLFQ), first described
+              by Fernando Corbató and colleagues in 1962 for the Compatible
+              Time-Sharing System. That work, with his later work on Multics,
+              won Corbató the Turing Award. There are several queues, each
+              with a priority level; a ready job sits on exactly one.
+              <b>Rule 1</b>: if A's priority is higher than B's, A runs and B
+              does not. <b>Rule 2</b>: if they are equal, A and B run in round
+              robin. The trick is that priority is not fixed. It is learned
+              from behaviour: a job that keeps giving up the processor to wait
+              for the keyboard looks interactive and stays high, and one that
+              computes for long stretches sinks. A job's <b>allotment</b> is
+              how long it may spend at a level before it is demoted, at first
+              equal to one time slice. <b>Rule 3</b>: a new job enters at the
+              top. <b>Rule 4a</b>: a job that uses up its allotment moves down
+              one queue. <b>Rule 4b</b>: a job that gives up the processor
+              before its allotment is up stays where it is, and its allotment
+              is reset. Every new job is assumed to be short. If it is, it
+              finishes near the top, as SJF would have run it; if it is not,
+              it sinks and proves itself a batch job. That is how MLFQ
+              approximates SJF without an oracle.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The chapter asks the reader to think as
+              deviously as they can, and finds three flaws. <b>Starvation</b>:
+              enough interactive jobs can keep the top queues busy forever, and
+              the long jobs below never run. <b>Gaming</b>: a program that
+              issues a pointless I/O just before its allotment runs out keeps
+              its high priority indefinitely. By using 99% of the allotment
+              each time, the book says, a job could nearly monopolize the
+              processor. And <b>phase changes</b>: a job that was computing
+              and becomes interactive stays stuck at the bottom.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Attempt #2: the priority boost</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Rules 1–4b, with starving long jobs and stranded
+              reformed ones.</dd>
+              <dt>What breaks</dt>
+              <dd>The book's figure shows a long job starved outright once two
+              short interactive jobs arrive.</dd>
+              <dt>The fix</dt>
+              <dd><b>Rule 5</b>: after some time period <i>S</i>, move every job
+              in the system to the top queue. One rule fixes two problems.
+              A boosted job shares the top queue in round robin and so is sure
+              to run, and a job whose behaviour has changed gets a fresh
+              chance to be classified. The book's example boosts every
+              100&nbsp;ms, which it says is probably too short.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A new parameter with no right value. Set
+              <i>S</i> too high and long jobs starve; too low and interactive
+              jobs lose their share. John Ousterhout, who taught both authors
+              operating systems in graduate school, called such numbers
+              <b>voo-doo constants</b>, because setting them seemed to require
+              black magic. The book names a law after him: avoid them where
+              possible. Usually they end up as defaults in a configuration file
+              that nobody changes. And the boost does nothing about gaming.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">Attempt #3: better accounting</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Rules 1–5, still open to the job that yields just before
+              its allotment runs out.</dd>
+              <dt>What breaks</dt>
+              <dd>Rules 4a and 4b, which forget how much of its allotment a job
+              used whenever it gives up the processor.</dd>
+              <dt>The fix</dt>
+              <dd>Keep count. They become a single <b>Rule 4</b>: once a job has
+              used up its allotment at a level, however many times it gave up
+              the processor along the way, it moves down one queue. Whether the
+              time came in one long burst or many short ones no longer matters.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Per-job bookkeeping at every level, and a
+              truly interactive job that happens to accumulate its allotment
+              slowly will now drift down too. The boost brings it back.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 222" role="img" aria-labelledby="g-title g-desc">
+            <title id="g-title">Four schedules of jobs A, B and C</title>
+            <desc id="g-desc">Four timelines from 0 to 120 seconds. FIFO runs A
+            for 100 seconds then B and C, average turnaround 110. SJF runs B,
+            then C, then A, average 50. SJF with B and C arriving at 10 cannot
+            interrupt A, so it repeats FIFO's order, average 103.3. STCF with
+            the same arrivals runs A for 10 seconds, then B, then C, then the
+            rest of A, average 50.</desc>
+            <text x="10" y="14" class="fig-sub">FIFO · average turnaround 110 s</text>
+            <rect x="10" y="20" width="333.3" height="22" class="fig-box"/><text x="176.7" y="36" class="fig-val" text-anchor="middle">A</text>
+            <rect x="343.3" y="20" width="33.3" height="22" class="fig-box-hi"/><text x="360" y="36" class="fig-val" text-anchor="middle">B</text>
+            <rect x="376.7" y="20" width="33.3" height="22" class="fig-box-hi"/><text x="393.3" y="36" class="fig-val" text-anchor="middle">C</text>
+
+            <text x="10" y="62" class="fig-sub">SJF · average 50 s</text>
+            <rect x="10" y="68" width="33.3" height="22" class="fig-box-hi"/><text x="26.7" y="84" class="fig-val" text-anchor="middle">B</text>
+            <rect x="43.3" y="68" width="33.3" height="22" class="fig-box-hi"/><text x="60" y="84" class="fig-val" text-anchor="middle">C</text>
+            <rect x="76.7" y="68" width="333.3" height="22" class="fig-box"/><text x="243.3" y="84" class="fig-val" text-anchor="middle">A</text>
+
+            <text x="10" y="110" class="fig-sub">SJF, B and C arrive at 10 · average 103.3 s</text>
+            <rect x="10" y="116" width="333.3" height="22" class="fig-box"/><text x="176.7" y="132" class="fig-val" text-anchor="middle">A</text>
+            <rect x="343.3" y="116" width="33.3" height="22" class="fig-box-hi"/><text x="360" y="132" class="fig-val" text-anchor="middle">B</text>
+            <rect x="376.7" y="116" width="33.3" height="22" class="fig-box-hi"/><text x="393.3" y="132" class="fig-val" text-anchor="middle">C</text>
+            <path d="M 43.3 112 L 43.3 142" class="fig-flow"/>
+
+            <text x="10" y="158" class="fig-sub">STCF, B and C arrive at 10 · average 50 s</text>
+            <rect x="10" y="164" width="33.3" height="22" class="fig-box"/><text x="26.7" y="180" class="fig-val" text-anchor="middle">A</text>
+            <rect x="43.3" y="164" width="33.3" height="22" class="fig-box-hi"/><text x="60" y="180" class="fig-val" text-anchor="middle">B</text>
+            <rect x="76.7" y="164" width="33.3" height="22" class="fig-box-hi"/><text x="93.3" y="180" class="fig-val" text-anchor="middle">C</text>
+            <rect x="110" y="164" width="300" height="22" class="fig-box"/><text x="260" y="180" class="fig-val" text-anchor="middle">A</text>
+            <path d="M 43.3 160 L 43.3 190" class="fig-flow"/>
+
+            <path d="M 10 198 L 410 198" class="fig-line"/>
+            <text x="10" y="214" class="fig-sub" text-anchor="middle">0</text>
+            <text x="76.7" y="214" class="fig-sub" text-anchor="middle">20</text>
+            <text x="143.3" y="214" class="fig-sub" text-anchor="middle">40</text>
+            <text x="210" y="214" class="fig-sub" text-anchor="middle">60</text>
+            <text x="276.7" y="214" class="fig-sub" text-anchor="middle">80</text>
+            <text x="343.3" y="214" class="fig-sub" text-anchor="middle">100</text>
+            <text x="400" y="214" class="fig-sub" text-anchor="middle">120 s</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The book's three jobs (A needs 100
+          seconds, B and C 10 each) under four policies, redrawn on one time
+          axis for this page. The vertical line marks the late arrivals at 10
+          seconds. Without preemption SJF can do nothing for them; with it, STCF
+          recovers the optimum.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">MLFQ against a job that games it</h3>
+
+          <p>The rules are the book's, and so are the first two jobs: a
+          long job alone (its Example 1) and a short job arriving later (its
+          Example 2). The gaming job, and the choice to run it under both
+          versions of Rule 4, are this page's. The whole run was simulated a
+          millisecond at a time, and every figure below is the simulator's.
+          There are three queues, Q2 at the top down to Q0, with a 10&nbsp;ms
+          slice and a 10&nbsp;ms allotment at every level and no boost in the
+          window shown. A higher-priority job that becomes ready preempts the
+          one running (Rule 1).</p>
+
+          <ol>
+            <li><b>0&nbsp;ms.</b> A long, compute-bound job A arrives and
+            enters Q2 (Rule 3). It uses its allotment by 10&nbsp;ms and drops
+            to Q1, uses that one by 20&nbsp;ms and drops to Q0, where it stays
+            (Rule 4). Alone on the machine, it runs throughout.</li>
+            <li><b>100&nbsp;ms.</b> B arrives needing 20&nbsp;ms and enters Q2,
+            above A, so it runs at once: response time
+            <span class="val">0</span>. At 110&nbsp;ms it has used its Q2
+            allotment and drops to Q1, still above A, and it finishes at
+            120&nbsp;ms: turnaround <span class="val">20&nbsp;ms</span>, exactly
+            what SJF would have given it. A resumes.</li>
+            <li><b>150&nbsp;ms.</b> G arrives and enters Q2. G runs for
+            9&nbsp;ms, then issues a 1&nbsp;ms I/O, over and over. During each
+            of G's I/Os, A runs.</li>
+            <li><b>Under Rules 4a and 4b</b> (attempt #1), each I/O at 159,
+            169, 179&nbsp;ms and so on resets G's allotment, because G gave up
+            the processor early. G never spends 10&nbsp;ms at Q2 in one go, so
+            it is never demoted. From 150 to 350&nbsp;ms, G gets
+            <span class="val">180&nbsp;ms (90%)</span> and A gets the twenty
+            one-millisecond gaps, <span class="val">20&nbsp;ms (10%)</span>.</li>
+            <li><b>Under Rule 4</b> (attempt #3), the same I/O at 159&nbsp;ms
+            leaves G holding 9&nbsp;ms of used allotment. It comes back at
+            160&nbsp;ms, runs 1&nbsp;ms more, and at
+            <span class="val">161&nbsp;ms</span> is demoted to Q1. It finishes
+            its burst there (161–169), does its I/O, comes back with 8&nbsp;ms
+            used, and after 2&nbsp;ms more is demoted again at
+            <span class="val">172&nbsp;ms</span>, to Q0.</li>
+            <li><b>From 172&nbsp;ms G and A share Q0 in round robin</b> (Rule
+            2): A 172–180, G 180–187, A 187–197, G 197–206, A 206–216, and so
+            on. G gets 9&nbsp;ms per turn, since it stops for I/O, and A gets
+            its full 10. Over the same window, 150 to 350&nbsp;ms, each gets
+            <span class="val">100&nbsp;ms (50%)</span>.</li>
+          </ol>
+
+          <p>Two variations the run answers. With the book's 99% version of
+          the attack, 9.9&nbsp;ms of every 10, attempt #1 gives G 99% of the
+          processor; under Rule 4 it is demoted in the same three steps. Add
+          Rule 5 with <i>S</i> = 100&nbsp;ms and A is lifted back to Q2 every
+          100&nbsp;ms. Under attempt #1 that would give A a turn at the top
+          against G; under attempt #3 it would only restart the demotion of
+          both.</p>
+        </div>
+
+        <h3 id="h-tuning">Tuning the queue, and where it runs</h3>
+
+        <p>The refined rules, as the chapter collects them at its end: Rules
+        1 and 2 decide among priorities and within one; Rule 3 puts new jobs
+        at the top; Rule 4 demotes by accumulated allotment; Rule 5 boosts
+        everyone every <i>S</i>. How many queues, how long a slice at each
+        level, how big an allotment and how often to boost have no easy
+        answers, only experience with workloads. Most variants give the
+        high-priority queues short slices, 10&nbsp;ms or less, since they hold
+        interactive jobs, and the low ones long slices, in the hundreds of
+        milliseconds. The book's illustration uses 10, 20 and 40&nbsp;ms at
+        the three levels. Solaris's version, the Time-Sharing scheduling
+        class, is configured entirely by a table an administrator can edit.
+        By default it has 60 queues, slices growing from 20&nbsp;ms at the top
+        to a few hundred at the bottom, and a boost about every second.
+        Others use formulas instead of tables. The book's example is a BSD
+        scheduler (it cites the design book for 4.3BSD), which computes a job's priority from how
+        much processor time it has used and decays that usage over time,
+        which gives the effect of the boost by another route. Some systems
+        reserve the top levels for the OS's own work. The <code>nice</code>
+        command lets a user nudge a job's priority up or down, an instance of
+        a general tip: let users and administrators give the OS
+        <b>advice</b>, which it may take or ignore, as <code>madvise</code>
+        does for memory. The chapter ends by noting that BSD Unix
+        derivatives, Solaris and Windows from NT onward all use a form of
+        MLFQ as their base scheduler. A tip warns that scheduling is now a
+        security matter. In a shared datacenter, a policy that can be gamed
+        lets one user take resources from others.</p>
+
+        <h3 id="h-proportional">Chapter 9: proportional share</h3>
+
+        <p>A different goal. Instead of turnaround or response time, a
+        <b>proportional-share</b> (or fair-share) scheduler tries to give each
+        job a set percentage of the processor. The landmark design is
+        <b>lottery scheduling</b>, from Carl Waldspurger and William Weihl in
+        1994, though the book says the idea is older. Each process holds
+        <b>tickets</b>, and its share of the tickets is its share of the
+        resource. With A holding 75 tickets and B 25, the scheduler draws a
+        number from 0 to 99 every time slice, and A runs if the number is
+        below 75. The book shows twenty draws:
+        <span class="val">63 85 70 39 76 17 29 41 36 39 10 99 68 83 63 62 43 0 49 12</span>.
+        B wins only four of them (85, 76, 99, 83), or 20% instead of 25%.
+        Correctness is probabilistic: right in the long run, not in any
+        short stretch. A tip praises <b>randomness</b> for three reasons. It
+        has no pathological corner cases (LRU page replacement, in Part 7,
+        does its worst on some cyclic workloads, and random has no worst
+        case). It needs almost no state. And it is fast.</p>
+
+        <p>Tickets come with mechanisms. With <b>currency</b>, a user hands
+        out tickets in their own units and the system converts them. Users A
+        and B each hold 100 tickets. A gives its two jobs 500 each of its own
+        1,000, which become 50 each globally; B gives its one job 10 of 10,
+        which becomes 100. The lottery is drawn over 200. With
+        <b>transfer</b>, a client lends its tickets to a server working on its
+        behalf. With <b>inflation</b>, a process raises its own count, which
+        is sensible only among processes that trust each other. The
+        implementation is a random number, a list and a total. With A, B and
+        C holding 100, 50 and 250 tickets, a winning draw of 300 walks the
+        list with a running count of 100, then 150, then 400, which exceeds
+        300, so C runs. Sorting the list by tickets shortens the walk. A small
+        study measures fairness as the first job's finishing time divided by
+        the second's, for two jobs with 100 tickets each and the same run
+        time. If each needs 10 slices and one finishes at 10 while the other
+        finishes at 20, fairness is 0.5. Over thirty trials it approaches 1
+        only as jobs run for many slices. How to assign tickets in the first
+        place, the book admits, is an open problem, and "let the users
+        decide" is a non-solution.</p>
+
+        <p>Why gamble at all? Waldspurger's <b>stride scheduling</b> is the
+        deterministic version. Each job's <b>stride</b> is a large number
+        divided by its tickets: 10,000 divided by 100, 50 and 250 gives
+        strides of 100, 200 and 40. Each job also has a <b>pass</b> value,
+        starting at 0. The scheduler runs the job with the lowest pass and
+        then adds its stride to it. The book's trace runs A, B, C, C, C, A, C,
+        C, after which all three pass values are 200 again. C has run five
+        times, A twice and B once, exactly the ratio 250 : 100 : 50.
+        Lottery's advantage is that it keeps no global state. A new job
+        under stride needs a pass value, and if it is given 0 it monopolizes
+        the processor until it catches up. Under lottery the new job just
+        adds its tickets to the total.</p>
+
+        <p>Then the one real scheduler in the chapter: Linux's
+        <b>Completely Fair Scheduler</b> (CFS). It is fair-share scheduling
+        built above all for efficiency, because, as the book reports from a
+        2015 study of Google's datacenters by Kanev and colleagues,
+        scheduling consumed about 5% of all datacenter processor time even
+        after heavy optimisation. CFS has no fixed slice. Each process
+        accumulates <b>virtual runtime</b> (vruntime) as it runs, and at each
+        decision CFS runs the process with the least. How long before it
+        reconsiders is set by <code>sched_latency</code>, typically 48&nbsp;ms,
+        divided among the n running processes. With four processes each
+        gets 12&nbsp;ms, and two that finish leave the other two 24&nbsp;ms
+        each. With ten, 4.8&nbsp;ms would mean too much switching, so a floor,
+        <code>min_granularity</code>, usually 6&nbsp;ms, applies instead,
+        trading a little fairness for efficiency. The timer still ticks,
+        every 1&nbsp;ms or so, and because vruntime is counted exactly, slices
+        that are not a multiple of the tick even out over time.</p>
+
+        <p>Priority comes in through Unix's <b>nice</b> value, −20 to +19, 0
+        by default; the book's joke is that if you are too nice you get less
+        attention. CFS maps each nice level to a weight in a table running
+        from 88,761 at −20 to 15 at +19, with 1,024 at 0. A process's slice
+        is its weight's share of the total weight, times
+        <code>sched_latency</code>. The book's example gives A nice −5
+        (weight 3,121) and B the default (1,024), "because we hates it" (a
+        nod to Gollum). A's share is about three quarters of 48, 36&nbsp;ms,
+        and B's about a quarter, 12&nbsp;ms. Vruntime is scaled to match:
+        each process's actual run time is multiplied by 1,024 divided by its
+        weight, so A's vruntime grows at about a third of B's rate. The
+        table is built so that equal differences in nice give equal ratios,
+        so nice 5 against nice 10 behaves like −5 against 0. CFS keeps the
+        runnable processes, and only those, in a <b>red-black tree</b>
+        ordered by vruntime. The book's ten-job example has vruntimes 1, 5, 9,
+        10, 14, 17, 18, 21, 22 and 24, and it argues that insertion into a
+        sorted list is O(n) where the tree is O(log n), which matters with
+        thousands of processes. One more problem: a process that sleeps for
+        10 seconds wakes with a vruntime 10 seconds behind and would starve
+        everyone while it catches up. So CFS resets a waking process's
+        vruntime to the tree's minimum, at the cost that jobs which sleep
+        briefly and often never quite get their share. The paper the book
+        cites for that cost is Andrea Arpaci-Dusseau's own, from 1997. The
+        chapter's summary sets proportional share against MLFQ. It meshes
+        badly with I/O and leaves the assignment of tickets or nice values
+        unsolved, but it is simple and effective where shares are the
+        point, such as giving a virtual machine a quarter of a host. The
+        newest text of the chapter adds that from Linux 6.6 another
+        fair-share design, Earliest Eligible Virtual Deadline First (EEVDF),
+        became the default.</p>
+
+        <h3 id="h-multi">Chapter 10: more than one processor</h3>
+
+        <p>An "advanced" chapter, which the book suggests reading after the
+        concurrency piece. Multicore chips have made several processors
+        ordinary, because architects could no longer make one processor much
+        faster without using too much power. A single-threaded program gains
+        nothing from them, and the OS gains a new problem. The difference that
+        matters is <b>caches</b>. A cache is a small, fast memory (say
+        64&nbsp;KB) holding copies of popular data from main memory, which is
+        large and slow: tens or hundreds of nanoseconds for a miss against a
+        few for a hit. Caches work because of <b>locality</b>, temporal
+        (what was used is used again soon) and spatial (what is near it is
+        used next). With two processors and two caches over one memory,
+        a program on processor 1 can read the value D at address A, update its
+        cached copy to D′, and then be moved to processor 2, where it reads
+        the stale D from memory. Hardware solves this <b>cache coherence</b>
+        problem, for instance by <b>bus snooping</b>, in which each cache
+        watches the shared bus and invalidates or updates its copy when it
+        sees a write.</p>
+
+        <p>Coherence does not make shared data safe. A list-pop routine run
+        by two threads on two processors at once can have both read the same
+        head, both return its value and both free it, a double free. The fix
+        is a lock, and the cost of locks grows with the number of processors.
+        And there is <b>cache affinity</b>: a process that has warmed a
+        processor's caches and translation buffer runs faster if it returns to
+        the same processor.</p>
+
+        <p>The simplest multiprocessor scheduler, <b>single-queue
+        multiprocessor scheduling</b> (SQMS), reuses one queue for every
+        processor. It is easy to build but scales poorly, since every
+        processor contends for one lock. The book notes candidly that it
+        would be great to include a real measurement of this someday. It
+        also wrecks affinity. With five jobs on four processors, each job
+        visits every processor in turn (processor 0 runs A, E, D, C, B;
+        processor 1 runs B, A, E, D, C; and so on). An affinity mechanism can
+        keep A–D in place and let only E migrate, but it is complex.
+        <b>Multi-queue</b> scheduling (MQMS) gives each processor its own
+        queue. That scales and keeps affinity, but it brings <b>load
+        imbalance</b>. With A and C on processor 0 and B and D on processor 1,
+        let C finish: A now gets twice the processor that B and D get. Let A
+        finish too, and processor 0 sits idle (the book adds dramatic,
+        sinister music and a Transformers joke). The answer is
+        <b>migration</b>. Sometimes one move fixes it, but in the A-against-B-
+        and-D case no single move does, and jobs must keep moving, B to
+        processor 0 for a while, then back. One way to arrange it is <b>work
+        stealing</b>: a queue that is short of work occasionally looks at
+        another and steals from it if it is notably fuller. How often to look
+        is the trade-off. Too often defeats the point of separate queues;
+        too rarely leaves the imbalance in place, and the book calls the
+        choice a black art. Linux has had three schedulers here: the O(1)
+        scheduler (multiple queues, priority-based like MLFQ), CFS (multiple
+        queues, deterministic proportional share like stride), and BFS
+        (a single queue, proportional share built on a virtual-deadline scheme
+        the book identifies as EEVDF). That both designs exist shows, the book
+        says, that both can work.</p>
+
+        <h3 id="h-dialogue">Chapter 11: the summary dialogue</h3>
+
+        <p>The Student says what he learned. On the mechanisms: traps and
+        trap handlers, timer interrupts, and the careful saving and
+        restoring of state. On the philosophy: the OS is paranoid. It wants
+        programs to run as fast as possible, which is the whole point of
+        limited direct execution, but it keeps the power to say "Not so fast
+        my friend" to an errant or malicious process. Perhaps, he says, that
+        is why it is called a resource manager. On policy: shortest first is
+        obvious once you have stood behind a customer whose credit card would
+        not work while you were buying gum, and MLFQ tries to be SJF and RR
+        at once. The Professor adds that the arguments over Linux's
+        schedulers (CFS, BFS, O(1)) may never end, since the metrics are at
+        odds, and he quotes Lampson: perhaps the goal is not the best
+        solution but the avoidance of disaster. The Student's favourite
+        idea is gaming the scheduler, which he would like to try on other
+        customers of Amazon's EC2. The Professor fears he has created a
+        monster. Isn't that the point, the Student asks: lighting fires?</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What each scheduling choice costs</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Shortest first (SJF, STCF)</th><td class="currency">response time; needs job lengths</td><td>Batch work where completion is all that matters</td></tr>
+              <tr><th scope="row">Round robin; shorter slices</th><td class="currency">turnaround; ~10% at 10&nbsp;ms slices with 1&nbsp;ms switches, plus cold caches</td><td>Interactive work; lengthen the slice until switching is amortized</td></tr>
+              <tr><th scope="row">MLFQ</th><td class="currency">voo-doo constants (queues, slices, allotment, <i>S</i>); per-level accounting</td><td>General-purpose systems that know nothing in advance about their jobs</td></tr>
+              <tr><th scope="row">Lottery</th><td class="currency">short-term unfairness</td><td>Shares must hold over the long run, and new jobs come and go</td></tr>
+              <tr><th scope="row">Stride</th><td class="currency">global state (a pass value per job)</td><td>Exact proportions over each cycle; a stable set of jobs</td></tr>
+              <tr><th scope="row">CFS</th><td class="currency">a balanced tree, O(log n) per operation; fairness to brief sleepers</td><td>Thousands of processes on busy servers</td></tr>
+              <tr><th scope="row">One queue for all processors</th><td class="currency">lock contention, lost affinity</td><td>Few processors</td></tr>
+              <tr><th scope="row">A queue per processor</th><td class="currency">load imbalance; migration and stealing</td><td>Many processors, with a balancing policy tuned by hand</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Every row trades between the two metrics the book started with,
+        or adds a third, fairness, that trades against both. The feedback
+        queue is the book's answer to the oracle problem: it uses the recent
+        past as its prediction of the future, and a tip in chapter 8 adds
+        the warning that such predictions can be wrong and do worse than no
+        knowledge at all.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The scheduling chapters are the book at its most Socratic. The
+        reader is repeatedly told to stop and think before the answer
+        ("This is where you pause and think as deviously as you can"), and
+        every lesson comes as a worked example with three jobs and round
+        numbers. The jokes are pop culture (the Death Star, the Decepticons,
+        Gollum) and everyday queues (the gum, the loaded carts, the
+        family stocking up for nuclear winter in the express lane). Each
+        chapter states its own limits frankly: no proofs are allowed, the lock
+        measurement is missing, some constants are black magic.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Chapter 7 establishes its trade-offs exactly, by arithmetic
+        that the reader can redo and this page has. SJF's and STCF's optimality
+        is asserted, with the proof explicitly withheld. MLFQ's success is
+        shown on hand-drawn examples and the claim that BSD, Solaris and
+        Windows use it. There is no measurement of how well it schedules a
+        real workload, and the parameter values the book gives are
+        Solaris's defaults, not derived ones. The proportional-share chapter
+        reports others' numbers: Waldspurger's mechanisms and the 5% from
+        Google, with a 2009 article on the Linux 2.6 scheduler as its main
+        source for CFS. Its claim that
+        nice 5 against nice 10 is scheduled "exactly" like −5 against 0 holds
+        to within the table's rounding, 36.13&nbsp;ms against 36.14. The
+        multiprocessor chapter is qualitative throughout, and says so about its
+        missing lock measurement.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Linux has moved on, as the chapter's newest text admits.</b> The
+        kernel's own documentation describes version 6.6 as the point where
+        Linux began moving from CFS to EEVDF. Under EEVDF each runnable task
+        has a lag and a virtual deadline, and the eligible task with the
+        earliest deadline runs. CFS is still worth learning first, as the
+        design the chapter teaches and the one EEVDF replaced, which the
+        chapter calls another fair-sharing approach. A reader should simply
+        not take CFS for the current Linux scheduler.</p>
+        <p><b>BFS and EEVDF.</b> Chapter 10's description of BFS is roughly
+        right. Con Kolivas's own release notes describe BFS as a
+        single-runqueue, earliest <em>effective</em> virtual deadline first
+        design "loosely based on" EEVDF, together with his earlier Staircase
+        Deadline scheduler. It is not EEVDF itself.</p>
+        <p><b>What the book omits.</b> The chapters say nothing of real-time
+        scheduling, where deadlines rather than averages are the metric, or
+        of scheduling to save energy on processors that can slow down. Both
+        matter on phones and in embedded systems, and both sit outside the
+        book's frame of averages and fairness.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Two metrics at odds, turnaround and response time, and fairness
+        against both. SJF and STCF optimise the first; round robin the
+        second; the time slice trades responsiveness against switching
+        cost. MLFQ's five rules learn a job's length from its behaviour,
+        and Rule 4's accounting and Rule 5's boost close its holes.
+        Proportional share expresses a goal as tickets, strides or weighted
+        virtual time. On many processors, affinity pulls against balance.
+        The processor is now virtualized. Part 4 turns to memory, which the
+        book treats in the same order: the abstraction, its interface, then
+        the mechanism, built up from a design simple enough to fail.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="02-the-process.html"><span class="dir">Previous</span><span class="lbl">Part 2 · The process</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

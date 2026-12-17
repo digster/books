@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~7 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~11 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -54,6 +54,12 @@
           separately onto physical memory. First met in <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-allotment">Allotment</dt>
+          <dd>How long a job may run at one MLFQ priority level before
+          it is demoted. Under the final Rule 4 it is counted
+          across every time the job gives up the processor. See <a
+          href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
           <dt id="g-atomic">Atomic</dt>
           <dd>Executed all at once, with no other thread able to see
           or act on a half-finished state. Adding one to a shared
@@ -67,6 +73,27 @@
           another by a human operator, with nobody at the machine.
           See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-affinity">Cache affinity</dt>
+          <dd>The advantage of running a process on the processor
+          whose caches it has already warmed. Single-queue
+          multiprocessor scheduling loses it; per-processor queues
+          keep it. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-coherence">Cache coherence</dt>
+          <dd>Keeping several processors' cached copies of the same
+          memory consistent, done by hardware, for instance by bus
+          snooping. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-cfs">Completely Fair Scheduler (CFS)</dt>
+          <dd>Linux's fair-share scheduler from 2.6 until EEVDF began
+          replacing it in 6.6: run the process with the least
+          virtual runtime, with slices carved from
+          <code>sched_latency</code>, weighted by nice value, kept
+          in a red-black tree. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
           <dt id="g-concurrency">Concurrency</dt>
           <dd>The second piece: the problems that arise when many
@@ -82,6 +109,10 @@
           switches to its kernel stack. The hardware has already
           saved the user registers on the trap. See <a
           href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-convoy">Convoy effect</dt>
+          <dd>Short jobs queued behind a long one, as under FIFO. See
+          <a href="03-scheduling.html#h-turn-1">Part&nbsp;3</a>.</dd>
 
           <dt id="g-cooperative">Cooperative scheduling</dt>
           <dd>Trusting processes to give the processor back, by system
@@ -118,6 +149,13 @@
           zero. See <a
           href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-gaming">Gaming the scheduler</dt>
+          <dd>Doing something sneaky, such as an I/O just before the
+          allotment runs out, to get more than a fair share.
+          Closed in MLFQ by accounting for the whole allotment.
+          See <a
+          href="03-scheduling.html#h-trace">Part&nbsp;3</a>.</dd>
+
           <dt id="g-isolation">Isolation</dt>
           <dd>Keeping processes from affecting one another or the OS.
           The chapter calls it one of the main principles
@@ -146,6 +184,12 @@
           that the OS gets control back. See <a
           href="02-the-process.html#h-lde">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-lottery">Lottery scheduling</dt>
+          <dd>Proportional share by random draw: each process holds
+          tickets, and the holder of the winning ticket runs.
+          Right in the long run, not in any short stretch. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
           <dt id="g-machine-state">Machine state</dt>
           <dd>What a program can read or change while running: its
           address space, its registers (including the program
@@ -160,11 +204,29 @@
           keeps them apart throughout. See <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-migration">Migration and work stealing</dt>
+          <dd>Moving jobs between per-processor queues to fix load
+          imbalance; in work stealing, an underloaded queue takes
+          jobs from a fuller one. See <a
+          href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-mlfq">Multi-level feedback queue (MLFQ)</dt>
+          <dd>A scheduler of several priority queues that learns a
+          job's nature from its behaviour, by five rules:
+          priority, round robin within a level, new jobs at the
+          top, demotion by allotment, and a periodic boost. See <a
+          href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
           <dt id="g-multiprogramming">Multiprogramming</dt>
           <dd>Loading several jobs into memory and switching among
           them, so that the processor is not idle while one waits
           for slow I/O. See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-nice">Nice value</dt>
+          <dd>A Unix priority hint from −20 to +19; CFS turns it into
+          a weight. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
           <dt id="g-persistence">Persistence</dt>
           <dd>The third piece: keeping data safe on devices that
@@ -172,6 +234,18 @@
           storage is not given to each program privately; files
           are meant to be shared. See <a
           href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-preemption">Preemption</dt>
+          <dd>Stopping a running job to run another, which the timer
+          and context switch make possible. Virtually all modern
+          schedulers preempt. See <a
+          href="03-scheduling.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-boost">Priority boost</dt>
+          <dd>MLFQ's Rule 5: every period <i>S</i>, move all jobs to
+          the top queue, so that none starves and changed jobs are
+          reclassified. See <a
+          href="03-scheduling.html#h-turn-6">Part&nbsp;3</a>.</dd>
 
           <dt id="g-process">Process</dt>
           <dd>A running program: the OS's abstraction of the
@@ -184,6 +258,24 @@
           identifier, parent, open files and saved register
           context. See <a
           href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-proportional-share">Proportional share (fair share)</dt>
+          <dd>Scheduling to give each job a set fraction of the
+          processor, rather than to optimise turnaround or
+          response. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-response-time">Response time</dt>
+          <dd>The time from a job's arrival to its first run. The
+          metric of interactive systems, and the one round robin
+          optimises. See <a
+          href="03-scheduling.html#h-turn-3">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-round-robin">Round robin (time slicing)</dt>
+          <dd>Running each job for a time slice, a multiple of the
+          timer period, then moving to the next. Good for response
+          time, nearly the worst for turnaround. See <a
+          href="03-scheduling.html#h-turn-3">Part&nbsp;3</a>.</dd>
 
           <dt id="g-process-states">Running, ready, blocked</dt>
           <dd>The three states of the book's simple model. Ready and
@@ -199,6 +291,13 @@
           First met in <a
           href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
+          <dd>Run the shortest job first; with preemption, run the job
+          with the least time remaining (shortest
+          time-to-completion first). Optimal for turnaround, if
+          job lengths are known. See <a
+          href="03-scheduling.html#h-turn-1">Part&nbsp;3</a>.</dd>
+
           <dt id="g-signal">Signal</dt>
           <dd>A message the OS delivers to a process, sent with
           <code>kill</code> or by keystrokes such as control-c
@@ -206,6 +305,12 @@
           (<code>SIGTSTP</code>); a process can catch one with
           <code>signal</code>. See <a
           href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-stride">Stride scheduling</dt>
+          <dd>Deterministic proportional share: each job's stride is a
+          large number over its tickets, and the job with the
+          lowest pass value runs and adds its stride. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
           <dt id="g-superuser">Superuser (root)</dt>
           <dd>The one user who can control every process and run
@@ -248,6 +353,17 @@
           again. See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-turnaround">Turnaround time</dt>
+          <dd>Completion time minus arrival time; the first scheduling
+          metric. See <a
+          href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-vruntime">Virtual runtime (vruntime)</dt>
+          <dd>CFS's per-process count of run time, scaled by 1,024
+          over the process's weight; the process with the least
+          runs next. See <a
+          href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
           <dt id="g-virtualization">Virtualization</dt>
           <dd>The first piece, and the one the book calls the crux of
           its problem: turning a physical resource into a more
@@ -255,6 +371,17 @@
           processor looks like many and one memory looks like many
           private ones. See <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-voodoo">Voo-doo constant (Ousterhout's law)</dt>
+          <dd>A parameter, such as the boost period, whose right value
+          seems to need black magic. The book's law: avoid them
+          where possible. See <a
+          href="03-scheduling.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-workload">Workload</dt>
+          <dd>The set of jobs a system runs, and the assumptions a
+          policy makes about them. See <a
+          href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
 
           <dt id="g-zombie">Zombie</dt>
           <dd>A process that has exited but not been cleaned up, kept
