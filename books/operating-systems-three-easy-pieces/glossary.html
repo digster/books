@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~13 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~15 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -81,6 +81,12 @@
           See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-fit">Best, worst, first and next fit</dt>
+          <dd>Free-list policies: the smallest chunk that fits, the
+          largest, the first, or the first after where the last
+          search stopped. See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
           <dt id="g-brk"><code>brk</code>, <code>sbrk</code>, <code>mmap</code></dt>
           <dd>The system calls the allocation library uses to get
           memory from the OS: moving the break (the end of the
@@ -88,6 +94,13 @@
           space. Programmers should not call <code>brk</code> or
           <code>sbrk</code> themselves. See <a
           href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-buddy">Buddy allocation</dt>
+          <dd>Halving a power-of-two space until a request fits; on
+          free, merging a block with its buddy, whose address
+          differs in one bit, up the tree. Fast coalescing at the
+          cost of internal fragmentation. See <a
+          href="05-segmentation-and-free-space.html#h-buddy">Part&nbsp;5</a>.</dd>
 
           <dt id="g-buffer-overflow">Buffer overflow</dt>
           <dd>Writing past the end of an allocated block, as when
@@ -108,6 +121,13 @@
           memory consistent, done by hardware, for instance by bus
           snooping. See <a
           href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-compaction">Compaction</dt>
+          <dd>Copying allocated pieces together to make one large free
+          region. Possible for an OS moving segments, expensive,
+          and impossible for <code>malloc</code>, whose blocks
+          cannot be moved. See <a
+          href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
 
           <dt id="g-cfs">Completely Fair Scheduler (CFS)</dt>
           <dd>Linux's fair-share scheduler from 2.6 until EEVDF began
@@ -163,6 +183,13 @@
           returns. See <a
           href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-external-frag">External fragmentation</dt>
+          <dd>Free memory broken into holes too small to use, though
+          their total would suffice. Inevitable with
+          variable-sized allocation; reduced, not cured, by
+          policy. See <a
+          href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
           <dt id="g-file-system">File system</dt>
           <dd>The part of the OS that stores files on persistent
           devices, deciding where data goes, recording it in its
@@ -189,6 +216,12 @@
           Closed in MLFQ by accounting for the whole allotment.
           See <a
           href="03-scheduling.html#h-trace">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-header">Header and magic number</dt>
+          <dd>The few bytes an allocator keeps just before each block
+          it hands out, holding the block's size and, in the
+          book's version, the integrity check 1234567. See <a
+          href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
 
           <dt id="g-heap-stack">Heap and stack</dt>
           <dd>The two growing regions of an address space: the heap
@@ -331,6 +364,12 @@
           response. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-protection-bits">Protection bits</dt>
+          <dd>Read, write and execute permissions per segment (later
+          per page). A read-execute code segment can be shared
+          among processes safely. See <a
+          href="05-segmentation-and-free-space.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
           <dt id="g-response-time">Response time</dt>
           <dd>The time from a job's arrival to its first run. The
           metric of interactive systems, and the one round robin
@@ -357,6 +396,25 @@
           First met in <a
           href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-segment">Segment and segmentation</dt>
+          <dd>A contiguous piece of an address space (code, heap,
+          stack) with its own base and bounds, so each can be
+          placed in physical memory independently. Coarse-grained
+          with a few segments, fine-grained with thousands and a
+          segment table. See <a
+          href="05-segmentation-and-free-space.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-segfault">Segmentation fault</dt>
+          <dd>An illegal memory access on a segmented machine. The
+          name survives on machines with no segments. See <a
+          href="05-segmentation-and-free-space.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-segregated">Segregated lists</dt>
+          <dd>Separate free lists for popular request sizes, served
+          without search or fragmentation; the question is how
+          much memory each list gets. See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
           <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
           <dd>Run the shortest job first; with preemption, run the job
           with the least time remaining (shortest
@@ -371,6 +429,19 @@
           (<code>SIGTSTP</code>); a process can catch one with
           <code>signal</code>. See <a
           href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-slab">Slab allocator</dt>
+          <dd>Bonwick's kernel allocator for Solaris: per-object-type
+          caches of pre-initialised objects, refilled with slabs
+          from a general allocator. A form of segregated lists.
+          See <a
+          href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-split-coalesce">Splitting and coalescing</dt>
+          <dd>Dividing a free chunk to satisfy a smaller request;
+          merging neighbouring free chunks when one is freed. See
+          <a
+          href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
 
           <dt id="g-static-reloc">Static relocation</dt>
           <dd>Rewriting a program's addresses in software, by the
