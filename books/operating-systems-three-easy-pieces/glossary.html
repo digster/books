@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossary — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="The vocabulary of Operating Systems: Three Easy Pieces, as the book uses it: virtualization, concurrency, persistence, the crux, mechanism and policy, and the machinery of each piece.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~4 min</span>
+      </p>
+
+      <h1 id="h-title">Glossary</h1>
+
+      <section id="using">
+        <h2 id="h-using">How to use this</h2>
+        <p>The book's vocabulary is the field's: most of these words mean in
+        the book what they mean to any systems programmer, and the book's
+        habit is to define each one in bold the first time it uses it. Each
+        entry here says what the book means by the word and where in this
+        readthrough it first does work. The glossary is written alongside the
+        parts, so it covers only the parts that exist.</p>
+      </section>
+
+      <section id="vocabulary">
+        <h2 id="h-vocabulary">The vocabulary</h2>
+
+        <dl>
+          <dt id="g-abstraction">Abstraction</dt>
+          <dd>A simpler interface that hides the layer beneath it, as C hides
+          assembly and assembly hides logic gates. The first design goal of
+          an operating system, and the way each of the book's pieces opens:
+          the abstraction first, then the mechanisms and policies that
+          provide it. See <a href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-address-space">Address space</dt>
+          <dd>A running program's private view of memory. Two processes can
+          use the same address and each see their own value, because the OS
+          maps each address space separately onto physical memory. First met
+          in <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-atomic">Atomic</dt>
+          <dd>Executed all at once, with no other thread able to see or act
+          on a half-finished state. Adding one to a shared counter takes three
+          instructions (load, add, store) and is not atomic, which is why two
+          threads lose updates. See
+          <a href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-batch">Batch processing</dt>
+          <dd>The earliest mode of use: jobs set up and run one after another
+          by a human operator, with nobody at the machine. See
+          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-concurrency">Concurrency</dt>
+          <dd>The second piece: the problems that arise when many things
+          happen at once against shared state, first inside the operating
+          system and then in multi-threaded programs. See
+          <a href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-crux">Crux (plural cruces)</dt>
+          <dd>The book's boxed statement of the single most important problem a
+          chapter must solve, given before the solution. See
+          <a href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-file-system">File system</dt>
+          <dd>The part of the OS that stores files on persistent devices,
+          deciding where data goes, recording it in its own structures, and
+          ordering writes so that a crash leaves a recoverable state. See
+          <a href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-isolation">Isolation</dt>
+          <dd>Keeping processes from affecting one another or the OS. The
+          chapter calls it one of the main principles underlying an operating
+          system, and the basis of protection. See
+          <a href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-kernel-mode">Kernel mode and user mode</dt>
+          <dd>The two privilege levels of the processor. Applications run in
+          user mode, where the hardware forbids I/O and direct access to
+          physical memory; the OS runs in kernel mode, with the whole machine.
+          See <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-mechanism-policy">Mechanism and policy</dt>
+          <dd>A mechanism is how the OS does something, such as switching
+          from one program to another; a policy decides which to do, such as
+          which program runs next. The book keeps them apart throughout. See
+          <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-multiprogramming">Multiprogramming</dt>
+          <dd>Loading several jobs into memory and switching among them, so
+          that the processor is not idle while one waits for slow I/O. See
+          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-persistence">Persistence</dt>
+          <dd>The third piece: keeping data safe on devices that outlive power
+          and crashes. Unlike processor and memory, storage is not given to
+          each program privately; files are meant to be shared. See
+          <a href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-system-call">System call</dt>
+          <dd>The controlled way a program asks the OS for something. A trap
+          instruction jumps to a handler the OS registered in advance and at
+          the same moment raises the privilege level, unlike a procedure call.
+          The book credits it to the Atlas. See
+          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-trap">Trap, trap handler, return-from-trap</dt>
+          <dd>The instruction that enters the OS while raising privilege; the
+          OS code it jumps to; and the instruction that returns to the program
+          while lowering privilege again. See
+          <a href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-virtualization">Virtualization</dt>
+          <dd>The first piece, and the one the book calls the crux of its
+          problem: turning a physical resource into a more general, easier
+          virtual form of itself, so that one processor looks like many and
+          one memory looks like many private ones. See
+          <a href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+        </dl>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Book">
+      <a rel="prev" href="index.html"><span class="dir">Back to</span><span class="lbl">Book index</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
