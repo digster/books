@@ -10,25 +10,26 @@
     "Distributed systems"
   ],
   "parts": 17,
-  "parts_planned": 17,
   "kinds": {
     "claim": 5,
     "mechanism": 9,
     "terrain": 3
   },
-  "words": 101444,
-  "reading_minutes": 580,
+  "words": 103452,
+  "reading_minutes": 591,
   "chapters_covered": {
     "full": 16,
     "condensed": 0,
-    "folded": 0,
+    "folded": 1,
     "read_it": 0
   },
   "sourcing": "text",
-  "book_still_required": "Provisional: the pages are planned to carry every chapter in full. Not the book's reference lists, more than eight hundred entries, which are much of its value as a guide to the literature.",
+  "book_still_required": "For the references, yes. The pages carry every chapter in full and the glossary every term of the book's own; not the reference lists, more than eight hundred entries, which are much of its value as a guide to the literature, nor the 2026 second edition.",
   "prerequisites": [],
-  "related": [],
-  "status": "draft",
+  "related": [
+    "operating-systems-three-easy-pieces"
+  ],
+  "status": "complete",
   "published": "2026-12-17",
   "updated": "2026-12-17"
 }

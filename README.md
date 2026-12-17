@@ -24,7 +24,7 @@ Read it before writing any book content.
 
 ## Status
 
-**Bootstrap complete (Task A), three books on the shelf.** The tree, the
+**Bootstrap complete (Task A), four books on the shelf.** The tree, the
 stylesheet, the three part templates, the book-index template and the site
 chrome are built and verified.
 
@@ -44,13 +44,23 @@ index says plainly where that left parts shorter than their chapters.
 
 The third, and the first written entirely from the text, is
 **Remzi H. and Andrea C. Arpaci-Dusseau, *Operating Systems: Three Easy
-Pieces* (version 1.10)** (`sourcing: "text"`): twenty-two parts, 112,207
+Pieces* (version 1.10)** (`sourcing: "text"`): twenty-two parts, 112,197
 words across its folder, eighteen mechanism parts, three terrain parts and
 one claim part. All sixty coverage rows are `full`: the preface, the 51
 chapters and the eight online appendices. Peter Reiher's security chapters,
 published beside the book, are outside its contents and not covered. Every
 trace and worked example was executed from scripts kept outside the
 repository, and every mechanism part has a figure drawn for it.
+
+The fourth is **Martin Kleppmann, *Designing Data-Intensive Applications*
+(first edition, 2017)**, also written from the text (`sourcing: "text"`):
+seventeen parts, 103,452 words across its folder, nine mechanism parts, five
+claim parts and three terrain parts. Sixteen coverage rows are `full`; the
+book's own glossary is `folded` into the site's, which retells all 61 of its
+terms. The second edition of 2026 is not covered. Traces were executed from
+scripts kept outside the repository, every part's prose was checked for
+phrase overlap with the chapter it retells, and the two books on computer
+systems are cross-linked.
 
 ---
 

@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~52 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>~54 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -28,13 +28,10 @@
       <section id="using">
         <h2 id="h-using">How to use this</h2>
         <p>The book's vocabulary is mostly the field's, and the book takes
-        care to pin each word down, often against a looser everyday use. It
-        also has a short glossary of its own, about sixty terms. This page
+        care to pin each word down, often against a looser everyday use. It also has a short glossary of its own, of 61 terms. This page
         retells those entries in its own words and marks them "In the book's
         glossary". Around them it adds the other terms the book defines in
-        passing. Each entry says what the book means by the word and where
-        in this readthrough it first does work. The page is written
-        alongside the parts, so it covers only the parts that exist.</p>
+        passing. Each entry says what the book means by the word and where in this readthrough it first does work. Every term in the book's own glossary appears here, some merged with a partner, as leader with follower and OLTP with OLAP.</p>
       </section>
 
       <section id="vocabulary">
@@ -86,13 +83,13 @@
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
           <dt id="g-backpressure">Backpressure</dt>
-          <dd>Blocking a producer that sends faster than consumers can process, also called flow control, as Unix pipes and TCP do; the alternatives are dropping messages or buffering them. See <a href="14-stream-processing.html#h-turn-1">Part&nbsp;14</a>.</dd>
+          <dd>Blocking a producer that sends faster than consumers can process, also called flow control, as Unix pipes and TCP do; the alternatives are dropping messages or buffering them. In the book's glossary. See <a href="14-stream-processing.html#h-turn-1">Part&nbsp;14</a>.</dd>
 
           <dt id="g-compatibility">Backward and forward compatibility</dt>
           <dd>Backward: newer code can read data written by older code. Forward: older code can read data written by newer code, which means ignoring what it does not know. Rolling upgrades need both. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
           <dt id="g-batch">Batch processing</dt>
-          <dd>Running a job over a large, bounded input to produce output, usually on a schedule with nobody waiting; judged by throughput. Distinguished from services (online, judged by response time) and stream processing (near-real-time, unbounded input). See <a href="13-batch-processing.html#h-kinds">Part&nbsp;13</a>.</dd>
+          <dd>Running a job over a large, bounded input to produce output, usually on a schedule with nobody waiting; judged by throughput. Distinguished from services (online, judged by response time) and stream processing (near-real-time, unbounded input). In the book's glossary. See <a href="13-batch-processing.html#h-kinds">Part&nbsp;13</a>.</dd>
 
           <dt id="g-bitmap-encoding">Bitmap encoding and run-length encoding</dt>
           <dd>Column compression for data warehouses: one bitmap per distinct value, one bit per row, with sparse bitmaps stored as alternating run lengths. Filters become bitwise OR and AND. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
@@ -101,7 +98,7 @@
           <dd>A compact in-memory structure that approximates a set and can say a key is definitely absent, letting an LSM engine skip segments that cannot hold it. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
 
           <dt id="g-bounded">Bounded and unbounded input</dt>
-          <dd>A batch job's input has a known, fixed size, so the job finishes; a stream's never ends. See <a href="13-batch-processing.html#h-close">Part&nbsp;13</a>.</dd>
+          <dd>A batch job's input has a known, fixed size, so the job finishes; a stream's never ends. In the book's glossary. See <a href="13-batch-processing.html#h-close">Part&nbsp;13</a>.</dd>
 
           <dt id="g-branching-factor">Branching factor</dt>
           <dd>The number of child references in one B-tree page, several hundred in practice. Four levels of 4&nbsp;KB pages with a branching factor of 500 hold up to 256&nbsp;TB. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
@@ -109,11 +106,14 @@
           <dt id="g-byzantine">Byzantine fault</dt>
           <dd>A node that behaves arbitrarily, sending contradictory or malicious messages. Tolerating them typically needs more than two-thirds of nodes correct. The book assumes nodes are unreliable but honest. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-byz">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-cache">Cache</dt>
+          <dd>A store of recently used data kept to make repeated reads faster. It is usually incomplete, so a miss falls back to a slower system that holds everything; derived data in the book's sense. In the book's glossary. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
+
           <dt id="g-cap">CAP theorem</dt>
-          <dd>A linearizable system cut off by a network fault must choose between staying consistent and staying available. Named by Eric Brewer in 2000 and formalized by Gilbert and Lynch in 2002; the book finds it narrow, often misstated as "pick two", and best avoided. See <a href="11-linearizability-and-ordering.html#h-turn-3">Part&nbsp;11</a>.</dd>
+          <dd>A linearizable system cut off by a network fault must choose between staying consistent and staying available. Named by Eric Brewer in 2000 and formalized by Gilbert and Lynch in 2002; the book finds it narrow, often misstated as "pick two", and best avoided. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-3">Part&nbsp;11</a>.</dd>
 
           <dt id="g-causal-consistency">Causality, causal consistency</dt>
-          <dd>Causality orders cause before effect, question before answer, and leaves concurrent operations unordered: a partial order. A causally consistent system respects it, as snapshot isolation does. The book calls it the strongest model that network delays cannot slow down and that stays available under faults. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
+          <dd>Causality orders cause before effect, question before answer, and leaves concurrent operations unordered: a partial order. A causally consistent system respects it, as snapshot isolation does. The book calls it the strongest model that network delays cannot slow down and that stays available under faults. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
 
           <dt id="g-cdc">Change data capture</dt>
           <dd>Reading a database's logical replication log so that outside systems, such as warehouses, caches and indexes, receive every change. Introduced here, developed in chapter 11. See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
@@ -221,8 +221,14 @@
           <dt id="g-denormalize">Denormalize</dt>
           <dd>To add deliberate duplication to normalized data, usually to speed up reads, at the cost of keeping the copies consistent. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-deterministic">Deterministic</dt>
+          <dd>Of a function: the same input always gives the same output, so it may not depend on randomness, the clock, the network or anything else unpredictable. Required for recomputation and replay. In the book's glossary. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
+
           <dt id="g-dirty-read-write">Dirty read and dirty write</dt>
           <dd>Reading another transaction's uncommitted write, or overwriting it. Read committed prevents both; almost every system prevents dirty writes. See <a href="08-acid-and-weak-isolation.html#h-rc">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-distributed">Distributed</dt>
+          <dd>Running on several nodes joined by a network, and therefore subject to partial failure: some parts broken while others work, often without the software being able to tell which. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-dark">Part&nbsp;10</a>.</dd>
 
           <dt id="g-document-model">Document model</dt>
           <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
@@ -274,7 +280,7 @@
           <dd>Making a message's processing take effect once despite retries, here by committing the message acknowledgement and the database writes atomically, so a failure aborts both and the message is redelivered. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
 
           <dt id="g-etl">Extract–transform–load (ETL)</dt>
-          <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+          <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
 
           <dt id="g-failover">Failover</dt>
           <dd>Promoting a follower to leader when the leader fails, and pointing clients and other followers at it. Hazards: lost unreplicated writes, split brain, and choosing the timeout. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
@@ -315,6 +321,9 @@
           <dt id="g-field-tag">Field tag</dt>
           <dd>The number that stands for a field in a Thrift or Protocol Buffers encoding, instead of its name. A field may be renamed, but its tag can never change or be reused. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-full-text-search">Full-text search</dt>
+          <dd>Finding text by arbitrary keywords, usually with extras such as matching misspellings and synonyms; a full-text index is a kind of secondary index built for it. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
           <dt id="g-gossip">Gossip protocol</dt>
           <dd>Spreading changes in cluster state from node to node, as Cassandra and Riak do, so that any node can forward a request without an external coordination service. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
 
@@ -323,6 +332,9 @@
 
           <dt id="g-hard-real-time">Hard real-time</dt>
           <dd>Software guaranteed to respond within a deadline in all circumstances, as in aircraft and airbags. It needs a real-time operating system, bounded libraries and restricted allocation, and is expensive; it is not the same as high performance. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-hash">Hash</dt>
+          <dd>A function that turns any input into a random-looking number, the same number every time for the same input, and very probably different numbers for different inputs; two inputs sharing a number is a collision. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
           <dt id="g-hash-partitioning">Hash partitioning</dt>
           <dd>Assigning each partition a range of key hashes, which spreads even sequential keys evenly at the cost of range queries on the key. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
@@ -401,7 +413,7 @@
           <dd>A lock with a timeout: one holder at a time, valid until expiry unless renewed. A holder paused past expiry may act on a lease it no longer has. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
 
           <dt id="g-linearizability">Linearizability</dt>
-          <dd>The system behaves as if there were one copy of the data with atomic operations: once a write completes, or any read has seen the new value, every later read sees it. A recency guarantee on a single register; also called atomic, strong, immediate or external consistency. Not the same as serializability. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
+          <dd>The system behaves as if there were one copy of the data with atomic operations: once a write completes, or any read has seen the new value, every later read sees it. A recency guarantee on a single register; also called atomic, strong, immediate or external consistency. Not the same as serializability. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
           <dt id="g-load-parameters">Load parameters</dt>
           <dd>The few numbers that describe a system's current load, such as
@@ -415,6 +427,9 @@
 
           <dt id="g-locality">Locality</dt>
           <dd>Storing together data that is often needed together, as a document stores a whole tree. It makes whole reads fast and partial updates costly, and relational systems can buy it too (Spanner's interleaved tables, Bigtable's column families). In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-lock">Lock</dt>
+          <dd>A way of letting only one thread, node or transaction use something at a time, with everyone else waiting until it is released. In the book's glossary. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
           <dt id="g-log">Log</dt>
           <dd>In the book's general sense, an append-only sequence of records, not necessarily readable by people. The structure under write-ahead logs, log-structured engines, replication and message brokers. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
@@ -551,6 +566,9 @@
 
           <dt id="g-pregel">Pregel, bulk synchronous parallel</dt>
           <dd>Iterative graph processing in rounds: each vertex keeps state and processes messages sent to it in the last round. Implemented by Giraph, GraphX and Gelly; checkpointed between rounds. See <a href="13-batch-processing.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-primary-key">Primary key</dt>
+          <dd>A value, typically a number or string, that uniquely identifies a record, usually assigned by the system rather than chosen by users; a secondary index is any index on something else. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
 
           <dt id="g-privacy">Privacy</dt>
           <dd>Not secrecy but a decision right: each person choosing what to reveal to whom. Surveillance transfers that right to the collector. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
@@ -729,7 +747,7 @@
           <dd>An event arriving after its window has been declared complete; ignored (and counted) or folded into a published correction. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
 
           <dt id="g-stream-processing">Stream processing</dt>
-          <dd>Processing unbounded data continuously, event by event, instead of in fixed batches; also called near-real-time or nearline processing. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
+          <dd>Processing unbounded data continuously, event by event, instead of in fixed batches; also called near-real-time or nearline processing. In the book's glossary. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
 
           <dt id="g-stream-joins">Stream-stream, stream-table, table-table join</dt>
           <dd>Window join of related events; enrichment of events against a changelog-maintained table; and maintenance of a materialized view joining two changelogs. All keep state, and all depend on the order of events across streams. See <a href="14-stream-processing.html#h-turn-7">Part&nbsp;14</a>.</dd>
@@ -750,7 +768,7 @@
           <dd>The faults an algorithm may assume. Timing: synchronous, partially synchronous or asynchronous. Nodes: crash-stop, crash-recovery or Byzantine. Partially synchronous with crash-recovery is the most useful for real systems. See <a href="10-the-trouble-with-distributed-systems.html#h-models">Part&nbsp;10</a>.</dd>
 
           <dt id="g-system-of-record">System of record and derived data</dt>
-          <dd>A system of record, or source of truth, holds the authoritative copy, each fact once; derived data (caches, indexes, materialized views, recommendations) is computed from it and can be rebuilt. The distinction depends on how a tool is used, not on the tool. See <a href="13-batch-processing.html#h-derived">Part&nbsp;13</a>.</dd>
+          <dd>A system of record, or source of truth, holds the authoritative copy, each fact once; derived data (caches, indexes, materialized views, recommendations) is computed from it and can be rebuilt. The distinction depends on how a tool is used, not on the tool. In the book's glossary. See <a href="13-batch-processing.html#h-derived">Part&nbsp;13</a>.</dd>
 
           <dt id="g-systems-thinking">Systems thinking</dt>
           <dd>Analysing the whole system, people included, to foresee how it responds and whether it amplifies differences or counters injustice. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
@@ -784,7 +802,7 @@
           <dd>A special record appended to mark a key as deleted, telling compaction to discard its earlier values. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
 
           <dt id="g-total-partial-order">Total and partial order</dt>
-          <dd>In a total order any two elements compare, like numbers; in a partial order some are incomparable, like the sets {a, b} and {b, c}. Linearizability gives a total order of operations, causality a partial one. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
+          <dd>In a total order any two elements compare, like numbers; in a partial order some are incomparable, like the sets {a, b} and {b, c}. Linearizability gives a total order of operations, causality a partial one. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
 
           <dt id="g-tob">Total order broadcast</dt>
           <dd>Also atomic broadcast: messages delivered reliably to every node, in the same order everywhere, with the order fixed on delivery. Equivalent to a log, the basis of state machine replication, and equivalent to consensus and to linearizable compare-and-set. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
@@ -838,11 +856,17 @@
           <dd>X/Open XA (1991), the standard C API for heterogeneous 2PC across databases and message brokers, used from Java through JTA. Its coordinator usually lives in the application server, making that server stateful. Heuristic decisions let a participant settle an in-doubt transaction alone, probably breaking atomicity. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
         </dl>
       </section>
-    </article>
+        </article>
+
+    <nav class="pager" aria-label="Book">
+      <a rel="prev" href="afterword.html"><span class="dir">Previous</span><span class="lbl">Afterword</span></a>
+      <a rel="next" href="index.html"><span class="dir">Back to</span><span class="lbl">Book index</span></a>
+    </nav>
   </main>
 
   <footer class="site">
     <p><a href="../../index.html">The Understudy</a> ·
+    <a href="index.html">Designing Data-Intensive Applications</a> ·
     <a href="../../about.html">About these pages</a></p>
   </footer>
 </body>

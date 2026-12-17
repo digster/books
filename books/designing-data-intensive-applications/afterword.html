@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Afterword — Designing Data-Intensive Applications</title>
+  <meta name="description" content="How Designing Data-Intensive Applications landed, the strongest objections to it, what has held up and what has moved since 2017, what the book is for and what its reputation suggests it covers but does not, and where to go next.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a> /
+    <span>Afterword</span>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Afterword</span><span>the site speaking</span><span>~10 min</span>
+      </p>
+
+      <h1 id="h-title">Afterword: the map of trade-offs, nine years on</h1>
+
+      <section id="preamble">
+        <h2 id="h-preamble">A note on what this page is</h2>
+        <p>The seventeen parts transmit the book, with the site's judgments
+        kept to their notes. This page gathers the judgments about the book as
+        a whole: how it was received, the strongest objections to it, what has
+        held up and what has moved, what it is for, and where to go after it.
+        Where a part's notes already settle a detail, this page points there
+        rather than repeating it. It is written in December 2026, about the
+        first edition of March 2017, nine months after a second edition, with
+        Chris Riccomini, appeared, which these pages do not cover.</p>
+      </section>
+
+      <section id="reception">
+        <h2 id="h-reception">How it landed</h2>
+
+        <p>Few technical books of its decade reached its standing.
+        Kleppmann's page for the second edition says the first "has received
+        thousands of five-star reviews", and quotes Jay Kreps, co-creator of
+        Kafka, calling it, for the last decade, "the best book for
+        understanding distributed systems"
+        (<a href="https://martin.kleppmann.com/2026/03/24/designing-data-intensive-applications-2e.html">martin.kleppmann.com</a>).
+        Its publisher kept reprinting it, with corrections: the free excerpt this readthrough used to check page numbers comes from the sixteenth release, of June 2021. That a second edition was commissioned
+        at all, nine years later and with a co-author, says the same thing.</p>
+
+        <p>What it does not have is a critical literature. Reader reviews are
+        numerous and mostly admiring, and their complaints are the predictable
+        ones for a dense book about a fast-moving field: it is long, some
+        examples have dated, and it explains trade-offs more than it tells you
+        what to build. There is no scholarly reviewing to speak of, and the
+        researchers it cites tend to be cited back, not argued with. So the
+        objections below are this site's, assembled from what the seventeen
+        parts' ledgers and notes found, and offered in the strongest form the
+        evidence supports.</p>
+      </section>
+
+      <section id="critiques">
+        <h2 id="h-critiques">The strongest objections</h2>
+
+        <h3 id="h-advocacy">The log is the author's thesis, not a neutral finding</h3>
+        <p>The book presents itself as a comparative survey, and for nine
+        chapters it is one. From chapter 10 onward it becomes an argument for
+        a particular architecture: immutable event logs, derived views, change
+        data capture and stream processors, ending in the "database inside-out".
+        The author helped build that school of thought, as Part 15's support
+        ledger notes, and the final chapter says plainly that it is opinion.
+        The cost is that its alternatives get less sympathetic treatment than
+        the earlier chapters gave theirs. Distributed transactions are judged
+        mainly by XA, their weakest form, and integrated databases appear mostly
+        as the exception for when one product suffices. Readers who finish the
+        book convinced that logs are the answer should notice that the book
+        argued them there, fairly, but as an advocate.</p>
+
+        <h3 id="h-evidence">Its evidence is practitioner evidence</h3>
+        <p>The book's references are unusually rich, and unusually mixed:
+        foundational papers beside blog posts, conference talks, tweets and
+        bug trackers. That is a strength for a practitioner's book and a limit
+        on what it can establish. Part 10's ledger found the frequency of
+        network faults resting on two studies and a survey of anecdotes; Part
+        13's found "significantly faster" stated without benchmarks; Part 16's
+        found the case for loose constraints drawn from essays and common
+        knowledge. Where the book reports proofs, of FLP, the CAP theorem's
+        narrow scope, the equivalence of consensus problems, the Attiya–Welch
+        latency bound, it is on firm ground. Where it reports practice, it is
+        reporting what practitioners said in roughly 2010 to 2016.</p>
+
+        <h3 id="h-design">A book about designing that rarely tells you what to design</h3>
+        <p>The title promises design, and the book delivers the vocabulary of
+        design instead: load parameters, anomalies, consistency models, the
+        write path and the read path. That is deliberate, since the book argues
+        that the right choice depends on the situation, and it is the source of
+        its durability. But a reader looking for decision procedures, which
+        replication scheme for which workload, which isolation level for which
+        application, will find frames and rules of thumb rather than answers,
+        and will have to supply the situation themselves.</p>
+
+        <h3 id="h-omissions">What it leaves out on purpose</h3>
+        <p>The preface excludes deployment, operations, security and
+        management, and the book keeps its word. It also declines to explain
+        any consensus algorithm (Part 12) and gives query optimization and
+        storage-engine implementation only an outline. These are fair choices
+        for its scope; they matter because its reputation, as the book about
+        data systems, can lead readers to think they have covered ground they
+        have not.</p>
+      </section>
+
+      <section id="held-up">
+        <h2 id="h-held-up">What has held up</h2>
+        <p>Almost all of the conceptual apparatus. The three concerns of Part
+        1 and the habit of describing load by its parameters and latency by its
+        percentiles; the storage-engine families of Part 3, which still divide
+        the field; the compatibility rules of Part 4; the replication
+        topologies and their anomalies of Parts 5 and 6; the isolation levels
+        organized by the races they permit, Part 8's terrain, still a reliable guide to why "repeatable read" means different things in different databases; the
+        three routes to serializability; Part 10's catalogue of what a node
+        cannot know; the critique of CAP, which its own author had anticipated (Part 11's notes);
+        and the end-to-end argument applied to databases in Part 16, whose
+        request-ID pattern has become an HTTP header in draft. The book's
+        central bet, that principles outlast products, has paid: its products
+        have changed far more than its principles.</p>
+
+        <p>Its integration architecture has also largely arrived. Change data
+        capture into a log, stream processors maintaining derived views, and
+        exactly-once processing inside a framework, the subjects of Parts 14
+        and 15, became ordinary practice; Kafka shipped the transactions the
+        book described as planned (Part 14's note), and differential dataflow
+        reached production in a streaming database (Part 15's notes).</p>
+      </section>
+
+      <section id="not-held">
+        <h2 id="h-not-held">What has moved, or was wrong</h2>
+        <p>Mostly the named systems, which is what the book predicted would
+        happen. Kafka no longer runs on ZooKeeper (Part 12's note). etcd's
+        default reads are now linearizable (Part 11's note). Kubernetes added
+        the priority preemption whose absence Part 13 used to explain
+        MapReduce's design (its note). Bounded-error clocks left Google, and
+        leap seconds are being abolished (Part 10's note). MongoDB shipped
+        causal consistency soon after the book called it research (Part 11's
+        notes). PostgreSQL's serializable snapshot isolation did not become the
+        default the book thought it might (Part 9's notes). MemSQL and
+        PrestoSQL were renamed (Part 3's notes). Regulation moved from the 1995
+        Directive the book quotes to the GDPR and the EU's AI Act (Part 17's
+        notes).</p>
+
+        <p>The larger shift is the one the book could not cover: the cloud.
+        The first edition's node is a machine with local disks, and its batch
+        chapter is built on HDFS and MapReduce, whose importance it already
+        described as declining. Object storage and managed cloud services became central to many data systems after 2017, and the second edition's own description promises to explain how major
+        cloud services are designed. A reader of the first edition should
+        treat its Hadoop-era examples as history and its principles as
+        current.</p>
+
+        <p>As for outright errors, the readthrough found few in the book's
+        reasoning. Where the parts' notes correct something, it is a fact that
+        changed after publication, not one the book got wrong.</p>
+      </section>
+
+      <section id="what-for">
+        <h2 id="h-what-for">What the book is genuinely for</h2>
+        <p>It is a map of trade-offs for engineers who choose and combine data
+        systems. Its value is that after reading it you can ask a vendor the
+        right questions, recognize the anomaly behind a production bug, and
+        reason about a system you have never seen by placing it among the
+        designs you have. It is also, through its reference lists of more than
+        eight hundred entries, the best guide in one volume to the literature
+        behind modern data infrastructure, and that is the one part of the book
+        these pages do not carry. It is not a database internals text, not an
+        operations manual, not a distributed algorithms course, and not a guide
+        to any product.</p>
+      </section>
+
+      <section id="next">
+        <h2 id="h-next">Where to go next</h2>
+
+        <p><b>For the update:</b> the second edition (O'Reilly, March 2026),
+        with Chris Riccomini, which by its own description builds on the first while integrating newer technologies and trends, cloud services among them.
+        These pages follow the first; where the two differ, the second is the
+        one to trust about the present.</p>
+
+        <p><b>For distributed systems as a course:</b> Kleppmann's own
+        Cambridge lectures on distributed systems, about seven hours of video
+        and 87 pages of notes, published free in 2020
+        (<a href="https://martin.kleppmann.com/2020/11/18/distributed-systems-and-elliptic-curves.html">martin.kleppmann.com</a>),
+        which go further than chapters 8 and 9 into the algorithms the book
+        declined to detail.</p>
+
+        <p><b>For consensus itself:</b> Ongaro and Ousterhout's Raft paper,
+        "In Search of an Understandable Consensus Algorithm" (USENIX ATC 2014),
+        which the book cites and which is written to be read by
+        practitioners.</p>
+
+        <p><b>For the inside of a database:</b> Alex Petrov's <i>Database
+        Internals</i> (O'Reilly, 2019), whose two halves, storage engines and
+        distributed systems, take Parts 3, 5 and 12 down to the level of
+        implementation.</p>
+
+        <p><b>For how real systems fail:</b> Kyle Kingsbury's Jepsen analyses,
+        which the book cites throughout and which have kept testing databases'
+        claims against their behaviour under partitions and crashes.</p>
+
+        <p><b>Within this shelf:</b>
+        <a href="../operating-systems-three-easy-pieces/index.html"><i>Operating
+        Systems: Three Easy Pieces</i></a> is the single-machine foundation
+        this book assumes, with crash consistency, file systems, journalling and
+        the concurrency primitives that Parts 3, 8 and 9 take for granted, and it
+        ends, with NFS and AFS, where this book's Part II begins.</p>
+      </section>
+
+      <section id="verdict">
+        <h2 id="h-verdict">The one-paragraph verdict</h2>
+        <p><i>Designing Data-Intensive Applications</i> earned its reputation
+        by doing something rare: taking the tools engineers actually run,
+        opening them up, and showing the handful of ideas and trade-offs they
+        are all built from, with the literature to back each one. Its first
+        nine chapters are a survey that has hardly dated in principle; its last
+        three are a persuasive argument for log-based architecture that has
+        largely come true and should still be read as an argument. Its examples
+        belong to the Hadoop decade and its machines have local disks, so read
+        it for the reasoning and check its named systems against the present,
+        or read the second edition.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="17-doing-the-right-thing.html"><span class="dir">Previous</span><span class="lbl">Part 17 · Doing the right thing</span></a>
+      <a rel="next" href="glossary.html"><span class="dir">Next</span><span class="lbl">Glossary</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="index.html">Designing Data-Intensive Applications</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
