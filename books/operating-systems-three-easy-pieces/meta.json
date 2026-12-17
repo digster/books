@@ -1,0 +1,33 @@
+{
+  "slug": "operating-systems-three-easy-pieces",
+  "title": "Operating Systems: Three Easy Pieces",
+  "author": "Remzi H. Arpaci-Dusseau and Andrea C. Arpaci-Dusseau",
+  "year": 2018,
+  "edition": "Arpaci-Dusseau Books, version 1.10 (2023), the chapters as the authors serve them free online, read 2026-12-17; three files already carry a version 1.20 banner. Version 1.00 (August 2018) is the first the authors ask to be cited; drafts circulated from about 2008 and were in print by 2013",
+  "domains": [
+    "Computer systems",
+    "Operating systems"
+  ],
+  "parts": 0,
+  "parts_planned": 22,
+  "kinds": {
+    "claim": 0,
+    "mechanism": 0,
+    "terrain": 0
+  },
+  "words": 3477,
+  "reading_minutes": 20,
+  "chapters_covered": {
+    "full": 0,
+    "condensed": 0,
+    "folded": 0,
+    "read_it": 0
+  },
+  "sourcing": "text",
+  "book_still_required": "Provisional, until every part exists: the pages are planned to carry the book's machinery in full. What they cannot carry is the practice the authors treat as the real course: the homework simulators and the systems and xv6 projects.",
+  "prerequisites": [],
+  "related": [],
+  "status": "draft",
+  "published": "2026-12-17",
+  "updated": "2026-12-17"
+}
