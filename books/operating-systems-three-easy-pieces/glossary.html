@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~48 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~51 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -165,6 +165,13 @@
           before the critical section and post after. See <a
           href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-hybrid-mapping">Block, hybrid and cached FTL mapping</dt>
+          <dd>Ways to shrink a page map (1 GB per TB): map whole
+          blocks (small writes then copy), keep page-mapped log blocks
+          merged back by switch, partial or full merges, or cache only
+          the active part of the page map. See <a
+          href="18-log-structured-storage.html#h-turn-10">Part&nbsp;18</a>.</dd>
+
           <dt id="g-blocking">Blocking and non-blocking interfaces</dt>
           <dd>A blocking (synchronous) call finishes its work before
           returning; a non-blocking (asynchronous) one starts it and
@@ -212,11 +219,25 @@
           locations in the file system. See <a
           href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
 
+          <dt id="g-checkpoint-region">Checkpoint region and roll forward</dt>
+          <dd>LFS's fixed-location record of where the latest imap
+          pieces are, kept in two copies with timestamps and updated
+          about every 30 seconds; after a crash, roll forward replays
+          segments written since. See <a
+          href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
+
           <dt id="g-circular-log">Circular log and journal superblock</dt>
           <dd>Reusing journal space once transactions are
           checkpointed; a journal superblock records which
           transactions are still live. See <a
           href="17-crash-consistency.html#h-turn-4">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-cleaning">Cleaning and the segment summary block</dt>
+          <dd>LFS's garbage collection, segment by segment: each
+          segment's summary records each block's inode and offset, and
+          a block is live only if the current inode still points to
+          it. Cold segments are cleaned sooner than hot ones. See <a
+          href="18-log-structured-storage.html#h-turn-5">Part&nbsp;18</a>.</dd>
 
           <dt id="g-clock">Clock algorithm and use bit</dt>
           <dd>Corbató's approximation of LRU: pages in a circle, a
@@ -517,6 +538,24 @@
           leaves a recoverable state. See <a
           href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-flash">Flash (SLC, MLC, TLC)</dt>
+          <dd>NAND flash stores bits as trapped charge: one bit per
+          cell (SLC), two (MLC) or three (TLC), trading speed and
+          lifetime for density. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-flash-ops">Flash block and page; read, erase, program</dt>
+          <dd>Flash is read by page (tens of µs), programmed once per
+          page (hundreds of µs), and erased only a whole block at a
+          time (milliseconds), which sets every bit to 1. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-ftl">Flash translation layer (FTL)</dt>
+          <dd>The SSD's firmware that presents a disk's block
+          interface over flash, mapping logical blocks to physical
+          pages; modern FTLs are log-structured. See <a
+          href="18-log-structured-storage.html#h-ratchet-2">Part&nbsp;18</a>.</dd>
+
           <dt id="g-fork"><code>fork</code></dt>
           <dd>The Unix call that creates a process as a near copy of
           its caller. Both return from the same call; the parent
@@ -639,6 +678,12 @@
           size, owner, permissions, link count, times and where its
           blocks are. <code>stat</code> reports it. See <a
           href="15-files-and-directories.html#h-dirs">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-imap">Inode map (imap)</dt>
+          <dd>LFS's table from inode number to the disk address of the
+          newest inode, written in pieces alongside the inodes and
+          cached in memory. See <a
+          href="18-log-structured-storage.html#h-turn-3">Part&nbsp;18</a>.</dd>
 
           <dt id="g-inode-table">Inode table</dt>
           <dd>The on-disk array of inodes; an inode's number locates
@@ -766,6 +811,13 @@
           thread got there first. No lock means no deadlock; building
           one is hard (Herlihy). See <a
           href="12-concurrency-bugs-and-events.html#h-item-7">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-lfs">Log-structured file system (LFS)</dt>
+          <dd>Rosenblum and Ousterhout's file system (early 1990s)
+          that buffers all updates, metadata included, and writes them
+          as large sequential segments, never overwriting in place.
+          See <a
+          href="18-log-structured-storage.html#h-lfs">Part&nbsp;18</a>.</dd>
 
           <dt id="g-lottery">Lottery scheduling</dt>
           <dd>Proportional share by random draw: each process holds
@@ -1106,6 +1158,13 @@
           of readers can starve a writer. See <a
           href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-recursive-update">Recursive update problem</dt>
+          <dd>In a file system that never updates in place, moving an
+          inode would force its directory to change, and that
+          directory's parent, up to the root; LFS's imap avoids it,
+          since directories hold inode numbers. See <a
+          href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
+
           <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
           <dd>VMS's per-process cap on pages in memory, enforced by
           evicting the process's first-in page to a global clean
@@ -1165,6 +1224,13 @@
           the sector to rotate under the head (half a turn on
           average), and reading or writing it. See <a
           href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-lfs-segment">Segment (LFS)</dt>
+          <dd>The large chunk, a few MB, in which LFS buffers updates
+          and writes them at once. To reach a fraction F of peak
+          bandwidth it must be F/(1−F) × peak rate × positioning time.
+          Not to be confused with memory segments. See <a
+          href="18-log-structured-storage.html#h-turn-1">Part&nbsp;18</a>.</dd>
 
           <dt id="g-segment">Segment and segmentation</dt>
           <dd>A contiguous piece of an address space (code, heap,
@@ -1260,6 +1326,13 @@
           Another reason to recheck the condition in a
           <code>while</code> loop. See <a
           href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-ssd-gc">SSD garbage collection, trim and overprovisioning</dt>
+          <dd>Reclaiming blocks by copying their live pages and
+          erasing them; trim tells the device a range is no longer
+          used; spare capacity lets cleaning wait for idle time. See
+          <a
+          href="18-log-structured-storage.html#h-turn-8">Part&nbsp;18</a>.</dd>
 
           <dt id="g-sstf">SSTF and nearest-block-first</dt>
           <dd>Shortest seek time first serves the request on the
@@ -1528,6 +1601,19 @@
           region, on a 64-block disk. See <a
           href="16-vsfs-and-ffs.html#h-think">Part&nbsp;16</a>.</dd>
 
+          <dt id="g-wear-leveling">Wear leveling</dt>
+          <dd>Moving long-lived data off blocks that are rarely
+          rewritten so that every block shares the erase load and the
+          device wears evenly. See <a
+          href="18-log-structured-storage.html#h-turn-11">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-wear-out">Wear out and disturbance</dt>
+          <dd>Each program/erase cycle leaves charge behind until bits
+          cannot be read (rated about 10,000 cycles for MLC, 100,000
+          for SLC); accessing one page can also flip bits in its
+          neighbours. See <a
+          href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
           <dt id="g-wired">Wired TLB entries</dt>
           <dd>TLB slots reserved for the OS so that, for instance, the
           TLB-miss handler can never miss. See <a
@@ -1544,6 +1630,12 @@
           <dd>The set of jobs a system runs, and the assumptions a
           policy makes about them. See <a
           href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-amplification">Write amplification</dt>
+          <dd>Bytes an FTL writes to flash divided by bytes the client
+          wrote; raised by garbage collection, merges and wear
+          leveling. See <a
+          href="18-log-structured-storage.html#h-ratchet-2">Part&nbsp;18</a>.</dd>
 
           <dt id="g-write-barrier">Write barrier</dt>
           <dd>A request that guarantees every write issued before it

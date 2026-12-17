@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 18 · Log-structured storage — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 43–44 of Operating Systems: Three Easy Pieces: the log-structured file system built turn by turn (segments, how much to buffer, the inode map, the checkpoint region, cleaning, crash recovery), then flash: cells, blocks and pages, read, erase and program, wear, and the flash translation layer from direct mapping to a log-structured FTL with garbage collection, hybrid mapping, caching and wear leveling, with an FTL that runs.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 18 of 22</span><span>mechanism</span><span>covers chapters 43–44</span><span>~27 min</span>
+      </p>
+
+      <h1 id="h-title">Log-structured storage: a file system that is a log, and a drive that is one too</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 17 ended on copy-on-write: never overwrite in place, write the
+        new version elsewhere. This part takes that idea to its limit twice.
+        First comes Rosenblum and Ousterhout's log-structured file system, which
+        writes everything, data and metadata, as one sequential log. Then come
+        flash SSDs, whose physics force the same design inside the drive.
+        <em>Assumes Parts 13, 16 and 17</em>: the disk model, inodes and the
+        multi-level index, and journaling's checkpoints.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-lfs">Chapter 43: why a log</a></li>
+            <li><a href="#h-ratchet">The ratchet: building LFS</a></li>
+            <li><a href="#h-figure">Finding the newest inode</a></li>
+            <li><a href="#h-trace">The trace: reading, and deciding what is dead</a></li>
+            <li><a href="#h-flash">Chapter 44: what flash can and cannot do</a></li>
+            <li><a href="#h-ratchet-2">The ratchet: building an FTL</a></li>
+            <li><a href="#h-trace-2">The trace: a log-structured FTL, step by step</a></li>
+            <li><a href="#h-code">An FTL that runs</a></li>
+            <li><a href="#h-perf">SSDs against disks</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-lfs">Chapter 43: why a log</h3>
+
+        <p>In the early 1990s at Berkeley, John Ousterhout and his graduate
+        student Mendel Rosenblum built the <b>log-structured file system</b>,
+        LFS, from four observations. Memories were growing, so more reads would
+        hit the cache and disk traffic would be mostly writes. The gap between
+        sequential and random disk performance was widening: transfer rates rose
+        as bits were packed tighter, while seeks and rotation, limited by small
+        cheap motors, barely improved. Existing file systems did badly on common
+        workloads. FFS creating a one-block file wrote a new inode, the inode
+        bitmap, the directory's data and inode, the data block and the data
+        bitmap, six writes with short seeks between them even within one group.
+        And file systems were not RAID-aware: RAID-4 and RAID-5 turn every small
+        write into four I/Os (Part 14). A tip, "Details matter", warns that the
+        idea is simple and the working system is in the details.</p>
+
+        <p>So LFS buffers every update, metadata included, in an in-memory
+        <b>segment</b>, and when the segment is full writes it in one long
+        sequential transfer to an unused part of the disk. It never overwrites
+        anything. The crux: how to make all writes sequential. For reads that is
+        impossible, since the wanted block may be anywhere. For writes the file
+        system always chooses where they go.</p>
+
+        <h3 id="h-ratchet">The ratchet: building LFS</h3>
+
+        <p>The chapter builds LFS one problem at a time, in this order; the
+        four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Sequential is not enough: segments</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Write each block, and the inode pointing to it, at the next
+              address: data block D at A0, then its inode (whose pointer
+              <code>b[0]</code> is A0).</dd>
+              <dt>What breaks</dt>
+              <dd>Time. Write address A at time <i>T</i> and A + 1 at
+              <i>T</i> + δ, and the disk has rotated in between; the second write
+              waits almost a full rotation, <i>T</i><sub>rotation</sub> − δ.
+              Sequential addresses need contiguous writes issued together.</dd>
+              <dt>The fix</dt>
+              <dd><b>Write buffering</b>, an idea old enough that a footnote finds
+              no good citation, into <b>segments</b> of a few MB. The book's toy
+              segment holds four blocks of file <i>j</i> at A0 to A3, then
+              <i>j</i>'s inode, then one block of file <i>k</i> at A5 and
+              <i>k</i>'s inode, seven blocks in one write.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Memory, and updates that sit there until the segment
+              is written.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">How much to buffer</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segments of some size <i>D</i>.</dd>
+              <dt>What breaks</dt>
+              <dd>Each write pays a positioning cost <i>T</i><sub>position</sub>
+              before transferring at <i>R</i><sub>peak</sub>. Too small a segment
+              and positioning dominates.</dd>
+              <dt>The fix</dt>
+              <dd>Size it by amortization, as FFS sized its chunks (Part 16). The
+              effective rate is <i>D</i> / (<i>T</i><sub>position</sub> +
+              <i>D</i> / <i>R</i><sub>peak</sub>). To reach a fraction <i>F</i> of
+              peak, <i>D</i> = <i>F</i> / (1 − <i>F</i>) ×
+              <i>R</i><sub>peak</sub> × <i>T</i><sub>position</sub>. With 10 ms
+              positioning and 100 MB/s, 90% of peak needs 9 MB. The book asks about
+              95% and 99%. By this page's arithmetic they need 19 MB and 99 MB: each
+              step closer to peak costs far more buffer.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Buffer memory that grows steeply near peak, and more
+              data at risk in a crash.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Where is the inode now? The inode map</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Inodes written into segments wherever the log happens to be.</dd>
+              <dt>What breaks</dt>
+              <dd>Finding them. The old UNIX file system and FFS compute an inode's
+              address from its number, because inodes sit in fixed arrays. LFS
+              scatters them, and since it never overwrites, the newest version of an
+              inode keeps moving.</dd>
+              <dt>The fix</dt>
+              <dd>Indirection: an <b>inode map</b> (imap) from inode number to the
+              disk address of its newest version, an array of 4-byte entries. A tip
+              quotes the saying that every problem in computer science can be solved
+              by another level of indirection, which the book calls too strong:
+              most problems. It adds Wheeler's coda, "except of course for the
+              problem of too many indirections." The imap must itself be
+              persistent. Keeping it at a fixed place would mean a seek after every
+              update, so LFS writes the changed piece of the imap into the segment
+              right after the inode: D at A0, I[k] at A1, an imap chunk saying
+              <i>k</i> is at A1.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">One more lookup per inode, cheap because the imap
+              is cached.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Where is the imap? The checkpoint region</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>An imap scattered through the log in pieces.</dd>
+              <dt>What breaks</dt>
+              <dd>Starting a lookup. "In the end, there is no magic": something must
+              be at a fixed, known place.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>checkpoint region</b> (CR) at the start of the disk, holding
+              the addresses of the latest imap pieces, updated only every 30 seconds
+              or so. Reading from cold: read the CR, read and cache the whole imap,
+              then look up an inode's address and proceed as in any UNIX file system,
+              through direct and indirect pointers. In the common case LFS does the
+              same number of I/Os to read a file as FFS. <b>Directories</b> are
+              ordinary (name, inode number) lists. Creating <code>foo</code> in
+              <code>dir</code> writes, in one segment, foo's data, I[k], the
+              directory's data with (foo, <i>k</i>), the directory's inode, and an
+              imap piece with both. The imap also solves the <b>recursive update
+              problem</b>. In any file system that never updates in place, moving an
+              inode would change its directory, which would move the directory's
+              inode, and so up to the root. Because directories hold inode numbers,
+              not addresses, only the imap changes.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A CR update now and then, and, as turn 6 shows, a
+              recovery problem.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Old versions everywhere: cleaning</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A log that only grows. Overwrite block 0 of file <i>k</i> and a new
+              D0 and I[k] appear further on, leaving the old pair behind as
+              <b>garbage</b>. Append a block instead and the old inode is garbage but
+              the old D0 is still live.</dd>
+              <dt>What breaks</dt>
+              <dd>Free space. A system could keep the old versions, making it a
+              <b>versioning file system</b>, but LFS keeps only the newest and must
+              reclaim the rest. Freeing scattered blocks one by one would leave holes,
+              and LFS needs large free runs for its segments.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>cleaner</b>, a form of garbage collection, works a segment
+              at a time. It reads <i>M</i> partly used segments, writes their live
+              blocks into <i>N</i> &lt; <i>M</i> new ones, and frees the old. For
+              the <b>mechanism</b>, each segment begins with a <b>segment summary
+              block</b> recording, for every data block, its inode number <i>N</i>
+              and offset <i>T</i>. A block at address A is live if the imap's
+              newest inode <i>N</i> says block <i>T</i> is at A, and dead otherwise.
+              Version numbers short-circuit the check for truncated and deleted
+              files. The <b>policy</b>, when and which segments to clean, is
+              harder. Cleaning can run periodically, in idle time, or when the disk is
+              full. The original paper separates <b>hot</b> segments, whose blocks
+              keep being overwritten, from <b>cold</b> ones, which are mostly stable.
+              It cleans cold segments sooner and hot ones later, since waiting frees
+              more of them. Later work did better (Matthews and colleagues, 1997).</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Reading and rewriting live data. Concerns about
+              that cost, raised by Seltzer and colleagues (1995), perhaps limited
+              LFS's early impact, the book suggests.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Crashes</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segments written as a log, the CR pointing to its head and tail, and
+              each segment to the next.</dd>
+              <dt>What breaks</dt>
+              <dd>A crash while writing a segment or the CR.</dd>
+              <dt>The fix</dt>
+              <dd>Two CRs, at either end of the disk, written alternately. Each
+              update writes a header with a timestamp, the body, and a final block
+              with a timestamp, and recovery uses the newest CR whose two timestamps
+              agree. Since the CR lags by about 30 seconds, LFS then <b>rolls
+              forward</b>, a database technique: it reads the segments after the CR's
+              recorded end of log and applies any valid updates it finds (details in
+              Rosenblum's award-winning dissertation).</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Two CRs' worth of space, and possibly the last
+              seconds of updates if roll-forward cannot rebuild them.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 214" role="img" aria-labelledby="lf-title lf-desc">
+            <title id="lf-title">LFS: from the checkpoint region to the newest data</title>
+            <desc id="lf-desc">A row of blocks. The checkpoint region is at
+            address 0. Segment 1 holds data block D at A0, inode k at A1 and an imap
+            piece at A2. Segment 2, written after block 0 of file k was overwritten,
+            holds D-prime at A4, a new inode k at A5 and a new imap piece at A6. The
+            checkpoint region points to the newest imap piece, which points to the
+            new inode, which points to D-prime. The segment-1 data block and inode
+            are now dead; its summary says the block was file k, offset 0, but the
+            current inode points elsewhere.</desc>
+            <defs>
+              <marker id="lf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="155" y="58" class="fig-sub" text-anchor="middle">segment 1</text>
+            <text x="345" y="58" class="fig-sub" text-anchor="middle">segment 2</text>
+            <rect x="0" y="66" width="44" height="40" rx="3" class="fig-box-hi"/>
+            <text x="22" y="84" class="fig-label" text-anchor="middle">CR</text>
+            <rect x="80" y="66" width="50" height="40" rx="3" class="fig-box"/>
+            <text x="105" y="84" class="fig-val" text-anchor="middle">D</text>
+            <rect x="130" y="66" width="50" height="40" rx="3" class="fig-box"/>
+            <text x="155" y="84" class="fig-val" text-anchor="middle">I[k]</text>
+            <rect x="180" y="66" width="50" height="40" rx="3" class="fig-box"/>
+            <text x="205" y="84" class="fig-val" text-anchor="middle">imap</text>
+            <rect x="270" y="66" width="50" height="40" rx="3" class="fig-box-hi"/>
+            <text x="295" y="84" class="fig-val" text-anchor="middle">D′</text>
+            <rect x="320" y="66" width="50" height="40" rx="3" class="fig-box-hi"/>
+            <text x="345" y="84" class="fig-val" text-anchor="middle">I[k]′</text>
+            <rect x="370" y="66" width="50" height="40" rx="3" class="fig-box-hi"/>
+            <text x="395" y="84" class="fig-val" text-anchor="middle">imap′</text>
+            <text x="22" y="100" class="fig-sub" text-anchor="middle">0</text>
+            <text x="105" y="100" class="fig-sub" text-anchor="middle">A0</text>
+            <text x="155" y="100" class="fig-sub" text-anchor="middle">A1</text>
+            <text x="205" y="100" class="fig-sub" text-anchor="middle">A2</text>
+            <text x="295" y="100" class="fig-sub" text-anchor="middle">A4</text>
+            <text x="345" y="100" class="fig-sub" text-anchor="middle">A5</text>
+            <text x="395" y="100" class="fig-sub" text-anchor="middle">A6</text>
+
+            <path d="M 22 64 C 22 14, 395 14, 395 64" class="fig-flow" marker-end="url(#lf-ah)"/>
+            <text x="208" y="12" class="fig-sub" text-anchor="middle">CR → newest imap piece</text>
+            <path d="M 390 108 C 390 146, 352 146, 350 110" class="fig-flow" marker-end="url(#lf-ah)"/>
+            <path d="M 340 108 C 340 146, 302 146, 300 110" class="fig-flow" marker-end="url(#lf-ah)"/>
+            <text x="345" y="162" class="fig-sub" text-anchor="middle">imap′ → I[k]′ → D′</text>
+
+            <text x="155" y="150" class="fig-sub" text-anchor="middle">D and I[k]: dead</text>
+            <text x="155" y="166" class="fig-sub" text-anchor="middle">(summary: k, offset 0;</text>
+            <text x="155" y="182" class="fig-sub" text-anchor="middle">I[k]′ points to A4, not A0)</text>
+            <text x="210" y="208" class="fig-sub" text-anchor="middle">the cleaner copies live blocks out of segment 1 and frees it</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from the book's LFS
+          examples. One update, overwriting block 0 of file <i>k</i>, writes a new
+          data block, a new inode and a new imap piece together at the end of the
+          log. Lookups go from the fixed checkpoint region to the newest pieces,
+          and the old versions become garbage for the cleaner.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Reading a file, and deciding what is dead</h3>
+
+          <p>The structures and the rules are the book's. The log is this page's
+          small simulation, with addresses as in Figure 1.</p>
+
+          <ol>
+            <li><b>Segment 1.</b> File <i>k</i>'s block 0 is written: D0 at
+            <span class="val">A0</span>, then I[k] with <code>b[0]</code> = A0 at
+            A1, then an imap piece with <i>k</i> → A1 at A2. Segment 1's summary
+            records A0 as (<i>k</i>, 0).</li>
+            <li><b>Segment 2.</b> Block 0 is overwritten: D0′ at
+            <span class="val">A3</span> in the simulation (A4 in the figure, which
+            leaves room for the summary), a new I[k] pointing to it, and a new imap
+            piece with <i>k</i> → its new address. The checkpoint region now names
+            that piece.</li>
+            <li><b>Read <i>k</i>, block 0, from cold.</b> CR → newest imap piece →
+            I[k]′ → <code>b[0]</code> → D0′. Four reads, and with the imap cached,
+            two.</li>
+            <li><b>Clean segment 1.</b> The summary says the block at A0 is
+            (<i>k</i>, 0). The imap gives I[k]′, whose <code>b[0]</code> is not A0,
+            so the block is <span class="val">dead</span>. The old inode is dead
+            too, since the imap no longer points to it. With nothing live, segment 1
+            can be freed without copying anything.</li>
+            <li><b>Had the update been an append instead,</b> the new inode would
+            still point to A0 for block 0. The check would find D0 live, and the
+            cleaner would have to copy it out before freeing the segment.</li>
+          </ol>
+        </div>
+
+        <p>The summary places LFS's idea, called <b>shadow paging</b> in
+        databases and copy-on-write in file systems, at the root of later work.
+        Large writes suit disks, avoid the small-write problem on parity RAID,
+        and, recent research says, are needed for good SSD performance too.
+        NetApp's WAFL, Sun's ZFS and Linux btrfs write copy-on-write, and so do
+        flash SSDs. WAFL, a tip observes, turned this flaw into a virtue: by
+        keeping old versions as <b>snapshots</b> users could restore, it made
+        cleaning less urgent and gained a feature. The chapter ends "Over. Done.
+        Kaput. We're out. Peace!"</p>
+
+        <h3 id="h-flash">Chapter 44: what flash can and cannot do</h3>
+
+        <p><b>Solid-state storage</b> has no moving parts, and unlike DRAM it keeps
+        its contents without power. The book concerns NAND flash, invented by
+        Fujio Masuoka in the 1980s. A transistor stores bits as levels of trapped
+        charge. <b>Single-level cells</b> (SLC) hold one bit and are faster and
+        dearer. <b>Multi-level cells</b> (MLC) hold two, with four charge levels
+        for 00, 01, 10 and 11. <b>Triple-level cells</b> (TLC) hold three. A tip
+        warns about terminology: flash reuses "block" and "page" with new
+        meanings. Cells form <b>banks</b> or <b>planes</b>, accessed in two units:
+        <b>blocks</b> (erase blocks) of typically 128 or 256 KB, and
+        <b>pages</b> of a few KB, such as 4 KB, inside them.</p>
+
+        <p>Three operations. <b>Read</b> a page: tens of microseconds, wherever
+        it is, which makes flash a random-access device. <b>Erase</b> a block: set
+        every bit to 1, destroying all its pages, in a few milliseconds.
+        <b>Program</b> a page: turn some 1s to 0s, in hundreds of microseconds, and
+        only once until the block is erased again. A page goes from INVALID to
+        ERASED (by erasing its block) to VALID (by programming it). The book's
+        example has a block of four 8-bit pages holding 00011000, 11001110,
+        00000001 and 00111111. To write 00000011 into page 0, the whole block is
+        erased to 1s and page 0 programmed. Pages 1 to 3 are gone unless they were
+        copied out first. The popular press's figures (the book's Figure 44.2)
+        give reads of about 25, 50 and 75 µs for SLC, MLC and TLC, programs of
+        200–300, 600–900 and about 900–1,350 µs, and erases of 1,500–2,000,
+        about 3,000 and about 4,500 µs.</p>
+
+        <p><b>Reliability.</b> Flash has no head to crash. Its main problem is
+        <b>wear out</b>: each erase and program cycle leaves a little extra charge,
+        until 0 and 1 can no longer be told apart. Manufacturers rate MLC blocks
+        at 10,000 P/E (program/erase) cycles and SLC at 100,000. Boboila and
+        Desnoyers (2010) measured lifetimes far beyond the ratings, up to 100
+        times, by the book's reference note. There is also <b>disturbance</b>:
+        reading or programming one page can flip bits in its neighbours, giving
+        <b>read disturbs</b> and <b>program disturbs</b>.</p>
+
+        <h3 id="h-ratchet-2">The ratchet: building an FTL</h3>
+
+        <p>An SSD must look like a disk, an array of 512-byte or larger sectors,
+        built from raw flash plus some SRAM and control logic. The <b>flash
+        translation layer</b> (FTL) turns logical reads and writes into reads,
+        erases and programs of physical pages and blocks. It must be fast, which
+        means using many chips in parallel and keeping <b>write
+        amplification</b> low: bytes written to flash divided by bytes written by
+        the client. And it must be reliable, which means <b>wear leveling</b>, so
+        that all blocks wear out together, and programming pages within a block in
+        order, low to high, to limit disturbance. A tip on <b>backwards
+        compatibility</b> observes that the fixed block interface lets both sides
+        innovate, and also traps them, as ZFS showed by rethinking file systems
+        and RAID together. The chapter's FTLs, in its order, numbered on from the
+        first ratchet; the layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-7">Direct mapping</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The obvious FTL: logical page <i>N</i> is physical page
+              <i>N</i>.</dd>
+              <dt>What breaks</dt>
+              <dd>Every write must read the whole block, erase it, and program all
+              its pages back with the new one. Write amplification equals the
+              pages per block, and writes are slower than a hard disk's. Worse, a
+              frequently rewritten logical block erases the same physical block over
+              and over, wearing it out. The client's workload controls the wear.</dd>
+              <dt>The fix</dt>
+              <dd>Stop writing in place: a <b>log-structured FTL</b>. Append each
+              write to the next free page of the block being written, and record the
+              logical-to-physical mapping in a table in the SSD's memory. The table
+              is kept persistent too. The simplest way, an aside says, is mapping
+              information in each page's <b>out-of-band</b> (OOB) area, scanned at
+              start-up, which is slow on large drives. Higher-end devices use
+              logging and checkpointing.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Garbage, and a mapping table (next turns).</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-8">Garbage collection, trim and overprovisioning</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Overwrites append new versions, leaving old pages VALID but dead.</dd>
+              <dt>What breaks</dt>
+              <dd>Space runs out, and reclaiming it costs writes.</dd>
+              <dt>The fix</dt>
+              <dd><b>Garbage collection</b>: pick a block with dead pages, copy its
+              live pages to the end of the log, erase it. Each block records which
+              logical blocks its pages hold, and the mapping table says which are
+              still current. The best victim is a block with no live pages at all,
+              erased without copying. An aside introduces <b>trim</b>, a new
+              interface operation telling the device that an address range has been
+              deleted. That is useless to a disk with fixed mappings and valuable to
+              an FTL, a case of implementation shaping interface. And many drives
+              <b>overprovision</b>, holding spare flash so cleaning can wait for
+              idle time and use spare internal bandwidth.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Write amplification from copying live data, and
+              capacity spent on spare flash.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-9">The mapping table is too big: block mapping</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>One 4-byte entry per 4 KB page: on a 1 TB SSD, 1 GB of memory for
+              the table alone.</dd>
+              <dt>What breaks</dt>
+              <dd>Memory, which makes a pure page-level FTL impractical.</dd>
+              <dt>The fix</dt>
+              <dd>Map whole blocks, cutting the table by the ratio of block size to
+              page size, like bigger pages in virtual memory. A logical address
+              splits into a chunk number and an offset. With four pages per block,
+              logical blocks 2000–2003 are chunk 500, offsets 0–3, and the table
+              says chunk 500 is at physical page 4. A read of 2002 looks up 500,
+              finds 4, adds 2, and reads page 6.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Small writes. Rewriting 2002 alone means reading 2000,
+              2001 and 2003 and writing all four to a new block (at page 8), then
+              erasing the old one. Real blocks are 256 KB or more, so such writes
+              are common.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-10">Hybrid mapping, and caching</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A choice between a huge page map and costly small writes.</dd>
+              <dt>What breaks</dt>
+              <dd>Neither extreme works for a general drive.</dd>
+              <dt>The fix</dt>
+              <dd><b>Hybrid mapping</b> (from Kim and colleagues, 2002). A few erased
+              <b>log blocks</b> take all writes and are page-mapped in a small
+              <b>log table</b>. Everything else is block-mapped in a <b>data
+              table</b>, and a lookup tries the log table first. Log blocks are
+              periodically converted back to block mappings by a merge. In a
+              <b>switch merge</b>, the best case, the client has rewritten all of
+              1000–1003 in order into log block 0. Block 0 simply becomes chunk
+              250's data block, and the old block 2 is erased to serve as a log
+              block. In a <b>partial merge</b> only 1000 and 1001 were rewritten, so
+              1002 and 1003 must be copied in first. In a <b>full merge</b> a log
+              block holds logical blocks 0, 4, 8 and 12. The FTL must assemble four
+              complete data blocks, reading 1–3, 5–7, 9–11 and 13–15 from elsewhere,
+              before freeing the log block, and frequent full merges hurt badly
+              (Gupta and colleagues, 2009). The simpler alternative from that same
+              paper is <b>page mapping plus caching</b>: keep only the active part
+              of the page map in memory (DFTL). With locality it works well. Without
+              it, each access may first need a flash read for the mapping, plus a
+              write to evict a dirty one.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Merges (this page counts 2 copies for the partial
+              merge and 12 for the full one), or extra flash I/O when the cached
+              map misses.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-11">Wear leveling</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A log that spreads writes, and garbage collection that recycles
+              blocks.</dd>
+              <dt>What breaks</dt>
+              <dd>A block full of long-lived data is never overwritten, so it is
+              never cleaned and never takes its share of erases, while other blocks
+              wear faster.</dd>
+              <dt>The fix</dt>
+              <dd>Periodically move the live data out of such blocks so they rejoin
+              the pool.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">More write amplification, spent on making every block
+              wear at roughly the same rate.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">A log-structured FTL, step by step</h3>
+
+          <p>The device and the writes are the book's: 16 KB blocks of four 4 KB
+          pages, three blocks, everything INVALID at the start. The run is the
+          code below, and it reproduces the book's states exactly.</p>
+
+          <ol>
+            <li><b>Write(100) = a1.</b> Block 0 is not erased, so it is erased
+            (EEEE), and a1 is programmed into page 0. The table records
+            <span class="val">100 → 0</span>.</li>
+            <li><b>Write 101, 2000, 2001</b> (a2, b1, b2) into pages 1, 2, 3. Table:
+            101 → 1, 2000 → 2, 2001 → 3; block 0 is VVVV.</li>
+            <li><b>Overwrite 100 and 101</b> with c1 and c2. Block 1 is erased and
+            they go to pages 4 and 5. The table now says
+            <span class="val">100 → 4, 101 → 5</span>. Pages 0 and 1 still read
+            VALID but are dead. States: VVVV VVEE iiii.</li>
+            <li><b>Collect block 0.</b> The table shows pages 2 and 3 still
+            current (2000 and 2001), so they are copied to the end of the log,
+            pages 6 and 7, and block 0 is erased. Table:
+            <span class="val">2000 → 6, 2001 → 7</span>. States: EEEE VVVV
+            iiii.</li>
+            <li><b>The bill.</b> The client wrote 6 pages. The flash programmed
+            <span class="val">8</span>, 6 plus 2 copied by the collector, so write
+            amplification is <span class="val">1.33</span>, with 3 erases. A
+            direct-mapped FTL, on this page's count, would have programmed 24
+            pages and erased 6 times for the same six writes, amplification 4.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-code">An FTL that runs</h3>
+
+        <p>The log-structured FTL, reimplemented for this page in Python:
+        append in page order, map, read through the map, and collect a block by
+        copying its live pages.</p>
+
+<pre><code class="language-python">PAGES_PER_BLOCK = <span class="n">4</span>
+
+<span class="k">class</span> LogFTL:
+    <span class="s">"""A page-mapped, log-structured FTL: append writes, map, garbage-collect."""</span>
+    <span class="k">def</span> __init__(self, nblocks):
+        self.state = [<span class="s">"i"</span>] * (nblocks * PAGES_PER_BLOCK)   <span class="c"># i(nvalid) E(rased) V(alid)</span>
+        self.data, self.map, self.next = {}, {}, <span class="k">None</span>
+        self.programs = self.erases = <span class="n">0</span>
+    <span class="k">def</span> _erase(self, blk):
+        <span class="k">for</span> p <span class="k">in</span> range(blk * PAGES_PER_BLOCK, (blk + <span class="n">1</span>) * PAGES_PER_BLOCK):
+            self.state[p] = <span class="s">"E"</span>; self.data.pop(p, <span class="k">None</span>)
+        self.erases += <span class="n">1</span>
+    <span class="k">def</span> _free_page(self):
+        <span class="k">if</span> self.next <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> self.next % PAGES_PER_BLOCK == <span class="n">0</span> <span class="k">and</span> self.state[self.next] != <span class="s">"E"</span>:
+            blk = <span class="n">0</span> <span class="k">if</span> self.next <span class="k">is</span> <span class="k">None</span> <span class="k">else</span> self.next // PAGES_PER_BLOCK
+            self._erase(blk); self.next = blk * PAGES_PER_BLOCK
+        p = self.next; self.next = (p + <span class="n">1</span>) % len(self.state)
+        <span class="k">return</span> p
+    <span class="k">def</span> write(self, lba, contents):
+        p = self._free_page()
+<span class="hl">        self.data[p], self.state[p] = contents, <span class="s">"V"</span>        <span class="c"># program the next page in order</span></span>
+<span class="hl">        self.map[lba] = p; self.programs += <span class="n">1</span></span>
+    <span class="k">def</span> read(self, lba):
+        <span class="k">return</span> self.data[self.map[lba]]
+    <span class="k">def</span> gc(self, blk):
+        <span class="s">"""Copy live pages out of blk, then erase it."""</span>
+        pages = range(blk * PAGES_PER_BLOCK, (blk + <span class="n">1</span>) * PAGES_PER_BLOCK)
+        live = [(lba, p) <span class="k">for</span> lba, p <span class="k">in</span> self.map.items() <span class="k">if</span> p <span class="k">in</span> pages]
+        <span class="k">for</span> lba, p <span class="k">in</span> sorted(live, key=<span class="k">lambda</span> x: x[<span class="n">1</span>]):
+            self.write(lba, self.data[p])
+        self._erase(blk)
+
+ftl = LogFTL(<span class="n">3</span>)
+<span class="k">for</span> lba, c <span class="k">in</span> [(<span class="n">100</span>, <span class="s">"a1"</span>), (<span class="n">101</span>, <span class="s">"a2"</span>), (<span class="n">2000</span>, <span class="s">"b1"</span>), (<span class="n">2001</span>, <span class="s">"b2"</span>), (<span class="n">100</span>, <span class="s">"c1"</span>), (<span class="n">101</span>, <span class="s">"c2"</span>)]:
+    ftl.write(lba, c)
+print(<span class="s">"before GC:"</span>, ftl.map, <span class="s">"pages"</span>, <span class="s">""</span>.join(ftl.state))
+ftl.gc(<span class="n">0</span>)
+print(<span class="s">"after GC: "</span>, ftl.map, <span class="s">"pages"</span>, <span class="s">""</span>.join(ftl.state))
+print(<span class="s">"reads:"</span>, ftl.read(<span class="n">100</span>), ftl.read(<span class="n">2001</span>), <span class="s">"| client writes 6, pages programmed"</span>, ftl.programs,
+      <span class="s">"-&gt; write amplification"</span>, round(ftl.programs / <span class="n">6</span>, <span class="n">2</span>), <span class="s">"| erases"</span>, ftl.erases)
+</code></pre>
+
+        <p>Run, it printed the table <code>{100: 4, 101: 5, 2000: 2, 2001: 3}</code>
+        and pages <code>VVVVVVEEiiii</code> before collection;
+        <code>{100: 4, 101: 5, 2000: 6, 2001: 7}</code> and
+        <code>EEEEVVVViiii</code> after it; reads of c1 and b2; and 8 pages
+        programmed for 6 written, amplification 1.33, 3 erases.</p>
+
+        <h3 id="h-perf">SSDs against disks</h3>
+
+        <p>The book's comparison (Figure 44.4) uses three SSDs and one high-end
+        disk, the Seagate Savvio 15K.3. Random reads run at 103, 84 and 39 MB/s
+        on the Samsung 840 Pro, Seagate 600 and Intel 335, and random writes at
+        287, 252 and 222. Sequential reads are 421, 424 and 344, and sequential
+        writes 384, 374 and 354. The disk does 2 MB/s random (rounded up) and 223
+        sequential either way. So random I/O is where SSDs win, by about 50 times
+        on reads. Sequential I/O is much closer, and a disk is still fine if that
+        is all you need. SSD random <em>writes</em> beat random reads because the
+        log-structured FTL turns them into sequential ones. And because SSDs
+        still favour sequential access, much of the disk-era file-system design
+        still applies.</p>
+
+        <p>Cost decides the rest. Pricing on Amazon in February 2015, one author
+        found an SSD at about $150 for 250 GB, 60 cents per GB, and a disk at
+        about $50 for 1 TB, 5 cents per GB, a gap of more than 10 times. So
+        performance-critical storage goes on SSDs and bulk data centres on disks,
+        or a hybrid keeps hot data on SSDs and cold data on disks: "As long as the
+        price gap exists, hard drives are here to stay." The summary points onward,
+        to papers on device behaviour and FTLs and to the authors' "unwritten
+        contract" of SSDs. It recommends the popular press too, for instance on
+        Samsung mixing SLC and TLC cells in one drive. It ends on the iceberg of
+        research still to learn, warning that icebergs "can sink even the mightiest
+        of ships".</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each log-structured technique, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Technique</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">LFS segments</th><td class="currency">buffer memory: 9 MB for 90% of peak, 99 MB for 99%</td><td>Write-dominated workloads; parity RAID</td></tr>
+              <tr><th scope="row">Inode map</th><td class="currency">one indirection, cached</td><td>Always, in a no-overwrite design</td></tr>
+              <tr><th scope="row">Checkpoint region</th><td class="currency">two fixed regions; ~30 s of lag</td><td>Always; roll forward to close the gap</td></tr>
+              <tr><th scope="row">Cleaning</th><td class="currency">reading and rewriting live blocks</td><td>Unavoidable; time it for cold segments</td></tr>
+              <tr><th scope="row">Direct-mapped FTL</th><td class="currency">amplification = pages per block; wear on hot blocks</td><td>Never</td></tr>
+              <tr><th scope="row">Log-structured FTL</th><td class="currency">garbage collection; a mapping table</td><td>Every modern SSD</td></tr>
+              <tr><th scope="row">Page-level map</th><td class="currency">memory: 1 GB per TB</td><td>If memory allows, or with caching</td></tr>
+              <tr><th scope="row">Block-level map</th><td class="currency">copying on small writes</td><td>Large, aligned writes</td></tr>
+              <tr><th scope="row">Hybrid map</th><td class="currency">merges: switch free, partial and full costly</td><td>Workloads that rewrite whole blocks</td></tr>
+              <tr><th scope="row">Overprovisioning</th><td class="currency">capacity</td><td>To push cleaning into idle time</td></tr>
+              <tr><th scope="row">Wear leveling</th><td class="currency">extra writes moving cold data</td><td>Always: lifetime depends on it</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two chapters are one design seen from two sides. LFS chose to
+        write sequentially because disks reward it. Flash has no choice, because
+        a page cannot be rewritten in place. Both then pay the same price: a map
+        from names to current locations, and a cleaner that reclaims what the
+        log leaves behind.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Both chapters escalate briskly, each section a new problem and its fix.
+        The LFS chapter is the book's most playful: "the devil is in the details",
+        the clever reader ("that's you, right?"), indirection "too strong of a
+        comment", and its sign-off. The SSD chapter is more of a briefing on a new
+        technology. It has many small state diagrams of pages marked i, E and V,
+        and closes with a list of key terms, a crux that asks whether technology
+        will "ever cease? Or cease to amaze?", and the iceberg.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The LFS and FTL mechanisms are established by worked examples. This
+        page reran them, and the FTL's states reproduce exactly. The buffering and
+        mapping-table arithmetic is exact. LFS's motivating trends rest on
+        Patterson's 1998 survey; its cleaning costs are left to cited papers and
+        the dispute between them. The flash latencies come from the popular press
+        and the SSD figures from online reviews, both explicitly approximate and
+        dated. The prices are one author's 2015 Amazon search. That lifetimes
+        exceed ratings rests on one cited measurement study.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>LFS on flash, in production.</b> The chapter suggests that LFS-style
+        file systems may suit flash. Samsung engineers built one: F2FS, the
+        flash-friendly file system, in Linux since kernel 3.8 according to their
+        <a href="https://web.stanford.edu/class/cs240/readings/f2fs.pdf">FAST
+        2015 paper</a>. Its <a href="https://www.kernel.org/doc/html/v5.9/filesystems/f2fs.html">kernel
+        documentation</a> describes it as based on LFS. It names its targets as the
+        two problems this part covers, the "wandering tree" (the recursive update
+        problem) and high cleaning overhead.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>LFS writes everything into large sequential segments. An inode map,
+        found through a checkpoint region, locates the newest inodes, and the
+        recursive update problem never arises. A cleaner uses segment summaries
+        and the imap to tell live blocks from dead. Flash reads pages, programs
+        each page once, erases whole blocks, and wears out. So an SSD's FTL is
+        log-structured: a mapping table (page, block, hybrid or cached), garbage
+        collection, trim, overprovisioning and wear leveling, all measured in
+        write amplification. Part 19 asks what happens when the storage
+        underneath silently returns the wrong data.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="17-crash-consistency.html"><span class="dir">Previous</span><span class="lbl">Part 17 · Crash consistency</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
