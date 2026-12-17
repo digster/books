@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~55 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~57 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -79,6 +79,12 @@
           flushed. x86's version is the PCID. See <a
           href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-afs">AFS (Andrew File System); Venus and Vice</dt>
+          <dd>Carnegie-Mellon's distributed file system
+          (Satyanarayanan, 1980s), built for scale; Venus is its
+          client side and Vice its servers. See <a
+          href="21-nfs-and-afs.html#h-afs">Part&nbsp;21</a>.</dd>
+
           <dt id="g-allotment">Allotment</dt>
           <dd>How long a job may run at one MLFQ priority level before
           it is demoted. Under the final Rule 4 it is counted
@@ -126,6 +132,13 @@
           protected, so another thread runs in between. Fixed with a
           lock around the region. See <a
           href="12-concurrency-bugs-and-events.html#h-item-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-attribute-cache">Attribute cache</dt>
+          <dd>NFS clients trust cached file attributes for a few
+          seconds (3 in the book) instead of sending GETATTR before
+          every use, at the price of sometimes reading stale data. See
+          <a
+          href="21-nfs-and-afs.html#h-turn-5">Part&nbsp;21</a>.</dd>
 
           <dt id="g-amat">Average memory access time (AMAT)</dt>
           <dd>T<sub>M</sub> + P<sub>miss</sub> × T<sub>D</sub>: memory
@@ -232,6 +245,19 @@
           memory consistent, done by hardware, for instance by bus
           snooping. See <a
           href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-cache-consistency">Cache consistency: update visibility and stale caches</dt>
+          <dd>With several client caches, when do one client's writes
+          reach the server and others, and when do others stop using
+          an old copy? NFS answers with flush-on-close and validation;
+          AFS with whole-file caching and callbacks. See <a
+          href="21-nfs-and-afs.html#h-turn-4">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-callback">Callback</dt>
+          <dd>An AFS server's promise to tell a client when a file it
+          caches changes, so the client need not ask; the server
+          breaks callbacks when a changed file is closed. See <a
+          href="21-nfs-and-afs.html#h-turn-8">Part&nbsp;21</a>.</dd>
 
           <dt id="g-checkpoint">Checkpoint</dt>
           <dd>Writing a committed transaction's blocks to their final
@@ -602,6 +628,18 @@
           See <a
           href="15-files-and-directories.html#h-turn-1">Part&nbsp;15</a>.</dd>
 
+          <dt id="g-file-handle">File handle</dt>
+          <dd>NFS's name for a file in requests: volume identifier,
+          inode number and generation number, the last changed on
+          inode reuse so stale handles fail. See <a
+          href="21-nfs-and-afs.html#h-turn-2">Part&nbsp;21</a>.</dd>
+
+          <dt id="g-fid">File identifier (FID)</dt>
+          <dd>AFS's file name in the protocol: volume, file and a
+          uniquifier, letting clients walk paths themselves instead of
+          the server. See <a
+          href="21-nfs-and-afs.html#h-turn-8">Part&nbsp;21</a>.</dd>
+
           <dt id="g-file-system">File system</dt>
           <dd>The part of the OS that stores files on persistent
           devices, deciding where data goes, recording it in its
@@ -626,6 +664,12 @@
           interface over flash, mapping logical blocks to physical
           pages; modern FTLs are log-structured. See <a
           href="18-log-structured-storage.html#h-ratchet-2">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-flush-on-close">Flush-on-close (close-to-open)</dt>
+          <dd>An NFS client sends a file's dirty data to the server
+          when the file is closed, so a later open on another client
+          sees it. See <a
+          href="21-nfs-and-afs.html#h-turn-4">Part&nbsp;21</a>.</dd>
 
           <dt id="g-fork"><code>fork</code></dt>
           <dd>The Unix call that creates a process as a near copy of
@@ -707,6 +751,12 @@
           variables, managed automatically by the compiler. See <a
           href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-heartbeat">Heartbeat</dt>
+          <dd>A periodic message by which clients check that a server
+          is alive, one way for AFS clients to learn of a server crash
+          and stop trusting their caches. See <a
+          href="21-nfs-and-afs.html#h-turn-10">Part&nbsp;21</a>.</dd>
+
           <dt id="g-watermarks">High and low watermarks; swap daemon</dt>
           <dd>Thresholds of free memory: below the low one, a
           background thread (the swap or page daemon) evicts until
@@ -738,6 +788,13 @@
           <code>out</code>, or ordinary loads and stores to addresses
           the hardware routes to the device. See <a
           href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-idempotent">Idempotent operation</dt>
+          <dd>One whose effect is the same done once or many times,
+          such as NFS's READ and WRITE at an explicit offset; it lets
+          a client retry after any kind of failure. MKDIR is not. See
+          <a
+          href="21-nfs-and-afs.html#h-turn-3">Part&nbsp;21</a>.</dd>
 
           <dt id="g-bitmap">Inode and data bitmaps</dt>
           <dd>One bit per inode or data block, 0 free and 1 allocated,
@@ -834,6 +891,12 @@
           seek between them (4 MB at 40 MB/s and 10 ms gives about 91%
           of peak). See <a
           href="16-vsfs-and-ffs.html#h-turn-4">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-last-writer-wins">Last writer (closer) wins</dt>
+          <dd>When two AFS clients write the same file, whichever
+          closes last stores its whole version; the other's changes
+          are lost entire, never mixed. See <a
+          href="21-nfs-and-afs.html#h-turn-9">Part&nbsp;21</a>.</dd>
 
           <dt id="g-latent-sector-error">Latent sector error</dt>
           <dd>A single block that cannot be read on an otherwise
@@ -1027,6 +1090,12 @@
           <dd>The guarantee that only one thread at a time executes a
           critical section. See <a
           href="09-threads-and-races.html#h-terms">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-nfs">NFS (Network File System)</dt>
+          <dd>Sun's distributed file system, defined as an open
+          protocol; NFSv2's single goal was simple and fast recovery
+          from server crashes. See <a
+          href="21-nfs-and-afs.html#h-nfs">Part&nbsp;21</a>.</dd>
 
           <dt id="g-nice">Nice value</dt>
           <dd>A Unix priority hint from −20 to +19; CFS turns it into
@@ -1450,6 +1519,13 @@
           requests. See <a
           href="13-devices-and-disks.html#h-turn-5">Part&nbsp;13</a>.</dd>
 
+          <dt id="g-stateless">Stateless protocol</dt>
+          <dd>A protocol in which the server keeps nothing about
+          clients and every request carries all it needs, so a
+          rebooted server just carries on and clients at worst retry.
+          See <a
+          href="21-nfs-and-afs.html#h-turn-1">Part&nbsp;21</a>.</dd>
+
           <dt id="g-static-reloc">Static relocation</dt>
           <dd>Rewriting a program's addresses in software, by the
           loader, before it runs. It gives no protection and makes
@@ -1692,6 +1768,12 @@
           fastest. See <a
           href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
 
+          <dt id="g-vfs">VFS and vnodes</dt>
+          <dd>Sun's interface (Kleiman, 1986) letting many file
+          systems plug into one kernel: whole-file-system operations
+          in the VFS layer, per-file operations on vnodes. See <a
+          href="21-nfs-and-afs.html#h-turn-6">Part&nbsp;21</a>.</dd>
+
           <dt id="g-virtual-address">Virtual and physical address</dt>
           <dd>The address a program uses, and the one the hardware
           sends to memory after translation. Every address a user
@@ -1742,6 +1824,12 @@
           for SLC); accessing one page can also flip bits in its
           neighbours. See <a
           href="18-log-structured-storage.html#h-flash">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-whole-file-caching">Whole-file caching</dt>
+          <dd>AFS fetches an entire file to the client's local disk on
+          open, serves reads and writes locally, and stores the whole
+          file back on close if changed. See <a
+          href="21-nfs-and-afs.html#h-turn-7">Part&nbsp;21</a>.</dd>
 
           <dt id="g-wired">Wired TLB entries</dt>
           <dd>TLB slots reserved for the OS so that, for instance, the
