@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 10 · The trouble with distributed systems — Designing Data-Intensive Applications</title>
+  <meta name="description" content="Chapter 8 of Designing Data-Intensive Applications: why a node in a distributed system cannot trust the network, its clock or its own continuity, walked through a lease that corrupts a file and the fencing token that stops it.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 10 of 17</span><span>claim</span><span>covers chapter 8</span><span>~60 min</span>
+      </p>
+
+      <h1 id="h-title">What a node cannot know: networks, clocks and pauses</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 5 to 9 met faults one at a time: a leader that dies, a
+        replica that lags, two transactions that race. This part covers
+        chapter 8, which stops being hopeful and asks what can go wrong
+        between machines at all. It is the problem statement that Parts 11
+        and 12 answer. It leans on failover and split brain from
+        <a href="05-leaders-and-followers.html">Part 5</a>, last write wins and
+        quorums from <a href="06-multi-leader-and-leaderless.html">Part 6</a>,
+        and snapshot isolation from
+        <a href="08-acid-and-weak-isolation.html">Part 8</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dark">The darkest assumption</a></li>
+            <li><a href="#h-hpc">Supercomputers, clouds, and choosing to tolerate</a></li>
+            <li><a href="#h-joints">The joint map: three things a node cannot trust</a></li>
+            <li><a href="#h-net">Joint 1 at length: the network</a></li>
+            <li><a href="#h-clocks">Joint 2 at length: clocks</a></li>
+            <li><a href="#h-pauses">Joint 3 at length: process pauses</a></li>
+            <li><a href="#h-truth">What a node can know</a></li>
+            <li><a href="#h-walk">The case walked: a lease, joint by joint</a></li>
+            <li><a href="#h-contrast">The contrast: one computer, no network</a></li>
+            <li><a href="#h-byz">Liars, and smaller lies</a></li>
+            <li><a href="#h-models">System models, safety and liveness</a></li>
+            <li><a href="#h-close">How the chapter closes</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dark">The darkest assumption</h3>
+
+        <p>The chapter opens with an epigraph from Kyle Kingsbury's 2013 piece
+        "Carly Rae Jepsen and the Perils of Network Partitions", four lines
+        that recast a pop song as a database which takes your data and,
+        maybe, stores it. The joke sets the tone. Earlier chapters
+        handled failover, replication lag and races, and the book now says
+        they were too optimistic. Now it expects every fault that can happen to happen, with one exception, kept in a footnote: nodes may fail but do not lie. Experienced operators, it adds, will agree that
+        this is a fair assumption, and will tell stories to prove it.</p>
+
+        <p>The contrast it starts from is the single computer. A program on
+        one machine behaves predictably: the same operation on working
+        hardware gives the same result. When the hardware does go wrong, as
+        with corrupted memory or a loose connector, the usual outcome is a
+        total failure, a kernel panic or a machine that will not start, not
+        a subtly wrong answer. That is deliberate. Computers are designed to
+        crash rather than compute incorrectly, because wrong results are so
+        hard to handle, and so they present an idealized model in which
+        instructions always do the same thing and stored data stays put. The
+        book traces that goal back to the first digital computer. A
+        computer that seems to be "having a bad day" is, in the book's view,
+        almost always running bad software.</p>
+
+        <p>Several computers joined by a network have no such idealization
+        to hide behind. The physical world leaks through, and the book
+        illustrates how widely with a list from Coda Hale's 2010 post on
+        partition tolerance: long network partitions inside one data
+        centre, failed power distribution units, failed switches, whole
+        racks accidentally power-cycled, a data centre's whole backbone
+        down, a data centre's whole power down, and a hypoglycemic driver
+        who crashed his Ford pickup into a data centre's air-conditioning
+        plant. Hale added that he was not even an operations engineer.</p>
+
+        <p>The name for what results is <b>partial failure</b>: some parts
+        of the system are broken in unpredictable ways while others work.
+        Partial failures are nondeterministic. An operation that involves
+        several nodes and the network may succeed one time and fail the
+        next, and since the time a message takes to arrive is itself
+        unpredictable, you may not even learn whether it succeeded. That
+        combination, the book says, is what makes distributed systems hard.</p>
+
+        <h3 id="h-hpc">Supercomputers, clouds, and choosing to tolerate</h3>
+
+        <p>The book places the systems it cares about by contrast with
+        high-performance computing. At one extreme sit supercomputers,
+        thousands of CPUs running weather forecasts or simulations of
+        molecules; at the other, cloud computing, a loose term it associates
+        with shared multi-tenant data centres, commodity machines on IP
+        networks (usually Ethernet), capacity on demand and metered billing;
+        company data centres fall in between. A supercomputer handles a
+        failed node by not handling it. The job saves checkpoints to durable
+        storage from time to time, and when a node dies everything halts,
+        the node is fixed, and the job resumes from the last checkpoint.
+        Partial failure is escalated into total failure, so the machine
+        behaves like one big computer that has panicked, not like a
+        distributed system.</p>
+
+        <p>Internet services cannot do that, for reasons the book gives in a
+        list of six, compressed here. They serve people at every hour, so
+        taking the whole cluster down for a repair is not an option, while a
+        batch simulation can simply be rerun. Their nodes are commodity
+        machines, cheaper for the performance and more failure-prone than a
+        supercomputer's specialized parts, which talk over RDMA and shared
+        memory. Their networks are IP and Ethernet in Clos topologies built
+        for bisection bandwidth, not the meshes and toruses tuned to a
+        supercomputer's known traffic. At their size something is always
+        broken, so a system that gives up on any fault spends its life
+        recovering. Tolerating failed nodes is also what lets operators
+        upgrade one node at a time or swap out a sluggish virtual machine.
+        And spreading data across the world, to be near users, puts the
+        internet, slower and flakier than a local network, between the
+        parts.</p>
+
+        <p>Hence the task: make a dependable whole out of undependable parts.
+        That is not wishful thinking, the book argues, since computing has
+        done it for a long time; its reference is John von Neumann's 1956
+        paper on reliable organisms from unreliable components.
+        Error-correcting codes recover data from a channel that flips the
+        occasional bit. TCP builds ordered, complete, duplicate-free
+        delivery on top of IP, which promises none of that. Each has a
+        ceiling: no code rescues a signal buried in interference, and TCP
+        can hide loss and reordering but not delay. The layer is still worth
+        having, because the faults it leaves are easier to think about. The
+        same holds for a cluster of three: one part will fail eventually,
+        the software's reaction must be designed, and the book wants faults,
+        improbable ones included, injected deliberately in testing. Its
+        motto for the attitude is "suspicion, pessimism, and paranoia pay
+        off".</p>
+
+        <h3 id="h-joints">The joint map: three things a node cannot trust</h3>
+
+        <p>The chapter's claim is stated in its summary. Partial failure is
+        "the defining characteristic of distributed systems", and it reaches
+        a node through three problems, which the summary lists in this
+        order and which are also the chapter's first three sections, in the
+        same order. They are the joints here, under the book's own headings;
+        the numbering is this page's.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">Unreliable networks</span>
+            <p>A packet may be lost or delayed without limit, and so may the
+            reply. When no reply comes, the sender cannot tell whether its
+            message arrived.</p>
+          </li>
+          <li id="j2">
+            <span class="joint-name">Unreliable clocks</span>
+            <p>A node's clock may be far out of step with the others despite
+            synchronization, may jump forward or back, and seldom reports
+            how wrong it might be.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">Process pauses</span>
+            <p>A process may stop for a long time at any point in its code,
+            be declared dead by the others, and resume without knowing it
+            was ever stopped.</p>
+          </li>
+        </ol>
+
+        <p>The conclusion the book draws from them is that no node can know
+        anything for certain. It can only guess, from the messages it does
+        or does not receive, so important decisions must be taken by a
+        quorum, and algorithms must be designed and proved against an
+        explicit model of which faults can occur. The book does not say
+        whether the three joints are conjunctive or disjunctive. On this
+        page's reading they are <b>disjunctive</b>: any one of them, alone,
+        is enough to make a node act on a false belief, and the chapter's own
+        examples show each doing so alone. A one-way network fault gets a
+        healthy node declared dead with no pause and no clock involved; a
+        garbage-collection pause does the same on a perfect network; and
+        clock skew silently discards writes with neither.</p>
+
+        <p>Which joint carries the argument is this page's judgment, not the
+        book's: <b>the first</b>. The other two do most of their damage
+        through it. A pause becomes dangerous because the other nodes,
+        hearing only silence, cannot tell a sleeping node from a dead one.
+        Clocks are usually corrected over the network, so how closely they agree is capped by the very delays of joint 1.
+        Take the unreliable network away and a pause is merely a delay, and
+        a bad clock a local bug. The contrast case below runs exactly that
+        removal.</p>
+
+        <h3 id="h-net">Joint 1 at length: the network</h3>
+
+        <p>The systems in this book are shared-nothing: every machine keeps its own memory and disks, and the network is the only way one reaches another. That design dominates internet services because it needs no
+        special hardware, can use commodity cloud machines, and can be made
+        reliable through redundancy across distant data centres. The
+        internet and most data-centre networks are <b>asynchronous packet
+        networks</b>: a node can send a packet to another, and the network
+        promises nothing about when it arrives, or whether.</p>
+
+        <p>When a request goes unanswered, the book's Figure 8-1 and the list
+        around it give six explanations. Perhaps the request never arrived:
+        a cable was pulled. Perhaps it is still on its way, stuck behind an
+        overloaded network or receiver. Perhaps the receiver is gone,
+        crashed or switched off, or only frozen for a while, by a long
+        garbage collection, say, and will wake. Or perhaps the receiver did
+        the work and its answer was lost, to a misconfigured switch, or is
+        merely late. From the sender's side the six look identical: no
+        answer yet. Asking whether the packet arrived does not help, since
+        the answer would need the same network. So senders use a
+        <b>timeout</b> and give up after a while, still ignorant of whether
+        the request was carried out, and a request lingering in some queue
+        may even arrive after the sender stopped waiting.</p>
+
+        <p>Decades of networking have not made this go away. The book cites
+        a study by Leners, Gupta, Aguilera and Walfish (EuroSys 2015) that
+        found about <b>12 network faults a month</b> in a medium-sized data
+        centre, half cutting off a single machine and half a whole rack.
+        Another, by Gill, Jain and Nagappan (SIGCOMM 2011), tracked failures of load balancers and of switches at the top of
+        racks and in the aggregation layer, and found that duplicating
+        network gear buys less than expected, because misconfiguration and
+        other human error, a leading cause of outages, defeat the
+        redundancy. Public
+        clouds such as EC2 are known for frequent brief glitches; private
+        networks can be calmer, but no one is immune. In GitHub's account of
+        an outage in December 2012, a problem during a switch software
+        upgrade set off a topology reconfiguration that delayed packets for
+        more than a minute. Sharks have bitten undersea cables, as Google
+        confirmed in 2014. And a network card on Linux was reported dropping
+        every incoming packet while sending outgoing ones perfectly, so a
+        link that works one way proves nothing about the other.</p>
+
+        <p>A part of the network cut off from the rest is often called a
+        <b>network partition</b> or netsplit. The book prefers "network
+        fault", to avoid a clash with the partitions of a dataset in
+        <a href="07-partitioning-and-sharding.html">Part 7</a>. However rare
+        such faults are where you run, software must handle them, because
+        untested handling can do anything: the book cites a cluster that
+        deadlocked and stayed unable to serve requests after the network
+        healed, from Kingsbury's 2014 tests of Elasticsearch, and a failure
+        mode that could delete all the data, from Salvatore Sanfilippo's
+        2014 discussion of Redis Sentinel. Handling need not mean tolerating.
+        Where the network is normally reliable, showing users an error while
+        it is not is a fair choice, provided you know how the software
+        reacts and that it recovers. Deliberately injecting network faults
+        to find out, in the manner of Netflix's Chaos Monkey, is one way.</p>
+
+        <p>Systems must often detect dead nodes on their own: a load balancer
+        has to stop routing to one, and a single-leader database has to
+        promote a follower when its leader goes. Occasionally a failure
+        announces itself. A reachable machine with no process on the port
+        answers a TCP connection with a RST or FIN, though if the process
+        died mid-request you learn nothing about how far it got. A surviving
+        operating system can run a script that tells the cluster its process
+        crashed, so nobody waits for a timeout; HBase does this. An operator
+        with access to the data centre's switches can query them for dead
+        links, which is impossible over the internet, in a shared facility,
+        or when the management network is itself cut off. A router certain
+        that an address is unreachable may send back an ICMP Destination
+        Unreachable packet, but routers have no special insight either. All
+        of these are welcome and none can be counted on. Even TCP's
+        acknowledgement means only that the bytes reached the machine; the
+        application may have died before reading them, and only a reply from
+        the application itself proves success. Usually there is no signal at
+        all, and the sender retries, waits out a timeout, and eventually
+        declares the node dead.</p>
+
+        <p>How long should the timeout be? A long one leaves users waiting
+        or seeing errors while a dead node goes unnoticed. A short one
+        catches failures fast but risks declaring a node dead when it was
+        only slow for a moment, under a spike of load. A premature
+        declaration does harm. If the node was alive and in the middle of an
+        action, sending an email for instance, another node may take over and
+        perform the action a second time. Moving a node's work to others
+        adds load, and if the node was only slow because it was overloaded,
+        shifting its work can cascade, in the extreme until every node has
+        declared every other dead.</p>
+
+        <p>The book's thought experiment shows what would make timeouts
+        exact. Suppose every packet were either delivered within a time
+        <i>d</i> or lost, never later, and a working node always handled a
+        request within a time <i>r</i>. Then every successful request would
+        be answered within <b>2<i>d</i> + <i>r</i></b>, one trip each way and
+        the handling, and silence beyond that would prove a fault. Real
+        systems have neither bound. Asynchronous networks have
+        <b>unbounded delays</b>, delivering as fast as they can with no upper
+        limit, and most servers cannot promise a maximum handling time. Being
+        fast most of the time is not enough for failure detection: with a
+        low timeout, one brief spike in round-trip times is enough to throw
+        a system off balance.</p>
+
+        <p>Most of that variation is queueing, the network's equivalent of a
+        traffic jam, and the book finds queues in four places. In a switch:
+        when several machines send to one destination at once, the switch
+        must line their packets up for the single outgoing link (Figure 8-2
+        has ports 1, 2 and 4 all sending to port 3), and if the line
+        overflows, packets are thrown away and resent, though nothing is
+        broken. In the receiving machine: if its cores are all busy, the
+        operating system holds the request until the application can take
+        it, for as long as load dictates. In the hypervisor: a virtual
+        machine routinely loses its core to a neighbour for tens of
+        milliseconds, and data arriving meanwhile is buffered for it. And in
+        the sender: TCP's flow control, also called congestion avoidance or
+        backpressure, deliberately slows a sender that might swamp a link or
+        a receiver, so data waits before it ever enters the network. TCP adds
+        a delay of its own as well. A packet not acknowledged within a
+        timeout, derived from measured round trips, counts as lost and is
+        resent, and the application, which never sees the loss, sees the
+        wait.</p>
+
+        <p>Latency-sensitive applications such as video calls and voice over
+        IP often use UDP instead. It does no flow control and no
+        retransmission, so it escapes some of the variability, though not
+        switch queues or scheduling delays. It suits data that is worthless
+        once late. In a phone call a lost packet could not be resent in time
+        to be played, so the application fills the gap with a moment of
+        silence and moves on, and if the listener missed something, the
+        book observes, a person asks for it to be repeated: the retry moves
+        up to the humans.</p>
+
+        <p>All of this varies most near capacity, when queues build quickly,
+        while a system with spare capacity drains them easily. In public
+        clouds and multi-tenant data centres the links, switches, network
+        interfaces and even CPUs are shared with customers you cannot see,
+        and a batch job such as MapReduce can saturate a link, so delays
+        depend on a <b>noisy neighbour</b>. Timeouts there can only be set by
+        experiment: measure round-trip times over a long period and many
+        machines, then choose a trade-off between slow detection and false
+        alarms that suits the application. Better still, measure continually
+        and adapt. A <b>Phi Accrual failure detector</b>, from a 2004 report
+        by Hayashibara and colleagues and used in Akka and Cassandra, sets
+        its threshold from the observed distribution of response times and
+        their jitter, and TCP's retransmission timeouts work in a similar
+        way.</p>
+
+        <p>Why not fix this in hardware? The fixed-line telephone network is
+        very reliable, with dropped calls and delayed audio both rare,
+        because a call sets up a <b>circuit</b>: a fixed amount of bandwidth
+        reserved along the whole route for the call's duration. The book's
+        example is ISDN, which runs at <b>4,000 frames a second</b> and gives
+        each call <b>16 bits</b> of each frame in each direction, so each side
+        may send exactly 16 bits every 250 microseconds; that works out, on
+        this page's arithmetic, at 64 kilobits a second. Because the space
+        in the next hop is already reserved, nothing queues, and the maximum
+        end-to-end latency is fixed. Such a network is
+        <b>synchronous</b>, with <b>bounded delay</b>.</p>
+
+        <p>A TCP connection is the opposite of a circuit. It reserves
+        nothing, grabs whatever bandwidth is free to finish a transfer as
+        fast as it can, and when idle uses none, apart from an occasional
+        keepalive packet if that is turned on. Ethernet and IP are
+        packet-switched and have no notion of a circuit, so they queue, and
+        their delays are unbounded. The reason is that they are built for
+        <b>bursty</b> traffic. A call needs a steady bit rate for its whole
+        length, but a web page, an email or a file transfer has no
+        particular rate; it should simply finish soon. Sending a file over a
+        circuit would mean guessing a bandwidth: guess low and the transfer
+        crawls while capacity sits unused, guess high and the circuit cannot
+        be set up at all. Hybrids exist. ATM, a 1980s rival to Ethernet that
+        took hold mainly in telephone core switches, was one; a footnote
+        adds that it has nothing to do with cash machines, and that in some
+        parallel universe built on it, internet video calls are probably
+        more reliable. InfiniBand, which manages flow end to end within the link layer, needs fewer queues in the network but can still be held up by a congested link. Careful quality
+        of service and admission control can emulate circuits on a packet
+        network or give statistically bounded delay. But none of that is
+        switched on in multi-tenant data centres, public clouds or the
+        internet. A footnote concedes that peering agreements between
+        providers, and routes set up through BGP, resemble circuits more
+        than IP does, and dedicated bandwidth can be bought there, but only
+        between networks, not individual hosts, and over much longer
+        timescales.</p>
+
+        <p>The book generalizes this into a trade between latency and
+        utilization. Picture a wire between two telephone exchanges that can
+        carry 10,000 calls at once. Each circuit takes one slot, and the
+        allocation is static: a lone call on an otherwise empty wire still
+        gets exactly one slot's bandwidth, with the other 9,999 idle. The
+        internet allocates dynamically. Senders jostle, switches decide
+        packet by packet who goes next, and the price is queueing, but the
+        wire is used fully, and since the wire costs the same either way,
+        each byte is cheaper. CPUs work the same way: sharing a core among
+        threads makes some wait in the run queue for varying times, and is
+        still a better use of the hardware than fixed slices, which is also
+        much of the case for virtual machines. Guaranteed latency is
+        possible with static partitioning, such as dedicated hardware and
+        reserved bandwidth, at the cost of lower utilization, which is to
+        say more money. Variable delay, the book concludes, is "not a law of
+        nature" but the result of a cost-benefit choice. As deployed today,
+        though, the technology gives no guarantees about delay or
+        reliability, so there is no correct timeout, only one found by
+        measurement.</p>
+
+        <h3 id="h-clocks">Joint 2 at length: clocks</h3>
+
+        <p>Software consults clocks for two different things, and the book's
+        eight sample questions split evenly between them. Four are durations:
+        whether a request has timed out, a service's 99th-percentile response
+        time, its average queries per second over the past five minutes, how
+        long a visitor stayed. Four are points in time: an article's
+        publication date, the moment to send a reminder email, a cache
+        entry's expiry, the timestamp on a log line. Both are harder across
+        machines. A message is always received after it is sent, but by an
+        unknown margin, so the order of events on different machines can be
+        unclear. And every machine keeps its own time with its own hardware,
+        usually a quartz oscillator, which gains or loses a little. The
+        Network Time Protocol (NTP) keeps them roughly together by steering
+        each computer's clock toward the time a set of servers report,
+        servers which themselves follow a better source such as a GPS
+        receiver.</p>
+
+        <p>A modern computer has at least two kinds of clock, and mixing them
+        up is a classic bug. A <b>time-of-day clock</b> gives calendar time,
+        the wall-clock reading. Java's <code>System.currentTimeMillis()</code>
+        and Linux's <code>clock_gettime(CLOCK_REALTIME)</code> return it as a
+        count from the Unix epoch, midnight UTC at the start of 1970 on the
+        Gregorian calendar, with leap seconds left out. (Despite the name, a
+        footnote says, this "real-time" clock is unrelated to real-time
+        operating systems.) Because NTP keeps these clocks in step,
+        timestamps from different machines should, ideally, be comparable.
+        But a clock that has raced ahead of its NTP server can be forcibly
+        set back, so it appears to travel into the past, and between such
+        jumps and ignored leap seconds this clock is the wrong tool for
+        timing anything. It has also been coarse: older versions of Windows
+        advanced it in 10-millisecond steps.</p>
+
+        <p>A <b>monotonic clock</b> is for durations, such as timeouts and
+        response times; Java's <code>System.nanoTime()</code> and Linux's
+        <code>clock_gettime(CLOCK_MONOTONIC)</code> are examples. It is guaranteed to move
+        only forward. Its absolute value means nothing, perhaps nanoseconds
+        since boot, so comparing readings from two computers is meaningless;
+        only the difference between two readings on one machine matters.
+        Servers with several CPU sockets may have a timer per CPU, not
+        synchronized with the others, and the operating system tries to
+        present one monotonic clock as threads move between CPUs; the book
+        advises taking that promise with a pinch of salt. NTP may
+        <b>slew</b> a monotonic clock, running it up to 0.05% faster or
+        slower to correct the local quartz, but cannot make it jump. Its
+        resolution is usually a microsecond or better, and since it assumes
+        nothing about other machines, it is the right clock for timeouts in
+        a distributed system.</p>
+
+        <p>Time-of-day clocks need synchronizing to be useful, and the book
+        lists how unreliable that is. Quartz drifts, by an amount that
+        depends on temperature; Google assumes a drift of <b>200 parts per
+        million</b> for its servers, which is <b>6 milliseconds</b> for a
+        clock resynchronized every 30 seconds and <b>17 seconds</b> for one
+        resynchronized daily (17.28, on this page's run of the arithmetic).
+        A clock too far from its NTP server may refuse to synchronize, or be
+        forcibly reset, so that applications see time jump. A node
+        accidentally firewalled off from its NTP servers can drift unnoticed
+        for some time, and anecdotes say this happens. NTP can be no more
+        accurate than the network it runs over: one experiment, by
+        Caporaloni and Ambrosini, found a minimum error of <b>35
+        milliseconds</b> synchronizing over the internet, with occasional
+        spikes in delay causing errors of about a second, and large delays
+        can make the client give up altogether. Some NTP servers are simply
+        wrong, by hours; clients query several and discard outliers, but the book is uneasy about staking correctness on the word of "a
+        stranger on the internet". <b>Leap seconds</b> make a minute 59
+        or 61 seconds long and have crashed many large systems, including on
+        the leap second of 2012; the best treatment may be
+        <b>smearing</b>, in which NTP servers deliberately lie by spreading
+        the second over a day, though servers differ in practice. In a virtual machine the clock is itself virtualized, and a guest
+        that loses its core to another for tens of milliseconds finds, on
+        resuming, that its clock has leapt forward. And on devices you do not control, such as phones, the
+        clock may be wildly wrong on purpose, set by users to get round time
+        limits in games.</p>
+
+        <p>Accuracy can be bought. The draft MiFID II regulation for European
+        financial institutions requires high-frequency trading funds to keep
+        their clocks within <b>100 microseconds</b> of UTC, so that events such as flash crashes can be reconstructed and
+        manipulation spotted. PTP, the Precision Time Protocol, with GPS
+        receivers and careful deployment and monitoring, can achieve it, but it takes real
+        expertise, and a misconfigured NTP daemon or a firewall blocking NTP
+        lets drift grow large quickly.</p>
+
+        <p>The trouble with clocks is that they look simple. A day may not
+        have 86,400 seconds, a time-of-day clock may go backwards, and two
+        nodes may disagree widely. Software must therefore be ready for
+        wrong clocks as it is for a faulty network, and wrong clocks are
+        worse in one respect: they are quiet. A defective CPU or a
+        misconfigured network stops a machine, and someone notices. A
+        defective quartz crystal or a misconfigured NTP client leaves
+        everything apparently working while the clock wanders, so the
+        typical result is silent, subtle loss of data rather than a crash.
+        Software that needs synchronized clocks must monitor every
+        machine's offset and declare dead, and remove, any node that drifts
+        too far.</p>
+
+        <p>The book's main example of the danger is ordering events by
+        timestamp. In its Figure 8-3, a database with multi-leader replication, client
+        A sets <code>x</code> to 1 on node 1, and the write is stamped with node 1's time-of-day clock, <b>42.004</b>
+        seconds. It replicates to node 3, where client B increments
+        <code>x</code> to 2, stamped by node 3's clock at <b>42.003</b>
+        seconds. Both writes then reach node 2. The two clocks are less than
+        3 milliseconds apart, better than you should expect in practice,
+        and yet the later write carries the earlier timestamp. Node 2 keeps
+        <code>x = 1</code> as the more recent and throws away B's increment,
+        which is simply lost. That rule is <b>last write wins</b> (LWW),
+        from <a href="06-multi-leader-and-leaderless.html">Part 6</a>, and it
+        is widely used in multi-leader and leaderless databases such as
+        Cassandra and Riak. Generating the timestamp on the client instead
+        changes nothing fundamental. The book draws out three problems. A node whose clock lags cannot overwrite values stamped by a node
+        whose clock runs ahead, until the difference has elapsed, so any
+        amount of data can vanish silently, with no error to the
+        application. LWW cannot tell writes in quick succession, like B's
+        increment after A's write, from writes that were truly concurrent;
+        that takes causality tracking such as version vectors. And two nodes
+        can produce the same timestamp, above all at millisecond resolution,
+        and the random tiebreaker then needed can itself violate causality.
+        Even closely synchronized clocks can show a packet sent at 100
+        milliseconds by the sender's clock arriving at 99 milliseconds by the
+        receiver's, before it left. NTP cannot be made good enough to prevent
+        this, because its accuracy is bounded by the network round trip, and
+        ordering correctly would need a clock much more accurate than the
+        delays it is ordering. The safer tool is a <b>logical clock</b>: a
+        counter, not a crystal, which records only which event came before
+        which. Clocks that measure actual elapsed time, both kinds described above,
+        count as <b>physical clocks</b>.
+        Part 11 returns to ordering.</p>
+
+        <p>A clock reading is better thought of as a range than a point. A
+        clock that reports microseconds is not accurate to microseconds:
+        quartz drift can reach several milliseconds even when synchronizing
+        every minute with a local NTP server, a server on the public
+        internet gives tens of milliseconds at best, and congestion can push
+        the error past 100 milliseconds. A system might be 95% confident
+        that the time lies somewhere from 10.3 to 10.5 seconds past the minute, and know
+        no more; if the time is known only to within 100 milliseconds, the
+        microsecond digits are noise. The uncertainty can be calculated. For
+        an attached GPS receiver or caesium clock the manufacturer gives
+        it; for time from a server, it is roughly the drift since the last
+        sync, plus the server's own uncertainty, plus the round trip to it.
+        Yet almost no system exposes it. <code>clock_gettime()</code> returns
+        a time with no error bar, so you cannot tell whether its confidence interval is "five milliseconds or five years". The exception the book names is
+        Google's <b>TrueTime</b> API in Spanner, which returns two values,
+        the earliest and the latest the time could be, with a width that
+        depends mainly on how long ago the local clock last synchronized
+        with a better source.</p>
+
+        <p>That interval is what lets Spanner use clocks for something
+        database designers normally avoid. Snapshot isolation, from
+        <a href="08-acid-and-weak-isolation.html">Part 8</a>, needs a
+        monotonically increasing transaction ID that respects causality: if
+        transaction B reads what A wrote, B's ID must be higher, or the
+        snapshot is inconsistent. One machine can use a counter. Across many
+        machines and data centres, a global counter needs coordination and
+        becomes a bottleneck under many small transactions. A footnote
+        covers distributed ID generators such as Twitter's Snowflake, which
+        hand out blocks of IDs to different nodes and so produce IDs that
+        are only roughly ordered; they cannot respect causality, because
+        blocks are assigned on a much longer timescale than reads and
+        writes. Synchronized timestamps would have the right property if
+        clocks were good enough, and Spanner makes them good enough by using
+        the intervals. If two intervals do not overlap, the later one
+        certainly happened after the earlier; only overlapping intervals
+        leave the order in doubt. So before committing a read-write
+        transaction, Spanner waits out the length of its confidence interval,
+        which guarantees that any transaction reading the data afterwards
+        has an interval that does not overlap. To keep that wait short,
+        Google puts a GPS receiver or an atomic clock in each data centre,
+        which holds clocks to within about <b>7 milliseconds</b>. The book
+        calls clock-based transaction semantics an area of active research,
+        not yet used in mainstream databases outside Google.</p>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Two things have moved since 2017. In 2022 the General
+          Conference on Weights and Measures resolved to stop inserting leap
+          seconds by 2035 (<a href="https://www.bipm.org/en/cgpm-2022/resolution-4">BIPM,
+          Resolution 4</a>). And bounded-error clocks have left Google: AWS
+          built its Aurora DSQL database, announced in December 2024, on
+          its Time Sync Service and the ClockBound library, which report
+          error bounds with every reading
+          (<a href="https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks">AWS
+          database blog</a>).</p>
+        </aside>
+
+        <h3 id="h-pauses">Joint 3 at length: process pauses</h3>
+
+        <p>The book's next danger with clocks leads into pauses. Take a
+        database in which each partition has one leader, the only node
+        allowed to write. The leader needs some way to be sure the others
+        have not given up on it and chosen a replacement. One answer is a <b>lease</b>, which
+        the book likens to a lock with a timeout, citing Gray and Cheriton's
+        1989 paper on leases: only one node holds it at a time, the holder
+        knows it leads until the lease expires, and it must renew before
+        then. If it fails, it stops renewing, and another node takes over at
+        expiry. A request loop guarded by a lease might look like this, in a
+        minimal version written for this page:</p>
+
+        <pre><code class="language-python"># A leader's request loop, guarded by a lease. lease.expiry_ms was set
+# by the node that granted the lease, using its own clock; now_ms() reads
+# this node's time-of-day clock.
+while True:
+    request = next_request()
+    if lease.expiry_ms - now_ms() &lt; 10_000:   # keep 10 s in hand
+        lease = lease.renew()
+    if lease.is_valid():                        # a long pause here...
+        handle(request)                         # ...and this runs unleased</code></pre>
+
+        <p>The book finds two faults in it. First, it relies on synchronized
+        clocks: the expiry was computed on another machine, as that
+        machine's time plus 30 seconds, say, and is compared with the local
+        clock, so if the two are out of step by more than a few seconds the
+        loop misbehaves. Second, even rewritten to use only the local
+        monotonic clock, it assumes almost no time passes between checking
+        the lease and handling the request. Normally that is true, and ten
+        seconds in hand is ample. But suppose the thread freezes for <b>15 seconds</b> right at the validity check. When it resumes, the
+        lease has probably expired and another node is already leader, and
+        nothing tells the thread it was gone. It handles the request, which
+        may be unsafe, and notices the expiry only on its next time round
+        the loop.</p>
+
+        <p>Is a 15-second stop plausible? The book lists why it is. Many
+        language runtimes, the Java Virtual Machine among them, have garbage
+        collectors that must sometimes stop every thread, and these
+        stop-the-world pauses have been known to last several minutes; the
+        book cites Todd Lipcon's 2011 account of full collections in HBase.
+        Even "concurrent" collectors such as HotSpot's CMS must stop the
+        world now and then. Pauses can be cut by changing allocation
+        patterns or tuning, but robust guarantees must assume the worst. A
+        virtual machine can be suspended, its memory saved, and later
+        resumed, at any point; live migration between hosts does this, with
+        a pause that depends on how fast processes are writing memory. A
+        laptop stops when its lid closes. The operating system can switch to
+        another thread, or the hypervisor to another virtual machine, at any
+        instruction; time spent in other guests is called steal time, and
+        under heavy load the paused thread may wait long for its turn.
+        Synchronous disk access can stall a thread, sometimes where the code
+        never mentions a file: Java's class loader reads class files lazily,
+        whenever a class is first used. I/O and GC pauses can compound, and
+        if the "disk" is really Amazon's EBS, a block device reached over the network,
+        its latency inherits all of joint 1's variability. With swapping
+        enabled, a simple memory access can page-fault and wait for disk,
+        and under memory pressure the system can end up thrashing, spending
+        most of its time moving pages, which is why servers often disable
+        paging and prefer to kill a process. Finally, a Unix process can be
+        stopped outright with <code>SIGSTOP</code>, as Ctrl-Z in a shell
+        does, and gets no CPU until <code>SIGCONT</code>; an operations
+        engineer can send it by accident.</p>
+
+        <p>Each of these can stop a thread at any instruction and restart it
+        later without the thread noticing. Single-machine programmers know
+        the problem as thread safety, where no assumption about timing holds,
+        and they have tools for it: locks and semaphores, atomic counters,
+        blocking queues, lock-free structures. None carries over, because
+        separate machines share no memory and can only send each other
+        messages across an unreliable network. A node has to assume it may be
+        frozen mid-function for a long time while the rest of the system
+        moves on, perhaps declaring it dead, and that it may resume with no
+        idea it was away until it next checks a clock.</p>
+
+        <p>Pauses can be engineered out, at a price. Software that steers
+        aircraft, rockets, robots or cars has deadlines for responding to its
+        sensors, and a missed deadline can bring the whole system down; these
+        are <b>hard real-time</b> systems, and the book's example is an
+        airbag that must not wait for a garbage collector. It separates this
+        strict meaning, a design tested to meet timing guarantees in every
+        circumstance, from the web's casual "real-time", which means pushing
+        data to clients or processing streams without hard limits. Strict
+        real-time needs the whole stack: an operating system that guarantees
+        processes CPU time in fixed intervals, libraries that document their
+        worst cases, little or no dynamic allocation (real-time collectors
+        exist, but still must not be overloaded), and exhaustive testing.
+        That narrows the choice of languages and tools and makes such systems
+        very expensive, which is why they live mostly in safety-critical
+        embedded devices. Nor is it a route to speed: timeliness comes first,
+        and throughput may suffer. For server-side data systems it rarely
+        pays, so they live with pauses and unsteady clocks.</p>
+
+        <p>The damage can still be reduced. Runtimes know the allocation
+        rate and the free memory, and so have some freedom over when to
+        collect. One emerging idea treats a collection as a brief planned
+        outage of one node. Warned that a node will soon need to collect,
+        the application stops sending it new requests, lets it finish those
+        in progress, and has it collect while idle, which hides the pause
+        from clients and improves the high percentiles of response time;
+        the book cites two 2015 papers on the idea and notes that some
+        latency-sensitive financial trading systems work this way. A
+        variant collects only short-lived objects, which is quick, and
+        restarts each process before long-lived objects pile up enough to
+        need a full collection, shifting traffic away and restarting one
+        node at a time, as in a rolling upgrade. Neither prevents pauses;
+        both make them hurt less.</p>
+
+        <h3 id="h-truth">What a node can know</h3>
+
+        <p>Put together: the machines share no memory, their only link is
+        messages crossing a network that may lose or delay them, and they
+        suffer partial failures, unreliable clocks and pauses. A
+        node therefore cannot know anything for sure about another. It can
+        learn another node's state only by exchanging messages with it, and
+        when no answer comes it cannot tell a network problem from a node
+        problem. The book admits the discussion verges on philosophy, with
+        questions about what a system knows and whether it obeys cause and
+        effect, but says there is no need to settle the meaning of life. A
+        system states its assumptions about what can happen, its
+        <b>system model</b>, and algorithms can be proved correct within
+        that model, so reliable behaviour is achievable even on weak
+        guarantees, though not easily.</p>
+
+        <p>The book tells three stories, which it calls nightmarish and
+        narrates as a funeral. In the first, a node has an asymmetric fault:
+        it receives every message but its own outgoing messages are dropped
+        or delayed. Working perfectly, it is declared dead by the others,
+        who cannot hear its replies, and is carried off protesting that it
+        is alive, unheard. In the second, the node notices that its messages
+        are not being acknowledged and concludes that the network is at
+        fault, but it is declared dead all the same and can do nothing about
+        it. In the third, a node is frozen for a whole minute by a
+        stop-the-world garbage collection. The others wait, retry, lose
+        patience and declare it dead. Then the collection ends and the node
+        carries on, chatting cheerfully, with no idea that a minute has
+        passed or that it has been buried.</p>
+
+        <p>The moral is that a node cannot trust its own judgment of its
+        situation, and a system cannot depend on any single node. Many
+        distributed algorithms therefore rely on a <b>quorum</b>, a vote,
+        with decisions requiring a minimum number of nodes, as with the
+        quorum reads and writes of
+        <a href="06-multi-leader-and-leaderless.html">Part 6</a>. That
+        includes the decision that a node is dead: if a quorum says so, it
+        is dead, however alive it feels, and it must step down. The usual
+        quorum is an absolute majority. Three nodes tolerate one failure and
+        five tolerate two, and a majority is safe because there can only be
+        one at a time, so two conflicting decisions cannot both carry.
+        Part 12 takes quorums further, into consensus.</p>
+
+        <p>Systems often need there to be exactly one of something. Only one
+        node may lead a partition, or there is split brain. Only one client
+        may hold the lock on a resource, or concurrent writes corrupt it.
+        Only one user may register a username, which must identify them
+        uniquely. A node that believes it is the chosen one, as the leader,
+        the lock holder or the handler of the request that got the name,
+        does not thereby have a quorum's agreement. It may have been demoted
+        while partitioned or paused, and if it keeps acting in its old role and others act on what it
+        says, the whole system can go astray.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 232" role="img" aria-labelledby="ls-title ls-desc">
+            <title id="ls-title">A lease, a pause and a fencing token</title>
+            <desc id="ls-desc">A timeline from 0 to 40 seconds. Client 1
+            holds a 30-second lease from the lock service, with token 33.
+            At 19 seconds it checks the lease, sees 11 seconds left, and is
+            then paused by garbage collection for 15 seconds, until 34
+            seconds. The lease expires at 30 seconds and client 2 takes it
+            with token 34 and writes at 31 seconds, which storage accepts.
+            Client 1 resumes at 34 seconds and writes with token 33, which
+            storage rejects because it has already seen 34.</desc>
+            <text x="0" y="12" class="fig-sub">lease granted at 0 for 30 s; 10 s kept in hand</text>
+            <text x="334" y="12" class="fig-sub">expires</text>
+            <path d="M 330 18 L 330 140" class="fig-line"/>
+            <text x="0" y="45" class="fig-label">lease</text>
+            <rect x="90" y="30" width="240" height="22" rx="3" class="fig-box"/><text x="210" y="45" class="fig-val" text-anchor="middle">client 1, token 33</text>
+            <rect x="330" y="30" width="80" height="22" rx="3" class="fig-box-hi"/><text x="370" y="45" class="fig-val" text-anchor="middle">token 34</text>
+            <text x="0" y="87" class="fig-label">client 1</text>
+            <text x="236" y="87" class="fig-sub" text-anchor="end">checks: 11 s left</text>
+            <rect x="242" y="72" width="120" height="22" rx="3" class="fig-box-hi"/><text x="302" y="87" class="fig-val" text-anchor="middle">GC pause, 15 s</text>
+            <text x="0" y="129" class="fig-label">client 2</text>
+            <rect x="334" y="114" width="82" height="22" rx="3" class="fig-box"/><text x="375" y="129" class="fig-val" text-anchor="middle">writes 34</text>
+            <text x="0" y="171" class="fig-label">storage</text>
+            <text x="120" y="166" class="fig-sub">at 31 s: write with token 34 accepted</text>
+            <text x="120" y="186" class="fig-sub">at 34 s: write with token 33 refused</text>
+            <path d="M 90 208 L 410 208" class="fig-line"/>
+            <text x="90" y="224" class="fig-sub" text-anchor="middle">0</text>
+            <text x="170" y="224" class="fig-sub" text-anchor="middle">10</text>
+            <text x="250" y="224" class="fig-sub" text-anchor="middle">20</text>
+            <text x="330" y="224" class="fig-sub" text-anchor="middle">30</text>
+            <text x="410" y="224" class="fig-sub" text-anchor="end">40 s</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run
+          of the case below. The tokens 33 and 34 and the 15-second pause
+          are the book's; the times on the axis are this page's. Without the
+          tokens, storage would accept both writes and the file would be
+          corrupted.</figcaption>
+        </figure>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">A lease, joint by joint</h3>
+          <p>The case is the book's, from its Figures 8-4 and 8-5: a client may write a file in a storage service only while it holds
+        a lease granted by a lock service, so that one client writes at a
+        time. The
+          book says the bug is not hypothetical, since HBase used to have
+          it. The 30-second lease, the 10 seconds in hand and the 15-second
+          pause come from the book's lease loop above. Running the case
+          through the three joints in order, and the times on the clock, are
+          this page's, and each run was executed.</p>
+          <ol>
+            <li><strong>The setup.</strong> At <span class="val">0 s</span>
+            on the lock service's clock, client 1 is granted a lease expiring
+            at <span class="val">30 s</span>. It renews whenever fewer than
+            10 seconds remain, and checks the lease before each write.</li>
+            <li><strong>Joint 1, the network.</strong> All the lock service
+            ever sees of client 1 is renewals. If they stop, it cannot tell
+            a crash from a pause from lost packets. It must grant the lease
+            to someone else at expiry all the same, or a client that really
+            had crashed would hold the file forever. So at
+            <span class="val">30 s</span>, with client 1 silent, client 2
+            gets the lease. The lock service has acted correctly on what it
+            could know.</li>
+            <li><strong>Joint 2, clocks.</strong> Client 1 compares an expiry
+            set by the lock service's clock with its own time-of-day clock.
+            If its clock runs <span class="val">12 s</span> slow, then at a
+            true <span class="val">31 s</span> it reads 19, sees 11 seconds
+            left, judges the lease valid, and writes after the lease has
+            gone, with no pause at all. A clock 5 seconds slow, on the same
+            run, stays within the 10 seconds in hand and is safe. Measuring
+            with the monotonic clock removes this joint for the check, which
+            is the book's first repair.</li>
+            <li><strong>Joint 3, the pause.</strong> With clocks repaired,
+            client 1 checks at <span class="val">19 s</span>, sees
+            <span class="val">11 s</span> left, and finds the lease valid.
+            A stop-the-world collection then freezes it for
+            <span class="val">15 s</span>. Nothing in the thread records the
+            gap; to it, the next instruction follows the check.</li>
+            <li><strong>The outcome.</strong> Client 2, holding the lease
+            since 30 seconds, writes at <span class="val">31 s</span>.
+            Client 1 wakes at <span class="val">34 s</span>, four seconds
+            after its lease expired, and writes too, believing itself the
+            holder. Storage accepts both, the writes clash, and the file is
+            <span class="val">corrupted</span>, as in Figure 8-4. Each party
+            behaved correctly on what it knew.</li>
+            <li><strong>The book's fix: fencing.</strong> Each grant now
+            comes with a <b>fencing token</b>, a number that rises with every
+            grant. Client 1 got <span class="val">33</span>, client 2
+            <span class="val">34</span>, and every write must carry its
+            token. Client 2 writes with 34 and storage accepts it. Client 1
+            wakes and writes with 33, and storage, having already processed
+            34, <span class="val">rejects</span> it, as in Figure 8-5.</li>
+          </ol>
+          <p>Fencing removes none of the joints. The network is still
+          silent, clocks can still be wrong, and the pause still happens.
+          What changes is who judges. The client's belief about its own
+          lease can be stale in ways it cannot detect, so the decision moves
+          to the resource, which sees the order of grants directly. The book
+          adds three details. With ZooKeeper as the lock service, its
+          transaction ID <code>zxid</code> or the node version
+          <code>cversion</code> serves as the token, since both only
+          increase. The resource itself must check; clients checking their
+          own lock status is not enough. A resource with no notion of tokens
+          can sometimes be adapted, a file store for instance by putting the
+          token in the file name, but some check is required. And a
+          server-side check is a virtue: clients are often run by people
+          with priorities unlike the service's, as Caitie McCaffrey's
+          account of Halo 4's launch, titled "Clients Are Jerks", recounts,
+          so a service should protect itself from accidentally abusive
+          clients.</p>
+        </div>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">One computer: every joint but the network</h3>
+          <p>The book sets up no control case, so this one is the page's,
+          assembled from material the book uses for other purposes: the
+          single computer it opens with, and its comparison of pauses with
+          thread safety. It keeps joints 2 and 3 and removes joint 1.</p>
+          <ol>
+            <li><strong>Joint 1, absent.</strong> The parts of one computer
+            do not talk over an unreliable network. They share memory, and
+            by design the machine fails as a whole, crashing rather than
+            returning wrong results, so one part never has to guess from
+            silence whether another is alive.</li>
+            <li><strong>Joint 2, present.</strong> The book's clock hazards
+            apply inside one machine too. Its time-of-day clock can be reset
+            by NTP and jump back, ignores leap seconds, and leaps forward
+            when a virtual machine is descheduled; on a server with several
+            sockets, even the monotonic clock depends on the operating
+            system smoothing over unsynchronized timers.</li>
+            <li><strong>Joint 3, present.</strong> Every pause on the book's
+            list, from garbage collection and swapping to context switches
+            and <code>SIGSTOP</code>, is a pause of a process on one machine.
+            The book itself frames the distributed problem as like making
+            code thread-safe.</li>
+            <li><strong>The same case, run.</strong> Two threads, one file,
+            and a mutex in shared memory instead of a lease. Thread 1 takes
+            the mutex and is frozen for 15 seconds by a collection. Thread 2
+            asks for the mutex and waits. Nobody declares thread 1 dead,
+            because there is no silence to interpret: the mutex stays
+            visibly held in memory everyone shares. Thread 1 resumes,
+            writes, releases; thread 2 writes.</li>
+            <li><strong>The outcome.</strong> No corruption, only a
+            15-second delay. A bad clock can still miscompute a timeout, but
+            that is a local bug, not one component acting on a false belief
+            about another.</li>
+          </ol>
+          <p>What the claim predicts without joint 1 is that pauses become
+          latency and clocks a local nuisance, and the record agrees as far
+          as the book gives it: a single computer is "either fully
+          functional or entirely broken", and the threading tools that work
+          on it, mutexes and the rest, fail to translate for one reason only: machines in a cluster share
+        no memory. That is
+          why this page names joint 1 as the load-bearing one.</p>
+        </div>
+
+        <h3 id="h-byz">Liars, and smaller lies</h3>
+
+        <p>Fencing catches a node that is wrong by accident. One that wanted
+        to break the system could forge a token. The book's working
+        assumption, kept throughout, is that nodes can fail, stall or fall
+        behind but do not lie: whatever they say is said in good faith under
+        the protocol. A node that does lie, sending corrupted or invented
+        messages, such as claiming receipt of something it never got, commits
+        a <b>Byzantine fault</b>, and agreeing on anything in its presence is
+        the <b>Byzantine Generals Problem</b> of Lamport, Shostak and Pease's
+        1982 paper.</p>
+
+        <p>That problem extends the Two Generals Problem, which the book
+        attributes to Jim Gray's 1978 notes: two commanders in separate camps
+        must settle on a plan using messengers who may be delayed or lost,
+        much as packets are; consensus returns in chapter 9. The Byzantine
+        version has <i>n</i> generals, an unknown few of them traitors who
+        send false messages while hiding their treachery. A sidebar defends
+        the name. Byzantium, later Constantinople and now Istanbul, had no
+        especially treacherous generals; the adjective was picked for its
+        political sense of the convoluted and devious, which long predates
+        computing, and Lamport, wanting a nationality nobody would take
+        personally, was warned off "Albanian".</p>
+
+        <p>Tolerating such faults, working correctly although some nodes
+        disobey the protocol or an attacker meddles with the network, matters
+        in particular settings. Radiation in aerospace can scramble a
+        computer's memory or registers so that it answers nonsensically, and
+        with an airliner's crash or a rocket's collision with the
+        International Space Station as the price of failure, flight control
+        is built to survive it. Where several organizations take part, some
+        may cheat, and the book presents Bitcoin and other blockchains as
+        ways for parties who distrust each other to settle whether a
+        transaction took place without any central authority. A data centre
+        you control is different: you own the nodes, radiation is low, and
+        the protocols are complex, depend on hardware support in embedded
+        settings, and cost too much for most server-side systems. Web
+        applications do face malicious clients, which is why
+        output escaping, input validation and sanitization guard against SQL
+        injection and cross-site scripting, but the remedy there is to make
+        the server the authority, not a Byzantine protocol; such protocols
+        belong in peer-to-peer networks, which have no authority to appeal
+        to.</p>
+
+        <p>They also fail against the threats people might hope they cover.
+        A software bug acts like a Byzantine fault, but deployed on every
+        node it beats any such algorithm, since these typically need more
+        than two-thirds of nodes behaving, no more than one bad node in four;
+        using one against bugs would take four separately written versions of
+        the program, and luck. An attacker who takes one node can likely take
+        them all, because they run the same code, so authentication, access
+        control, encryption and firewalls stay the real defence.</p>
+
+        <p>Weaker forms of lying are worth guarding against even so, cheaply
+        and without pretending to stop a determined adversary. Hardware
+        faults and bugs in operating systems, drivers and routers
+        occasionally corrupt packets in ways TCP's and UDP's checksums miss,
+        so an application-level checksum helps. A public service must clean
+        its inputs, checking ranges and capping string sizes so that nobody
+        can exhaust its memory, and even an internal service gains from basic
+        checks when parsing its protocol. And an NTP client pointed at
+        several servers queries them all, estimates each one's error,
+        requires a majority to agree on a range, and discards a misconfigured
+        server as an outlier.</p>
+
+        <h3 id="h-models">System models, safety and liveness</h3>
+
+        <p>An algorithm that survives these faults must not depend on one
+        data centre's quirks, so the faults it may expect are written down as
+        a <b>system model</b>. The book gives three timing models. Under the
+        <b>synchronous</b> model, delays, pauses and clock errors all have
+        known upper limits; clocks need not agree exactly, nor delays be
+        zero, but nothing exceeds its bound. Real systems break such bounds,
+        so the model is unrealistic. Under the <b>partially synchronous</b>
+        model, the bounds hold most of the time and are occasionally
+        exceeded by arbitrary amounts. That matches practice, since systems
+        mostly behave or nothing would get done. The book's reference for
+        both is Dwork, Lynch and Stockmeyer's 1988 paper on consensus under
+        partial synchrony. The <b>asynchronous</b> model forbids timing
+        assumptions entirely: an algorithm has no clock and so no timeouts.
+        Some algorithms work under it, but it is very constraining.</p>
+
+        <p>Node failures get three models too. <b>Crash-stop</b>: the only
+        failure is a crash, after which the node never returns.
+        <b>Crash-recovery</b>: a node may crash at any moment and may come
+        back after some unknown time, its disk intact and its memory gone.
+        <b>Byzantine</b>: a node may do anything at all. The combination the
+        book recommends for modelling real systems is partially synchronous
+        timing with crash-recovery nodes.</p>
+
+        <p>Correctness is defined by properties, as sortedness is: for any
+        two distinct elements of a sorted list, the one further left is
+        smaller. For an algorithm issuing fencing tokens, the book proposes
+        three. <b>Uniqueness</b>: no two requests get the same token.
+        <b>Monotonic sequence</b>: if request <i>x</i> completed before
+        request <i>y</i> began, <i>x</i>'s token is smaller. And
+        <b>availability</b>: a node that asks for a token and does not crash
+        eventually gets one. An algorithm counts as correct in a system model when its
+        properties hold in every situation the model permits.
+        But if every node crashes, or every delay becomes infinite, nothing
+        can be done, so the properties need sorting into two kinds.</p>
+
+        <p>The first two are <b>safety</b> properties; availability is a
+        <b>liveness</b> property. A giveaway is the word
+        "eventually" in a liveness definition, and the book points out that
+        eventual consistency is therefore a liveness property. Informally,
+        safety means nothing bad happens and liveness that something good
+        eventually does, but the book warns against leaning on those
+        phrasings and gives the precise distinction, from Alpern and
+        Schneider's 1985 paper. A violated safety property has a moment at
+        which it broke, such as the operation that returned a duplicate
+        token, and the damage cannot be undone. A liveness property may fail
+        to hold at a given moment, a request sent but not yet answered, and
+        can still be satisfied later. The distinction lets an algorithm
+        demand safety always, in every situation of the model, so that it
+        never returns a wrong result even if every node crashes or the whole
+        network fails, while making liveness conditional, promising an answer only while
+        most nodes are up and once the network has recovered. The
+        partially synchronous model in fact requires that any period of
+        disruption lasts only a finite time.</p>
+
+        <p>Models simplify, and reality bites back when an algorithm is
+        implemented. Crash-recovery algorithms assume stable storage
+        survives a crash, but disks get corrupted, or wiped by hardware
+        errors or misconfiguration, and the book cites a server whose
+        firmware bug left it unable to see its drives after a reboot, from
+        GitHub's report on an incident in January 2016. Quorum algorithms
+        assume a node remembers what it said it stored; a node with amnesia
+        breaks the quorum condition and with it correctness. A model in
+        which stable storage usually survives but sometimes does not would be
+        more faithful and harder to reason about. So implementations must
+        still handle what the theory declared impossible, even if only by
+        printing an apology and exiting for a human to clear up. The book's
+        example, from Jay Kreps's 2013 notes on Kafka and Jepsen, is
+        <code>printf("Sucks to be you")</code> followed by
+        <code>exit(666)</code>, and suggests that this is "the difference between computer science
+        and software engineering". None of this
+        makes models worthless. They boil a real system's chaos down to a short list of faults that
+        can be reasoned about systematically, and a proof
+        that an algorithm's properties hold in a model, though not a proof
+        that an implementation behaves, exposes problems that could lurk for
+        years in a real system until some unusual timing triggered them.
+        Theory and testing, the book concludes, matter equally.</p>
+
+        <h3 id="h-close">How the chapter closes</h3>
+
+        <p>The summary restates the three joints and the claim that partial
+        failure is what defines a distributed system, and that the aim is software that keeps the whole working while parts are
+        broken. Detection is the first difficulty, since timeouts cannot
+        tell a network fault from a node fault and variable delay brings
+        false suspicion. It adds a case the chapter had not used: a node can
+        be degraded rather than dead, as when a driver bug drops a gigabit
+        network interface to 1 kilobit a second, from a 2013 study of such
+        "limpware", and a node limping like that is harder to handle than
+        one that has cleanly failed. Tolerance is the second difficulty:
+        nothing is global, with no shared variable, no shared memory and no
+        knowledge everyone holds, the nodes cannot even agree on the time, and major
+        decisions need a quorum.</p>
+
+        <p>The book then puts the whole field in proportion. Distributed
+        systems engineers tend to call a problem trivial if one computer can
+        solve it, and one computer can do a great deal, a point it backs with
+        McSherry, Isard and Murray's 2015 paper "Scalability! But at what
+        COST?"; if you can avoid opening this Pandora's box by staying on
+        one machine, it is generally worth doing. But scale is not the only
+        reason to distribute: fault tolerance and low latency for users far
+        apart cannot be had from one node. The chapter's tangents showed
+        that unreliability is not inevitable: bounded network delay and hard
+        real-time response can be had, at a high price in cost and
+        utilization, and most systems that are not safety-critical choose
+        cheap and unreliable. Unlike a supercomputer, which must stop when a
+        part fails, a distributed system can in principle run forever at the
+        service level, handling every fault and every maintenance task one
+        node at a time, though a bad configuration change rolled out to
+        every node will still bring it down. The chapter has been all
+        problems, it ends, and the next turns to solutions.</p>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>Figure 8-1's six indistinguishable causes. The 2<i>d</i>&nbsp;+&nbsp;<i>r</i> argument. Two measurement studies (EuroSys 2015, about 12 faults a month; SIGCOMM 2011, human error). Bailis and Kingsbury's survey. Incidents: GitHub's minute-long delay, sharks, a one-way network card, an Elasticsearch deadlock, Redis Sentinel. The telephone circuit as counterfactual.</td><td class="evidence">logical argument; field studies; incident reports</td><td>The indistinguishability is proved by the argument itself and needs no data. That faults are common rests on two studies and many anecdotes, which show they happen, not how often where you run.</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>Google's 200 ppm drift assumption from the Spanner paper. One experiment on NTP over the internet (35 ms minimum). Leap-second crashes. Figure 8-3, a constructed example. Jepsen's Cassandra test and Basho's post on LWW data loss. MiFID II's 100 µs.</td><td class="evidence">vendor figures; single experiment; incidents; worked example</td><td>Strong that clocks are wrong and that wrongness is silent. The arithmetic in Figure 8-3 is decisive for LWW: no synchronization finer than network delay can order writes that close.</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>An enumeration of pause mechanisms (GC, VM suspension and migration, steal time, lazy class loading, EBS, swapping, <code>SIGSTOP</code>). One account of multi-minute GC in HBase. The HBase lease bug, via a ZooKeeper book and an HBaseCon talk.</td><td class="evidence">mechanism list; practitioner reports</td><td>Each mechanism is real and documented. How long pauses run in a given system is left to the reader, which is the point: the argument needs only that they are unbounded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><b>How the cases were selected.</b> On purpose, for failure. The
+        chapter announces itself as a thoroughly pessimistic tour of what
+        can go wrong, and every case is chosen because something did. That
+        is selection on the outcome, and it is the right method for this
+        claim, which is about what can happen rather than how often: a
+        protocol's safety must hold in every situation its model allows, so
+        one documented instance of a fault is enough to put it in the model.
+        It would be the wrong method for estimating how much tolerance a
+        given system should buy, and the chapter does not attempt that,
+        beyond allowing that a reliable network might justify an error
+        page. <b>What the claim buys and pays.</b> It buys a discipline:
+        state the system model, prove safety under all of it, and never let
+        a single node's belief decide anything important. It pays in
+        guidance about cost. A claim about possibility cannot rank risks,
+        so the chapter can tell you that a pause can break your lease but not
+        whether yours will, and its strongest practical advice, fencing and
+        quorums, is justified by possibility alone.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Gleeful gloom. The book calls the chapter a "thoroughly
+        pessimistic and depressing" overview and enjoys being it: operators
+        nursing old scars, a node's funeral with the corpse sitting up to
+        chat, the Albanian generals, the cash-machine joke about ATM, the
+        pop-song epigraph. Underneath the jokes is a recurring move. Each
+        unreliability is described, then questioned as a law of nature, and
+        each time the answer is that it is a price someone chose not to
+        pay. It also keeps returning the reader to the single computer, the
+        world they know, to show by contrast what the network takes
+        away.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The chapter establishes its central point by argument rather than
+        data: a sender that hears nothing cannot distinguish the six cases
+        of Figure 8-1, a timeout cannot be exact without bounds no deployed
+        network gives, and clock synchronization cannot beat the delays it
+        travels over. Those hold whatever the incident rate. The fencing
+        token and the quorum are likewise justified by reasoning. What rests
+        on thinner support is frequency: "surprisingly common" network
+        faults lean on two studies and a survey of anecdotes, and the
+        pause durations on a few practitioner reports. The claim that
+        variable delay is purely an economic choice is argued from the
+        telephone analogy, not measured. And the statement that
+        clock-based transactions had not reached mainstream databases
+        outside Google is a dated observation, not a principle.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The HBase case has an independent record. HBase's own reference
+        guide calls the scenario the "Juliet Pause", or "GC of Death", and
+        describes its handling: a region server whose ZooKeeper session
+        expires during a long collection is shut down by design, so that it
+        stops serving data that may already be assigned elsewhere
+        (<a href="https://hbase.apache.org/docs/troubleshooting/">Apache
+        HBase troubleshooting guide</a>). That is a node checking its own
+        status, which the book's argument says is not sufficient alone: a
+        pause between the check and a write reopens the gap, which is why
+        the book puts the check in the resource.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Three things a node cannot trust: the network, which turns every
+        problem into silence; its clock, which drifts and jumps without
+        saying by how much; and its own continuity, which a pause can break
+        unnoticed. Hence timeouts that can only be tuned, never right;
+        monotonic clocks for durations; logical clocks for order; quorums,
+        not single nodes, for decisions; fencing tokens so that resources
+        reject stale holders; and system models, with safety demanded always
+        and liveness under conditions. The model to remember is partially
+        synchronous with crash-recovery. Parts 11 and 12 are the solutions
+        built on it: linearizability, ordering and total order broadcast,
+        then two-phase commit and consensus, with ZooKeeper as the lock
+        service this part kept mentioning.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="09-serializability.html"><span class="dir">Previous</span><span class="lbl">Part 9 · Serializability</span></a>
+      <a rel="next" href="11-linearizability-and-ordering.html"><span class="dir">Next</span><span class="lbl">Part 11 · Linearizability and ordering</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

@@ -14,7 +14,7 @@
     "mechanism": 18,
     "terrain": 3
   },
-  "words": 112207,
+  "words": 112197,
   "reading_minutes": 641,
   "chapters_covered": {
     "full": 60,
@@ -25,7 +25,9 @@
   "sourcing": "text",
   "book_still_required": "For the practice: the authors' homework simulators and the systems and xv6 projects, which they treat as the real course, and Peter Reiher's security chapters, which these pages leave out. The machinery itself, every chapter and appendix, is carried in full.",
   "prerequisites": [],
-  "related": [],
+  "related": [
+    "designing-data-intensive-applications"
+  ],
   "status": "complete",
   "published": "2026-12-17",
   "updated": "2026-12-17"

@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 4 · Encoding and evolution — Designing Data-Intensive Applications</title>
+  <meta name="description" content="Chapter 4 of Designing Data-Intensive Applications: one record encoded in JSON, MessagePack, Thrift, Protocol Buffers and Avro, byte by byte; the rules that let old and new code read each other's data; and how data flows through databases, services and messages.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 4 of 17</span><span>mechanism</span><span>covers chapter 4</span><span>~26 min</span>
+      </p>
+
+      <h1 id="h-title">Encoding: how bytes survive a change of code</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>This part closes the book's single-machine Part. <a href="02-data-models-and-query-languages.html">Part 2</a>
+        set schema-on-write against schema-on-read, and
+        <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part 1</a>
+        named evolvability and the rolling upgrade. Chapter 4 asks what
+        happens to encoded data when the code that reads it changes, and
+        follows that data between processes: through databases, service calls
+        and message brokers. It is the bridge to the distributed chapters,
+        where many versions of code run at once.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-compat">Two directions of compatibility</a></li>
+            <li><a href="#h-ratchet">The ratchet: from language formats to Avro</a></li>
+            <li><a href="#h-figure">Figure: one record, six encodings</a></li>
+            <li><a href="#h-trace">The trace: the book's record, byte by byte</a></li>
+            <li><a href="#h-code">Two encoders in twenty lines</a></li>
+            <li><a href="#h-merits">The merits of schemas</a></li>
+            <li><a href="#h-db">Dataflow through databases</a></li>
+            <li><a href="#h-services">Dataflow through services: REST and RPC</a></li>
+            <li><a href="#h-messages">Message-passing dataflow</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-compat">Two directions of compatibility</h3>
+
+        <p>The epigraph is Heraclitus, as Plato quotes him in the
+        <i>Cratylus</i>: everything changes and nothing stands still.
+        Applications change, and a change of feature usually means a change
+        of data, a new field or a new kind of record. Chapter 2's models cope
+        in their own ways. A relational database has exactly one schema in
+        force at a time, changed by migrations, while a schema-on-read
+        database may hold a mixture of old and new formats. But code cannot
+        change everywhere at once. A server-side application is upgraded by
+        <b>rolling upgrade</b>, also called a staged rollout: a handful of nodes at once, each batch checked before the next. That avoids downtime and so
+        encourages frequent releases. A client-side application waits on its
+        users, who may not install an update for a long time. So old and new
+        code, and old and new data, coexist.</p>
+
+        <p>That demands compatibility in both directions. <b>Backward
+        compatibility</b> means newer code can read data written by older code.
+        It is usually easy, because the new code's author knows the old format.
+        <b>Forward compatibility</b> means older code can read data written by
+        newer code. It is harder, because the old code must ignore what it
+        does not know about. The chapter tests each encoding format against
+        both, and then follows encoded data along three paths between
+        processes.</p>
+
+        <p>Programs keep data in two forms. In memory it lives in objects,
+        structs, lists, hash tables and trees, linked by pointers that mean
+        nothing outside the process. To store it in a file or send it across a network, it must become a self-contained sequence of bytes. Going from
+        the first to the second is <b>encoding</b> (other names are serialization and marshalling), and going back is <b>decoding</b>. The book avoids the
+        word serialization because chapter 7 needs it for something else, and
+        a footnote adds that encoding is unrelated to encryption.</p>
+
+        <h3 id="h-ratchet">The ratchet: from language formats to Avro</h3>
+
+        <p>The sequence of formats is the book's own, in its order. Setting each
+        out as what we have, what breaks, the fix and what it costs is this
+        page's layout. Each turn is tested on the same record, the book's
+        Example 4-1: a person whose <code>userName</code> is "Martin", whose
+        <code>favoriteNumber</code> is 1337, and whose <code>interests</code>
+        are "daydreaming" and "hacking".</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">The language's own format</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Built-in encoders: Java's <code>java.io.Serializable</code>,
+              Ruby's <code>Marshal</code>, Python's <code>pickle</code>, and
+              third-party libraries such as Kryo for Java. They save and
+              restore objects with almost no code.</dd>
+              <dt>What breaks</dt>
+              <dd>Four things. The data is tied to one language, which commits
+              you to it for years and shuts out other organizations' systems.
+              Decoding must be able to instantiate arbitrary classes, which is a
+              frequent source of security holes: an attacker who can make an
+              application decode chosen bytes can often run arbitrary code.
+              Versioning is an afterthought. So is efficiency; Java's built-in serialization is known for slow processing and bulky output.</dd>
+              <dt>The fix</dt>
+              <dd>A standard format any language can read.</dd>
+              <dt>What it costs</dt>
+              <dd>Nothing worth keeping. The book's advice is to use a
+              language's own encoding only for very transient purposes.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Textual JSON, XML and CSV</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>JSON, XML and CSV, which are widely known, widely supported and,
+              the book says, almost as widely disliked. XML is called verbose and
+              needlessly complicated. JSON owes its popularity to browsers,
+              being a subset of JavaScript, and to being simpler than XML.</dd>
+              <dt>What breaks</dt>
+              <dd>Subtle problems beneath the syntax. Numbers are ambiguous. XML
+              and CSV cannot tell a number from a string of digits without an
+              outside schema. JSON tells strings from numbers but not integers
+              from floating point, and specifies no precision. Integers above
+              2<sup>53</sup> cannot be held exactly in an IEEE 754 double, so
+              JavaScript parses them wrongly. Twitter's 64-bit tweet IDs exceed
+              that, so its API returns each ID twice, both as a number and as a string of decimal digits. There are no binary strings, so binary data
+              is Base64-encoded, which is hacky and adds 33%. Schemas exist
+              for both XML and JSON but are powerful and complicated, and many
+              JSON tools skip them, hardcoding the interpretation instead. CSV
+              has no schema at all and vague escaping rules, formally specified
+              but not always implemented. The book still expects all three to
+              last as formats for exchange between organizations, where getting
+              everyone to agree matters more than elegance.</dd>
+              <dt>The fix</dt>
+              <dd>Inside an organization, a more compact format. Binary encodings
+              of JSON abound (MessagePack, BSON, BJSON, UBJSON, BISON, Smile)
+              and of XML (WBXML, Fast Infoset). None is as widely adopted as the
+              textual originals. They add types such as integers and binary
+              strings but keep the data model.</dd>
+              <dt>What it costs</dt>
+              <dd>Without a schema they must still carry every field name. The
+              book's record is 81 bytes of JSON with whitespace removed and 66
+              bytes of MessagePack. That small saving is not obviously worth
+              losing human-readability.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">A schema with field tags: Thrift and Protocol Buffers</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Binary formats that still spell out <code>userName</code>,
+              <code>favoriteNumber</code> and <code>interests</code> in every
+              record.</dd>
+              <dt>What breaks</dt>
+              <dd>Size, mostly. Field names are the same in every record, so
+              repeating them is waste.</dd>
+              <dt>The fix</dt>
+              <dd>Declare a schema once and give each field a number. Apache
+              Thrift, from Facebook, and Protocol Buffers, from Google, were both
+              open-sourced in 2007–08 and work this way. In Thrift's interface
+              definition language the record is a <code>struct</code> with fields
+              <code>1: required string userName</code>, <code>2: optional i64
+              favoriteNumber</code> and <code>3: optional list&lt;string&gt;
+              interests</code>. Protocol Buffers writes a <code>message</code>
+              with <code>required</code>, <code>optional</code> and
+              <code>repeated</code> fields numbered 1 to 3. Code generators turn
+              the schema into classes. The encoded record carries the numbers,
+              called <b>field tags</b>, instead of names. Thrift's
+              BinaryProtocol takes 59 bytes. Its CompactProtocol takes 34, by
+              packing type and tag into one byte and using variable-length
+              integers, so 1337 takes two bytes instead of eight. Protocol
+              Buffers takes 33. Thrift, a footnote adds, really has three binary
+              protocols and two JSON ones besides; the book's comment is "What
+              fun!". Marking a field <code>required</code> changes nothing in the
+              bytes. It only adds a run-time check.</dd>
+              <dt>What it costs</dt>
+              <dd>Tags become permanent, and that is the price of schema
+              evolution. A field's name may change, because names never appear
+              in the data, but its tag may not, or old data changes meaning. A
+              new field gets a new tag. Old code meets an unknown tag and skips
+              it, because the type annotation tells it how many bytes to skip,
+              which gives forward compatibility. New code reads old data because
+              old tags keep their meaning, which gives backward compatibility.
+              But a field added later has to be optional or carry a default, or new code would reject old records that lack it. A
+              field may be removed only if it was optional, and its tag must
+              never be reused. Changing a field's type risks truncation. If a
+              32-bit integer becomes 64-bit, new code reads old data easily, but
+              old code reading a large new value cuts it to 32 bits. One curiosity
+              is that Protocol Buffers has no list type, only a field tag that
+              repeats. So an optional field can become <code>repeated</code>: new
+              code sees a list of zero or one, and old code sees the last
+              element. Thrift's real list type cannot evolve that way but
+              allows nested lists.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">No tags at all: Avro's two schemas</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Tag numbers that someone must assign and never reuse.</dd>
+              <dt>What breaks</dt>
+              <dd>Hand-assigned tags suit hand-written schemas, and Hadoop's
+              needs were different. Avro began in 2009 as a Hadoop subproject
+              because Thrift was not a good fit there.</dd>
+              <dt>The fix</dt>
+              <dd>Avro's schema, written in Avro IDL or in a JSON form, has field
+              names and types but no tags. The record encodes to 32 bytes, the
+              smallest of all. Nothing in the bytes identifies a field or a type;
+              they are just values concatenated in schema order. So data can only
+              be decoded with the schema it was written with, the <b>writer's
+              schema</b>. The application reading it expects its own, the
+              <b>reader's schema</b>. The two need only be compatible, not
+              identical. The Avro library reads the data with the writer's schema
+              and translates it, field by field and by name, into the reader's.
+              Order does not matter. A field the reader does not know is
+              ignored, and a field the reader expects but the writer lacked
+              gets the default from the reader's schema.</dd>
+              <dt>What it costs</dt>
+              <dd>Discipline about defaults, and a way for the reader to find the
+              writer's schema. The rules: only fields with defaults may be added
+              or removed. Adding a field without a default breaks backward
+              compatibility, and removing one breaks forward compatibility. Null
+              is not a default for every type. A nullable field is a
+              <b>union</b>, as in <code>union { null, long } favoriteNumber =
+              null</code>, which is wordier but makes nullability explicit. So
+              Avro has no optional or required markers, only unions and
+              defaults. Renaming a field works through aliases in the reader's
+              schema, which is backward but not forward compatible, and so is
+              adding a branch to a union. The writer's schema cannot go in every
+              record, being bigger than the data, so the book lists three ways
+              to find it. A large file of records shares one schema and puts it
+              once at the start, as Avro's object container files do. A database
+              of records written at different times prefixes each record with a
+              schema version number and keeps the versions in a table, as
+              LinkedIn's Espresso does. Two processes talking over a connection
+              agree on the version when the connection opens, as Avro RPC does.
+              In return Avro suits <b>dynamically generated schemas</b>. Dump a
+              relational database to Avro and each table becomes a record type,
+              each column a field named after it. When the database schema
+              changes, the export simply generates a new schema, and readers
+              match fields by name. With Thrift or Protocol Buffers someone would
+              have to assign tags to columns by hand and never reuse one. Code
+              generation is optional. It helps statically typed languages
+              but is frowned on in dynamic ones such as JavaScript, Ruby and
+              Python. An object container file describes itself, so a tool such
+              as Apache Pig can open it and work with no schema handling at
+              all.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 246" role="img" aria-labelledby="enc-title enc-desc">
+            <title id="enc-title">One record in six encodings</title>
+            <desc id="enc-desc">Horizontal bars for the book's example record:
+            JSON 81 bytes and MessagePack 66 bytes, both carrying field names;
+            Thrift BinaryProtocol 59, Thrift CompactProtocol 34 and Protocol
+            Buffers 33, carrying field tags; Avro 32, carrying neither, because the
+            schema supplies the field order.</desc>
+            <text x="0" y="16" class="fig-sub">bytes for the record {"userName": "Martin", "favoriteNumber": 1337, …}</text>
+            <text x="0" y="44" class="fig-label">JSON</text>
+            <rect x="130" y="32" width="243" height="16" rx="2" class="fig-box"/>
+            <text x="378" y="45" class="fig-val">81</text>
+            <text x="0" y="74" class="fig-label">MessagePack</text>
+            <rect x="130" y="62" width="198" height="16" rx="2" class="fig-box"/>
+            <text x="333" y="75" class="fig-val">66</text>
+            <text x="0" y="104" class="fig-label">Thrift binary</text>
+            <rect x="130" y="92" width="177" height="16" rx="2" class="fig-box"/>
+            <text x="312" y="105" class="fig-val">59</text>
+            <text x="0" y="134" class="fig-label">Thrift compact</text>
+            <rect x="130" y="122" width="102" height="16" rx="2" class="fig-box-hi"/>
+            <text x="237" y="135" class="fig-val">34</text>
+            <text x="0" y="164" class="fig-label">Protocol Buffers</text>
+            <rect x="130" y="152" width="99" height="16" rx="2" class="fig-box-hi"/>
+            <text x="234" y="165" class="fig-val">33</text>
+            <text x="0" y="194" class="fig-label">Avro</text>
+            <rect x="130" y="182" width="96" height="16" rx="2" class="fig-box-hi"/>
+            <text x="231" y="195" class="fig-val">32</text>
+            <text x="0" y="222" class="fig-sub">field names in the bytes: JSON, MessagePack</text>
+            <text x="0" y="238" class="fig-sub">field tags: Thrift, Protocol Buffers · neither: Avro</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from the book's byte
+          counts, each confirmed by this page's own encoders. Field names cost
+          most of the difference between the top two and the rest. Variable-length
+          integers cost the difference between Thrift's two protocols. What is
+          left, between tags and no tags, is small. Avro's real gain is in
+          evolution, not size.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">The book's record, byte by byte</h3>
+          <p>The record and the six sizes are the book's. This page wrote an
+          encoder for each format from its published rules, without libraries,
+          and every size came out exactly as the book gives it.</p>
+          <ol>
+            <li><b>JSON</b>, whitespace removed:
+            <span class="val">81 bytes</span>, every name and quotation mark
+            included.</li>
+            <li><b>MessagePack</b>: <span class="val">66 bytes</span>. The first
+            byte, <code>0x83</code>, means a map (top bits <code>0x80</code>) of
+            three entries. <code>0xa8</code> means a string of eight bytes, the
+            name <code>userName</code>, with no terminator needed.
+            <code>0xa6</code> introduces "Martin" (six bytes), and 1337 is
+            <code>cd 05 39</code>, a 16-bit integer.</li>
+            <li><b>Thrift BinaryProtocol</b>: <span class="val">59 bytes</span>.
+            Each field is a type byte, a two-byte tag and the value. A string
+            is a four-byte length and its bytes, 1337 is a full eight-byte
+            integer, and a zero byte ends the struct.</li>
+            <li><b>Thrift CompactProtocol</b>: <span class="val">34 bytes</span>.
+            Field 1 is the single byte <code>0x18</code> (tag delta 1, type
+            string) followed by length 6 and "Martin". 1337 is zigzag-encoded to
+            2674 and written as two variable-length bytes, <code>f2 14</code>.
+            The list header <code>0x28</code> means two strings.</li>
+            <li><b>Protocol Buffers</b>: <span class="val">33 bytes</span>. Each
+            key byte is the tag shifted left three bits plus a wire type:
+            <code>0a</code> for field 1 as a length-delimited string,
+            <code>10</code> for field 2 as a varint. 1337 is <code>b9 0a</code>
+            (seven bits per byte, the high bit meaning more to come). Each
+            interest is a separate field 3, <code>1a</code>, repeated.</li>
+            <li><b>Avro</b>: <span class="val">32 bytes</span>. <code>0c</code>
+            is the length 6 zigzag-encoded, then "Martin". <code>02</code> picks
+            the union's second branch, long, and <code>f2 14</code> is 1337. The
+            array is a block count <code>04</code> (two), the two strings, and a
+            closing <code>00</code>. No byte names a field or a type.</li>
+            <li><b>Forward compatibility, run.</b> This page added a field 4
+            (an email address) to the Protocol Buffers record and decoded it with
+            a reader that knows only tags 1 to 3. The reader returned Martin,
+            1337 and both interests, and reported one skipped field: tag 4,
+            wire type 2, whose length byte told it what to skip.</li>
+            <li><b>Avro resolution, run.</b> Read with a reader's schema that
+            puts <code>favoriteNumber</code> first and adds an
+            <code>email</code> field with default null, the record resolves by
+            name to favoriteNumber 1337, userName Martin, <b>email null</b>,
+            and both interests. An older reader without <code>interests</code>
+            simply ignores it.</li>
+            <li><b>Ranges.</b> A zigzag variable-length integer fits −64 to 63 in
+            one byte and −8192 to 8191 in two, as the book says. The number
+            2<sup>53</sup> + 1, 9007199254740993, comes back from a double as
+            <span class="val">9007199254740992</span>, which is Twitter's
+            problem in miniature.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-code">Two encoders in twenty lines</h3>
+
+        <p>This is this page's reimplementation of the two formats at the bottom
+        of the figure, run on the book's record. It shows exactly where the
+        last byte goes: Protocol Buffers spends one key byte per field, and
+        Avro spends nothing but an array terminator.</p>
+
+<pre><code class="language-python">def varint(n):                  # 7 bits per byte; high bit = more to come
+    out = bytearray()
+    while True:
+        b, n = n &amp; 0x7F, n &gt;&gt; 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+def zigzag(n):                  # Avro and Thrift compact: small negatives stay small
+    return (n &lt;&lt; 1) ^ (n &gt;&gt; 63)
+
+def protobuf(r):                # every field carries <span class="hl">a key: tag &lt;&lt; 3 | wire type</span>
+    def text(tag, s):
+        return varint(tag &lt;&lt; 3 | 2) + varint(len(s)) + s.encode()
+    out = text(1, r["userName"]) + varint(2 &lt;&lt; 3 | 0) + varint(r["favoriteNumber"])
+    return out + b"".join(text(3, i) for i in r["interests"])
+
+def avro(r):                    # <span class="hl">values only, in the schema's order</span>
+    def text(s):
+        return varint(zigzag(len(s))) + s.encode()
+    out = text(r["userName"]) + varint(zigzag(1)) + varint(zigzag(r["favoriteNumber"]))
+    return out + varint(zigzag(len(r["interests"]))) + b"".join(map(text, r["interests"])) + b"\0"
+
+rec = {"userName": "Martin", "favoriteNumber": 1337, "interests": ["daydreaming", "hacking"]}
+print(len(protobuf(rec)), len(avro(rec)))   # 33 32</code></pre>
+
+        <h3 id="h-merits">The merits of schemas</h3>
+
+        <p>The three binary formats' schema languages are far simpler than XML Schema and JSON Schema, which can demand that a string match a regular
+        expression or an integer lie between 0 and 100. Being simpler, they
+        have spread to many languages. Their ideas are old. ASN.1, a schema
+        language first standardized in 1984, evolves schemas by tag numbers.
+        Its binary encoding, DER, still encodes the X.509 certificates of SSL.
+        It is also, the book says, complex and badly documented, so not a good
+        choice for new work. Most relational databases have their own binary
+        network protocol, decoded by a vendor's ODBC or JDBC driver. Binary
+        schema-driven encodings, the book sums up, are more compact than binary
+        JSON because they omit names. Their schema is documentation that cannot
+        go stale, since decoding needs it. A registry of schemas lets
+        compatibility be checked before deployment. And generated code gives
+        typed languages compile-time checking. Schema evolution buys the
+        flexibility of schemaless JSON with better guarantees.</p>
+
+        <h3 id="h-db">Dataflow through databases</h3>
+
+        <p>Compatibility is a relationship between the process that encodes
+        and the process that decodes, and the chapter's second half asks who
+        those are along three paths. In a database, the writer encodes and the
+        reader decodes. With one process, storing data is like sending a message to your later self, so backward compatibility is plainly needed. With several
+        processes, or several instances mid-upgrade, a value written by new code
+        may be read by old code, so forward compatibility is needed too.</p>
+
+        <p>There is a snag the book draws in its Figure 4-7. New code adds a
+        field and writes a record with it. Old code reads that record, changes it and saves it. Ideally the old code preserves the new field it cannot understand. The formats preserve unknown fields,
+        but an application that decodes into its own model objects and encodes
+        them again can lose the field in the round trip. The book calls this
+        not hard to fix, once you know about it.</p>
+
+        <p>A database also holds values written five milliseconds ago beside
+        values written five years ago. Code can be replaced in minutes, but
+        old data stays in its old encoding unless it is rewritten, which the book compresses into <b>data outlives code</b>. Rewriting a large dataset is
+        expensive, so databases avoid it. Most relational systems add a column
+        with a null default without touching existing rows, filling in the
+        null on read; MySQL is again the exception. Espresso stores Avro and
+        uses its evolution rules. Either way the whole database appears to have
+        one schema while its storage holds every historical version.
+        <b>Archival</b> copies, such as backups or warehouse loads, are
+        different. They are written in one go and never changed, so they
+        might as well use the latest schema throughout. That suits Avro
+        object container files or a column format such as Parquet.</p>
+
+        <h3 id="h-services">Dataflow through services: REST and RPC</h3>
+
+        <p>Over a network, the usual roles are clients and servers. The server
+        exposes an API, which is a <b>service</b>. The web is the model case: browsers
+        <code>GET</code> pages and <code>POST</code> forms using standards
+        everyone agrees on. Native apps and JavaScript in a browser, through
+        Ajax, also call servers, receiving data such as JSON rather than
+        HTML. A server may in turn be a client of other services, which is how
+        an application is split by function into a <b>service-oriented
+        architecture</b> (SOA), lately refined and renamed <b>microservices</b>. Services resemble databases, but expose only the
+        inputs and outputs their business logic allows, which gives
+        encapsulation. The goal is that each team can deploy its service
+        independently and often, so old and new clients and servers will
+        always be running together. That is this chapter's problem again.</p>
+
+        <p>A service spoken over HTTP is a <b>web service</b>, whether used by a
+        phone app over the public internet, between services in one
+        datacentre (the software for which is called middleware), or between
+        organizations, as in credit card processing or OAuth. Two philosophies
+        compete, the book says, almost diametrically opposed. <b>REST</b> is not
+        a protocol but a design philosophy built on HTTP's own principles: URLs
+        identify resources, and HTTP features handle caching, authentication
+        and content negotiation. It is gaining ground, especially between
+        organizations, and is associated with microservices. <b>SOAP</b> is an
+        XML protocol that aims to be independent of HTTP. It comes with a
+        sprawling family of standards, WS-*, and describes APIs in WSDL, which
+        enables generated client code but is not meant for humans. That makes
+        SOAP depend on vendor tooling, troublesome across vendors, and hard
+        for unsupported languages, and it has fallen out of favour outside
+        large enterprises. RESTful APIs can be described with OpenAPI, also
+        known as Swagger. A footnote adds that SOAP is not required for SOA,
+        despite the acronyms.</p>
+
+        <p>Web services are the latest of a long line of network API
+        technologies that were hyped and had serious problems. Enterprise
+        JavaBeans and Java's RMI work only in Java, and DCOM only on Microsoft
+        platforms. CORBA is excessively complex and offers neither backward nor
+        forward compatibility. All rest on the <b>remote procedure call</b>, an
+        idea from the 1970s that makes a network request look like a local
+        function call. That abstraction is <b>location transparency</b>, and
+        the book calls it fundamentally flawed, for six reasons. A local call
+        succeeds or fails on parameters you control, while a request can be
+        lost or meet a slow or dead machine. A request can also time out with
+        no result, leaving you not knowing whether it happened. Retrying may
+        repeat an action whose response was lost, unless the protocol builds
+        in deduplication, or idempotence. A local call takes about the same
+        time every time, while network latency varies from under a millisecond
+        to many seconds. Local calls pass pointers, while remote ones must
+        encode every parameter, awkward for large objects. And client and
+        server may be written in different languages, so types must be
+        translated, as with JavaScript and numbers above 2<sup>53</sup>.
+        Part of REST's appeal is that it does not pretend to be anything but a
+        network protocol.</p>
+
+        <p>RPC is not going away, though. Thrift and Avro include RPC. gRPC
+        uses Protocol Buffers, Finagle Thrift, and Rest.li JSON over
+        HTTP. The new generation is more honest about the network. Finagle
+        and Rest.li use futures, or promises, for calls that may fail, which
+        also makes parallel calls easy to combine. gRPC supports streams of
+        requests and responses. Some offer service discovery. Custom binary
+        protocols can outperform JSON over REST, but REST is easy to try with
+        a browser or <code>curl</code> and has a vast ecosystem, so it dominates
+        public APIs, while RPC serves calls inside one organization. On
+        compatibility, services allow a simplifying assumption: servers are
+        updated before clients. So requests need only backward compatibility
+        and responses only forward compatibility. Each RPC scheme inherits its
+        rules from its encoding. REST with JSON usually treats new optional
+        request parameters and new response fields as compatible. Across
+        organizations a provider cannot force clients to upgrade, so old
+        versions of an API may live on indefinitely. There is no agreement on
+        how versioning should work. Common choices are a version in the URL
+        or the HTTP <code>Accept</code> header, or, for clients identified by
+        API keys, a version stored on the server for each client.</p>
+
+        <h3 id="h-messages">Message-passing dataflow</h3>
+
+        <p>Asynchronous message passing sits between RPC and databases. As
+        with RPC, a message reaches another process quickly. As with a
+        database, it travels through an intermediary that stores it for a
+        while: a <b>message broker</b>, which older literature calls a message queue or message-oriented middleware. The book gives five advantages over
+        direct RPC. The broker buffers when the recipient is down or
+        overloaded, and redelivers to a process that crashed. It spares the
+        sender from knowing the recipient's address, useful when cloud
+        machines come and go. It can deliver one message to several
+        recipients. And it decouples sender from recipient. The difference
+        from RPC is that communication is normally one-way and asynchronous:
+        send and forget, with any reply on a separate channel.</p>
+
+        <p>Commercial brokers from TIBCO, IBM WebSphere and webMethods once
+        dominated. Open-source brokers, RabbitMQ, ActiveMQ, HornetQ, NATS and Apache Kafka among them, are now popular, and chapter 11 compares them. A producer sends to a <b>queue</b> or <b>topic</b> by name, and the broker delivers to its consumers or subscribers. Topics are one-way, but
+        consumers can publish onward or to a reply queue. Brokers impose no
+        data model, so any encoding works, and a compatible one lets producers
+        and consumers be deployed in any order. A consumer that republishes
+        must take the same care with unknown fields as Figure 4-7's database
+        reader.</p>
+
+        <p>The <b>actor model</b> handles concurrency within a process by giving
+        each actor its own state and having actors exchange asynchronous
+        messages, which may be lost, instead of sharing threads. Distributed
+        actor frameworks use the same messages across nodes. Location
+        transparency works better here than in RPC, the book argues, because
+        actors already assume messages can be lost. Rolling upgrades still
+        need compatible encodings, and the book reports how three frameworks
+        fare. Akka uses Java serialization by default, which is not compatible
+        either way, though Protocol Buffers can replace it. Orleans' default
+        format does not allow rolling upgrades, so a new version means a new
+        cluster with traffic moved over. In Erlang OTP, changing record schemas
+        is surprisingly hard despite all its availability features, though Erlang R17's maps type, added in 2014, may help.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each encoding choice, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Language-native format</th><td class="currency">lock-in, security, no versioning</td><td>Only for very transient data</td></tr>
+              <tr><th scope="row">JSON, XML, CSV</th><td class="currency">size (81 bytes); vague numbers; Base64's 33%</td><td>Exchange between organizations</td></tr>
+              <tr><th scope="row">Binary JSON</th><td class="currency">readability, for a small saving (66 bytes)</td><td>Rarely, by the book's account</td></tr>
+              <tr><th scope="row">Thrift, Protocol Buffers</th><td class="currency">permanent tags; new fields optional</td><td>Hand-written schemas, typed languages</td></tr>
+              <tr><th scope="row">Avro</th><td class="currency">defaults on every evolving field; finding the writer's schema</td><td>Generated schemas, large files, dynamic languages</td></tr>
+              <tr><th scope="row">RPC</th><td class="currency">a network that looks like a function call but is not</td><td>Calls within one organization</td></tr>
+              <tr><th scope="row">Message broker</th><td class="currency">no direct reply; one more system to run</td><td>Buffering, fan-out, decoupling</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Hands-on and a little impatient with fashion. The chapter counts
+        bytes, 81, 66, 59, 34, 33, 32, rather than argue in adjectives, and
+        lets the numbers make the case. It is wry about the field's habits.
+        Its footnote on Thrift's many protocols ends "What fun!", and it says that getting organizations to agree on anything is harder than almost every other problem. RPC's history is told as a sequence of hyped
+        technologies. It ends on a benediction: "May your application's
+        evolution be rapid and your deployments be frequent."</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The encodings are established exactly, and this page reproduced
+        every size. The evolution rules follow from the formats and are
+        stated precisely. The judgments are softer: whether binary JSON is
+        worth it, REST's predominance, the claim that RPC's abstraction is
+        fundamentally flawed. They are argued from experience and from
+        well-known essays, not measured. The assumption that servers upgrade
+        before clients is offered as a reasonable simplification, and it
+        holds only inside one organization, which the book notes.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's warning about <code>required</code> fields was taken by
+        the Protocol Buffers project itself. Its newer proto3 syntax has no
+        <code>required</code> keyword at all, so every scalar field there has
+        a default if unset, as the project's own documentation states. That
+        is the rule chapter 4 derives: fields added after deployment need to be optional or defaulted.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Backward compatibility, where new code reads old data, and forward
+        compatibility, where old code reads new data, both needed during
+        rolling upgrades. Field tags as permanent identifiers, against Avro's
+        reader's and writer's schemas resolved by name. Data outliving code.
+        And three paths for dataflow. Databases are messages to your future
+        self. Services expose fixed APIs, and RPC is a leaky abstraction over
+        an unreliable network. Brokers buffer and decouple. The network's
+        unreliability, sketched here as RPC's flaws, is chapter 8's whole
+        subject. Idempotent retries return in chapters 11 and 12. Next, Part
+        II of the book leaves the single machine, starting with replication.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="03-storage-and-retrieval.html"><span class="dir">Previous</span><span class="lbl">Part 3 · Storage and retrieval</span></a>
+      <a rel="next" href="05-leaders-and-followers.html"><span class="dir">Next</span><span class="lbl">Part 5 · Leaders and followers</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

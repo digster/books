@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 5 · Leaders and followers — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The opening of Part II and the first half of chapter 5 of Designing Data-Intensive Applications: why data is distributed, single-leader replication, failover and its hazards, replication logs, and the anomalies of replication lag.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 5 of 17</span><span>mechanism</span><span>covers the Part II opener and chapter 5 to p. 168</span><span>~20 min</span>
+      </p>
+
+      <h1 id="h-title">One leader, many copies, and the lag between them</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 1 to 4 covered one machine. This part opens the book's Part
+        II, where one database is spread over many machines. It covers the
+        Part's short introduction and the first half of chapter 5, on
+        replication with a single leader. It uses the log of
+        <a href="03-storage-and-retrieval.html#h-log">Part 3</a> and the rolling
+        upgrades of <a href="04-encoding-and-evolution.html#h-compat">Part 4</a>.
+        <a href="index.html#h-parts">Part 6</a> takes the chapter's second half,
+        replication with many leaders and with none.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-opener">Part II: why distribute, and how</a></li>
+            <li><a href="#h-chapter">Chapter 5: the problem is change</a></li>
+            <li><a href="#h-ratchet">The ratchet: from one copy to read replicas</a></li>
+            <li><a href="#h-figure">Figure: log positions when the leader fails</a></li>
+            <li><a href="#h-trace">The trace: one write, one failover, three anomalies</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-opener">Part II: why distribute, and how</h3>
+
+        <p>The book's second Part opens with Richard Feynman's line from the Rogers Commission report: "For a successful technology, reality must take precedence over public relations." It then gives three reasons to
+        put a database on several machines. The first is <b>scalability</b>,
+        when data or load outgrows one machine. The second is <b>fault
+        tolerance</b>, or high availability: surviving the loss of a machine,
+        the network or a whole datacentre. The third is <b>latency</b>: serving
+        users from a datacentre near them rather than across the world.</p>
+
+        <p>There are three ways to scale. <b>Vertical scaling</b>, or scaling
+        up, buys a bigger machine. Many processors, memory chips and disks
+        under one operating system, joined by a fast interconnect, form a
+        <b>shared-memory</b> architecture that can be treated as one computer.
+        Its cost grows faster than linearly: twice the hardware costs much more
+        than twice as much and, because of bottlenecks, need not handle twice
+        the load. Its fault tolerance is limited to hot-swappable parts, and
+        it sits in one place. Even inside such a machine, a footnote adds,
+        some memory is nearer some processors than others (nonuniform memory
+        access, NUMA), so work must still be partitioned. A <b>shared-disk</b>
+        architecture gives machines their own processors and memory but shares
+        an array of disks over a fast network, NAS or SAN. It serves some data
+        warehouses, but contention and locking limit it.</p>
+
+        <p>The book's subject is the third way, <b>shared-nothing</b>, also called
+        horizontal scaling or scaling out. Each machine, or <b>node</b>, uses
+        its own processors, memory and disks, and coordinates with others over
+        an ordinary network, in software. No special hardware is needed, and
+        data can be spread across regions, so even small companies can now run
+        across several. The book focuses on it not because it is always best,
+        it says, but because it demands the most care from the application
+        developer: the database cannot hide its constraints. It adds a warning
+        with a citation. In some cases a single-threaded program can beat a
+        cluster of more than 100 processor cores, a result from McSherry,
+        Isard and Murray's 2015 paper "Scalability! But at What COST?".</p>
+
+        <p>Data is distributed in two ways, which usually go together.
+        <b>Replication</b> keeps copies of the same data on several nodes, for
+        redundancy and often for performance; it is chapter 5. <b>Partitioning</b>,
+        also called sharding, splits a big database into subsets on different
+        nodes; it is chapter 6. The book's Figure II-1 draws a database cut into two partitions, each held by two replicas. Transactions follow in
+        chapter 7, and chapters 8 and 9 cover what distributed systems fundamentally cannot do.</p>
+
+        <h3 id="h-chapter">Chapter 5: the problem is change</h3>
+
+        <p>The chapter's epigraph is Douglas Adams's observation that things which cannot possibly go wrong tend, when they finally do, to be out of reach and beyond repair. Replication has the three purposes above: data near
+        users, survival of failures, and more machines to serve reads. For now
+        the book assumes each machine can hold the whole dataset; chapter 6
+        drops that assumption. If the data never changed, replication would be
+        trivial: copy it once and stop. All the difficulty lies in changes.
+        Almost every distributed database replicates changes in one of three
+        ways: single-leader, multi-leader or leaderless. The principles have barely moved since researchers studied them in the 1970s, the book says;
+        IBM's "Notes on Distributed Databases" dates from 1979. But mainstream
+        use is recent, so ideas such as eventual consistency are widely
+        misunderstood.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one copy to read replicas</h3>
+
+        <p>The book's own sequence is this half-chapter's order: leaders and
+        followers, synchronous against asynchronous, new followers, outages,
+        the log, then lag. Laying it out as a ratchet of designs and the
+        failures that push each one to the next is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">One leader, a log of changes</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Several <b>replicas</b>, each holding a copy of the database.</dd>
+              <dt>What breaks</dt>
+              <dd>Every write must reach every replica, or the copies diverge.</dd>
+              <dt>The fix</dt>
+              <dd><b>Leader-based replication</b>, also called active/passive or
+              master–slave. One replica, the <b>leader</b> (master, primary),
+              accepts all writes and applies them locally. It sends each change to
+              the others, the <b>followers</b> (read replicas, secondaries, hot
+              standbys), as a <b>replication log</b> or change stream, which every follower applies in the same order. Reads may go to any
+              replica, writes only to the leader. It is built into PostgreSQL
+              since 9.0, MySQL, Oracle Data Guard and SQL Server's AlwaysOn
+              Availability Groups. MongoDB, RethinkDB and Espresso use it. So do
+              brokers such as Kafka and RabbitMQ's highly available queues, and DRBD's replicated block devices work much the same way.</dd>
+              <dt>What it costs</dt>
+              <dd>Every write passes through one node.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Synchronous, asynchronous, or one of each</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A leader sending changes to followers.</dd>
+              <dt>What breaks</dt>
+              <dd>When to tell the client the write succeeded. If the leader waits
+              for a follower to confirm, which is <b>synchronous</b> replication,
+              that follower is guaranteed to be up to date. But if it does not
+              answer, because it crashed or the network failed, the leader must
+              block every write until it returns. Followers usually lag by less
+              than a second, but there is no bound: minutes, when one is
+              recovering, the system is near capacity, or the network is
+              troubled. Making every follower synchronous would let any single
+              outage halt the system.</dd>
+              <dt>The fix</dt>
+              <dd>Usually one follower is synchronous and the rest asynchronous.
+              If the synchronous one fails or slows, an asynchronous one takes its
+              place, so the data is always on at least two nodes. This is
+              sometimes called <b>semi-synchronous</b>. Often replication is fully
+              <b>asynchronous</b>: the leader never waits, and keeps accepting
+              writes however far behind its followers fall.</dd>
+              <dt>What it costs</dt>
+              <dd>Durability. With asynchronous followers, a leader that fails
+              unrecoverably takes its unreplicated writes with it, even ones
+              already confirmed to clients. The book notes this is widely accepted
+              anyway, especially with many or distant followers. It mentions
+              research that avoids the loss without giving up performance, chiefly
+              chain replication, a variant of synchronous replication used in
+              Microsoft Azure Storage. Replication's link to consensus is
+              chapter 9's subject.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Adding a follower without stopping</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A running cluster that needs another replica, for capacity or to
+              replace a failed node.</dd>
+              <dt>What breaks</dt>
+              <dd>Copying the data files while writes continue copies different
+              parts at different moments, a result that may make no sense. Locking
+              the database to copy it costs availability.</dd>
+              <dt>The fix</dt>
+              <dd>Take a consistent snapshot without a global lock, which most
+              databases can do because backups need it; MySQL may need a tool such
+              as innobackupex. Record the exact position in the replication log
+              that the snapshot corresponds to. It is the <b>log sequence number</b> in PostgreSQL and the binlog coordinates in MySQL. Copy the
+              snapshot to the new node, then have it request every change since
+              that position. When it has worked through the backlog it has
+              <b>caught up</b>, and it follows the leader from then on.</dd>
+              <dt>What it costs</dt>
+              <dd>Process. In some databases this is automatic, in others an
+              arcane manual workflow.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Surviving outages: catch-up and failover</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Nodes that will go down, by fault or by plan: a reboot for a
+              kernel security patch is as likely as a crash.</dd>
+              <dt>What breaks</dt>
+              <dd>A follower that restarts is easy. It keeps a log of the changes
+              it received, knows the last one it applied, and asks the leader for
+              everything since: <b>catch-up recovery</b>. A leader that dies is
+              hard.</dd>
+              <dt>The fix</dt>
+              <dd><b>Failover</b>: promote a follower, point clients at it, and have
+              the other followers consume from it. It can be manual or automatic.
+              Automatic failover first decides that the leader is dead. Since no
+              detector is foolproof, that usually means no answer within a
+              timeout, say 30 seconds. Then a new leader is chosen, by election
+              among the remaining replicas or by a controller node. The best
+              candidate is the most up to date, and getting all nodes to agree is
+              a consensus problem. Last, the system is reconfigured, and an old
+              leader that comes back must be made to accept that it is now a
+              follower.</dd>
+              <dt>What it costs</dt>
+              <dd>Four hazards, the book says, and no easy fixes. With
+              asynchronous replication, the new leader may lack the old one's last
+              writes, and these are usually discarded, breaking clients'
+              expectations of durability. Discarding is worse when other systems
+              depend on the data. In one incident at GitHub, a MySQL follower that had fallen behind became leader. Its autoincrementing counter lagged, so it
+              reused primary keys the old leader had already assigned. A Redis store used the same keys, and the mismatch disclosed some
+              private data to the wrong users. Two nodes may both believe they
+              lead, which is <b>split brain</b>. With no conflict resolution,
+              data is lost or corrupted. A safety catch that shuts one down,
+              called fencing, or in its blunter form Shoot The Other Node In The Head (STONITH), can shut down both if badly designed. And the
+              timeout cuts both ways. Too long delays recovery, while too short
+              causes needless failovers during load spikes or network glitches,
+              which make a struggling system worse. Some operations teams
+              therefore fail over by hand even when the software can do it.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">What goes in the replication log</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A stream of changes from leader to followers, format
+              unspecified.</dd>
+              <dt>What breaks</dt>
+              <dd>The simplest format, <b>statement-based replication</b>, ships
+              each <code>INSERT</code>, <code>UPDATE</code> and <code>DELETE</code>
+              for followers to execute. Nondeterministic functions such as
+              <code>NOW()</code> and <code>RAND()</code> give different values on
+              each replica. Statements using autoincrement or existing data must
+              run in exactly the same order. Triggers, stored procedures and
+              user-defined functions may have different side effects. The leader
+              can substitute fixed values, but the edge cases are many. MySQL used
+              statement-based replication before version 5.1, and now switches to
+              rows when a statement is nondeterministic. VoltDB keeps it safe by
+              requiring deterministic transactions.</dd>
+              <dt>The fix</dt>
+              <dd>Ship the log the storage engine already writes, either an
+              LSM engine's log or a B-tree's write-ahead log: <b>WAL
+              shipping</b>, as in PostgreSQL and Oracle. Its flaw is that a WAL
+              records which bytes changed in which disk blocks, so leader and
+              followers must run the same storage format. A zero-downtime upgrade
+              upgrades the followers first, then fails over to one of them, and
+              WAL shipping usually forbids that version mismatch. So use a
+              separate <b>logical log</b>, row by row. An insert carries all new
+              column values, a delete enough to identify the row (its primary key,
+              or all old values without one), an update the row's identity and
+              the changed values, and a transaction ends with a commit record.
+              This is MySQL's binlog in row-based mode. It can stay backward
+              compatible across versions or even storage engines, and outside
+              systems can parse it, to feed a warehouse or build caches and
+              indexes. That is <b>change data capture</b>, which returns in
+              chapter 11. For full flexibility, to replicate a subset, cross
+              database types or resolve conflicts, move replication into the
+              application. Oracle GoldenGate reads the log for applications, and
+              <b>triggers</b> can copy each change into a table that an
+              external process forwards, as Databus for Oracle and Bucardo for
+              Postgres do.</dd>
+              <dt>What it costs</dt>
+              <dd>Statement logs are compact but fragile. WAL shipping is exact
+              but couples versions. Logical logs cost a second format. Trigger
+              replication has more overhead and more bugs.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Reading from followers, and the lag that follows</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A leader for writes and followers that could serve reads.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing, until it is used for scale. Web workloads are mostly
+              reads, so the attractive move is many followers serving reads, near
+              their users. That only works asynchronously, since with every
+              follower synchronous any single failure would stop all writes. But a
+              read from an asynchronous follower can be stale. Stop writing and
+              wait, and the followers catch up, which is why the effect is called
+              <b>eventual consistency</b>. The term was coined by Douglas Terry and
+              colleagues and popularized by Werner Vogels. A footnote stresses that
+              it describes asynchronous relational followers as much as NoSQL.
+              "Eventually" is deliberately vague. The <b>replication lag</b> is
+              usually a fraction of a second, but under load or network trouble
+              it is seconds or minutes, and then users notice.</dd>
+              <dt>The fix</dt>
+              <dd>Three guarantees against three anomalies, walked in the trace
+              below. <b>Read-after-write</b> (read-your-writes) consistency: a user
+              always sees their own updates, with no promise about others'. The
+              book gives four techniques. Read what the user may have changed from
+              the leader, such as their own profile. Read from the leader for a
+              minute after the user's last update, or avoid followers more than a
+              minute behind. Have the client remember the timestamp or log
+              position of its last write, and read only from replicas that have
+              reached it. And route requests that need the leader to the
+              leader's datacentre. Across a user's devices it is harder: the
+              last-write metadata must be centralized, and the devices' requests
+              may reach different datacentres. <b>Monotonic reads</b>: a user
+              never sees time go backward, which can be had by always reading
+              from the same replica, chosen by a hash of the user ID. <b>Consistent
+              prefix reads</b>: writes are seen in the order they happened. This
+              is mostly a problem of partitioned databases, where partitions
+              apply writes independently. It can be fixed by writing causally
+              related data to one partition, or by tracking causal
+              dependencies.</dd>
+              <dt>What it costs</dt>
+              <dd>Complexity in the application, and it is easy to get wrong. The
+              book's advice is to ask what happens if lag grows to minutes or
+              hours. If the answer is a bad experience, provide a stronger
+              guarantee; pretending asynchronous replication is synchronous is a
+              recipe for problems. Better still if the database did the right
+              thing, which is what transactions are for. Many distributed
+              systems dropped them as too expensive, calling eventual consistency
+              inevitable at scale, a claim the book calls overly simplistic and
+              promises to refine.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 216" role="img" aria-labelledby="fo-title fo-desc">
+            <title id="fo-title">Log positions at the moment the leader fails</title>
+            <desc id="fo-desc">Three rows of log entries. The leader has written
+            rows 501 to 505 and then fails. Follower A has applied up to 503,
+            follower B up to 502. Promoting A, the most up to date, discards 504 and
+            505; A's autoincrement counter then hands out 504 and 505 again, though
+            another system still holds those keys for the discarded rows.</desc>
+            <text x="0" y="16" class="fig-sub">rows numbered by an autoincrementing key</text>
+            <text x="0" y="48" class="fig-label">leader</text>
+            <rect x="80" y="32" width="52" height="26" rx="3" class="fig-box"/><text x="106" y="50" class="fig-val" text-anchor="middle">501</text>
+            <rect x="136" y="32" width="52" height="26" rx="3" class="fig-box"/><text x="162" y="50" class="fig-val" text-anchor="middle">502</text>
+            <rect x="192" y="32" width="52" height="26" rx="3" class="fig-box"/><text x="218" y="50" class="fig-val" text-anchor="middle">503</text>
+            <rect x="248" y="32" width="52" height="26" rx="3" class="fig-box-hi"/><text x="274" y="50" class="fig-val" text-anchor="middle">504</text>
+            <rect x="304" y="32" width="52" height="26" rx="3" class="fig-box-hi"/><text x="330" y="50" class="fig-val" text-anchor="middle">505</text>
+            <text x="364" y="50" class="fig-label">fails</text>
+            <text x="0" y="88" class="fig-label">follower A</text>
+            <rect x="80" y="72" width="52" height="26" rx="3" class="fig-box"/><text x="106" y="90" class="fig-val" text-anchor="middle">501</text>
+            <rect x="136" y="72" width="52" height="26" rx="3" class="fig-box"/><text x="162" y="90" class="fig-val" text-anchor="middle">502</text>
+            <rect x="192" y="72" width="52" height="26" rx="3" class="fig-box"/><text x="218" y="90" class="fig-val" text-anchor="middle">503</text>
+            <rect x="248" y="72" width="52" height="26" rx="3" class="fig-line" stroke-dasharray="4 3"/><text x="274" y="90" class="fig-sub" text-anchor="middle">lost</text>
+            <rect x="304" y="72" width="52" height="26" rx="3" class="fig-line" stroke-dasharray="4 3"/><text x="330" y="90" class="fig-sub" text-anchor="middle">lost</text>
+            <text x="0" y="128" class="fig-label">follower B</text>
+            <rect x="80" y="112" width="52" height="26" rx="3" class="fig-box"/><text x="106" y="130" class="fig-val" text-anchor="middle">501</text>
+            <rect x="136" y="112" width="52" height="26" rx="3" class="fig-box"/><text x="162" y="130" class="fig-val" text-anchor="middle">502</text>
+            <text x="0" y="170" class="fig-sub">A, the most up to date, is promoted; it never received</text>
+            <text x="0" y="188" class="fig-sub">504 and 505, so they are lost, and its next inserts are</text>
+            <text x="0" y="206" class="fig-sub">given keys 504 and 505 again</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page. The scenario is
+          the book's GitHub incident, and the numbers are this page's. With
+          asynchronous replication the best candidate still lags, so failover
+          throws away confirmed writes. If the keys of those writes escaped
+          into another system, they now name two different rows.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One write, one failover, three anomalies</h3>
+          <p>The scenarios are the book's: Figure 5-2's profile update, with one follower synchronous and the other asynchronous, the GitHub failover, and
+          the anomalies of Figures 5-3 to 5-5. The positions, keys and lags are
+          this page's, and the run is a small simulation of them.</p>
+          <ol>
+            <li><b>The write.</b> All three replicas stand at log position 100.
+            User 1234 changes their profile image. The leader appends it at
+            position <span class="val">101</span> and sends it to both followers.
+            It waits for follower 1, the synchronous one, which applies 101 and
+            confirms. Only then does it tell the user the write succeeded.
+            Follower 2 is asynchronous and still at 100.</li>
+            <li><b>Read-after-write.</b> The user reloads the page, and the read
+            happens to go to follower 2: it returns the <span class="val">old
+            image</span>, as if the write were lost. With the fix, the client
+            sends the position of its last write, 101, and only replicas at or
+            past it may answer: the leader and follower 1.</li>
+            <li><b>Monotonic reads.</b> User 1234 posts a comment at position 102,
+            and follower 2 is still behind. User 2345 refreshes twice and is
+            routed at random. Follower 1 shows the comment, then follower 2 does
+            not. The comment has <span class="val">appeared and vanished</span>.
+            With the fix, a hash of the user ID picks one replica for every read
+            of user 2345. In this run it picks follower 2, the laggard, so the
+            comment appears late but never disappears.</li>
+            <li><b>Consistent prefix.</b> The book borrows a dialogue from Terry
+            Pratchett's <i>Reaper Man</i>. Mr. Poons asks Mrs. Cake how far into
+            the future she can see, and she says about ten seconds, usually. Put
+            Mr. Poons's question on a partition with three seconds of lag and her
+            answer on one with half a second. An observer hears the answer at
+            2.5 seconds and the question at 4.0. The book calls such psychic
+            powers impressive but very confusing.</li>
+            <li><b>Failover.</b> A second cluster replicates fully
+            asynchronously. The leader has inserted rows with autoincrement keys
+            501 to <span class="val">505</span>, and the application has cached
+            all five keys in Redis. Follower A has applied up to 503, follower B
+            up to 502, when the leader fails.</li>
+            <li><b>Promotion.</b> A is the most up to date, so A is promoted, and
+            rows <span class="val">504 and 505 are lost</span>. A's counter
+            resumes after 503, so its next two inserts are given 504 and 505.
+            Both keys already sit in Redis for the discarded rows, so they now
+            name two different rows. This is the pattern of the GitHub incident,
+            where it disclosed private data to the wrong users.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each choice in single-leader replication, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Single leader</th><td class="currency">all writes through one node</td><td>Almost always to start: no write conflicts</td></tr>
+              <tr><th scope="row">Synchronous follower</th><td class="currency">write latency; blocked writes if it fails</td><td>One of them, for two durable copies</td></tr>
+              <tr><th scope="row">Asynchronous followers</th><td class="currency">confirmed writes lost at failover</td><td>Many or distant followers; read scaling</td></tr>
+              <tr><th scope="row">Automatic failover</th><td class="currency">split brain, lost writes, timeout tuning</td><td>Downtime costs more than the risk</td></tr>
+              <tr><th scope="row">Statement log</th><td class="currency">nondeterminism hazards</td><td>Deterministic transactions (VoltDB)</td></tr>
+              <tr><th scope="row">WAL shipping</th><td class="currency">same software version everywhere</td><td>Upgrades with downtime are acceptable</td></tr>
+              <tr><th scope="row">Logical (row) log</th><td class="currency">a second log format</td><td>Mixed versions; change data capture</td></tr>
+              <tr><th scope="row">Lag guarantees</th><td class="currency">routing logic in the application</td><td>Users would see their own data vanish</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Practical and alert to operations. The chapter reads like an
+        experienced operator's account of what actually goes wrong. Its
+        failover hazards come with a named incident, it reports teams that
+        choose to fail over by hand, and it treats STONITH with a straight
+        face. Its examples are small human scenes: a profile picture that
+        seems to vanish, a comment that appears and disappears, Pratchett's
+        clairvoyant answering a question not yet asked. The tone is patient
+        but firm against wishful thinking. Its line is that pretending
+        replication is synchronous when it is not is a recipe for problems.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanisms are described from the documentation of the systems
+        named, and they are as described. The anomalies are established by
+        construction: each follows directly from asynchronous followers. The
+        hazards of failover rest on two incident reports from GitHub, which
+        show the hazards are real but not how often they happen. The verdict
+        that eventual consistency at scale is "overly simplistic" is a promise
+        here, not yet an argument; the book pays it off in chapters 7, 9 and
+        12.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book lists master and slave alongside leader and follower, as
+        the established names of 2017. MySQL has since renamed them in its own
+        syntax. From version 8.0.23, <code>CHANGE REPLICATION SOURCE TO</code>
+        replaces the deprecated <code>CHANGE MASTER TO</code>, and the
+        parameters were renamed from master to source to match. The machinery
+        the chapter describes is unchanged.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>The leader and its replication log, which is chapter 3's log sent
+        over the network. Synchronous against asynchronous replication, and the
+        durability that asynchrony gives up. Failover and its hazards: lost
+        writes, split brain, the timeout dilemma. These are chapter 8's subject
+        and chapter 9's motive for consensus. Logical logs, which become chapter
+        11's change data capture. And the three guarantees against lag:
+        read-after-write, monotonic reads and consistent prefix reads. Next,
+        the chapter's second half drops the single leader.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="04-encoding-and-evolution.html"><span class="dir">Previous</span><span class="lbl">Part 4 · Encoding and evolution</span></a>
+      <a rel="next" href="06-multi-leader-and-leaderless.html"><span class="dir">Next</span><span class="lbl">Part 6 · Many leaders, and none</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

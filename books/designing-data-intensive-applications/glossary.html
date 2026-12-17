@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossary — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The vocabulary of Designing Data-Intensive Applications, as the book uses it: faults and failures, load parameters and percentiles, and the machinery of storage, replication, partitioning, transactions, consensus and dataflow.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Glossary</span><span>the book's vocabulary</span><span>~54 min</span>
+      </p>
+
+      <h1 id="h-title">Glossary</h1>
+
+      <section id="using">
+        <h2 id="h-using">How to use this</h2>
+        <p>The book's vocabulary is mostly the field's, and the book takes
+        care to pin each word down, often against a looser everyday use. It also has a short glossary of its own, of 61 terms. This page
+        retells those entries in its own words and marks them "In the book's
+        glossary". Around them it adds the other terms the book defines in
+        passing. Each entry says what the book means by the word and where in this readthrough it first does work. Every term in the book's own glossary appears here, some merged with a partner, as leader with follower and OLTP with OLAP.</p>
+      </section>
+
+      <section id="vocabulary">
+        <h2 id="h-vocabulary">The vocabulary</h2>
+        <dl>
+          <dt id="g-abstraction">Abstraction</dt>
+          <dd>A clean interface over a great deal of hidden detail, as SQL
+          hides on-disk structures, concurrent clients and the mess a crash
+          leaves. The book's chief tool against accidental complexity. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-access-path">Access path</dt>
+          <dd>In the network (CODASYL) model, the chain of links an application follows from a root record to reach the record it wants. Choosing paths by hand made 1970s databases fast and their code inflexible; a relational query optimizer chooses them automatically. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-accidental-complexity">Accidental complexity</dt>
+          <dd>Complexity that is not part of the problem the software solves,
+          as its users see it, but comes only from how it was built. The term
+          is Moseley and Marks's. Removing it need not remove any function.
+          See <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-acid">ACID, and BASE</dt>
+          <dd>Atomicity, consistency, isolation, durability: coined by Härder and Reuter in 1983, now mostly a marketing term since implementations differ. BASE (basically available, soft state, eventual consistency) is vaguer still, meaning little more than not ACID. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-actor-model">Actor model</dt>
+          <dd>Concurrency by actors that each keep private state and exchange asynchronous, possibly lost, messages instead of sharing threads. Distributed actor frameworks (Akka, Orleans, Erlang OTP) send the same messages between nodes. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-serial-execution">Actual serial execution</dt>
+          <dd>Running every transaction one at a time on a single thread, so there is no concurrency to isolate. Practical only since about 2007, once RAM made whole datasets fit and OLTP transactions were known to be short. VoltDB/H-Store, Redis and Datomic work this way. See <a href="09-serializability.html#h-turn-1">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
+          <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-algorithmic-prison">Algorithmic prison</dt>
+          <dd>Being systematically excluded from jobs, travel, insurance, housing or finance because algorithms label a person risky, rightly or wrongly, with little chance of appeal. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-anti-entropy">Anti-entropy and read repair</dt>
+          <dd>Two ways a leaderless store repairs stale replicas: a reader that sees an old version writes the newer one back (read repair), and a background process copies missing data between replicas in no particular order (anti-entropy). See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-atomic-commit">Atomic commit</dt>
+          <dd>Making a transaction that spans several nodes commit on all of them or abort on all of them. On one node the commit record on one disk decides; across nodes it needs a protocol, and it is equivalent to consensus. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-atomicity">Atomicity</dt>
+          <dd>In ACID, not about concurrency: if a transaction cannot complete, all its writes are discarded, so it can safely be retried. The book suggests abortability would be the better word. In the book's glossary, as atomic. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-auditing">Auditing</dt>
+          <dd>Checking data's integrity, ideally end to end and continuously: reading data back, restoring backups, recomputing derived state from an event log. The book's "trust, but verify". See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-b-tree">B-tree</dt>
+          <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-backpressure">Backpressure</dt>
+          <dd>Blocking a producer that sends faster than consumers can process, also called flow control, as Unix pipes and TCP do; the alternatives are dropping messages or buffering them. In the book's glossary. See <a href="14-stream-processing.html#h-turn-1">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-compatibility">Backward and forward compatibility</dt>
+          <dd>Backward: newer code can read data written by older code. Forward: older code can read data written by newer code, which means ignoring what it does not know. Rolling upgrades need both. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-batch">Batch processing</dt>
+          <dd>Running a job over a large, bounded input to produce output, usually on a schedule with nobody waiting; judged by throughput. Distinguished from services (online, judged by response time) and stream processing (near-real-time, unbounded input). In the book's glossary. See <a href="13-batch-processing.html#h-kinds">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-bitmap-encoding">Bitmap encoding and run-length encoding</dt>
+          <dd>Column compression for data warehouses: one bitmap per distinct value, one bit per row, with sparse bitmaps stored as alternating run lengths. Filters become bitwise OR and AND. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-bloom-filter">Bloom filter</dt>
+          <dd>A compact in-memory structure that approximates a set and can say a key is definitely absent, letting an LSM engine skip segments that cannot hold it. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-bounded">Bounded and unbounded input</dt>
+          <dd>A batch job's input has a known, fixed size, so the job finishes; a stream's never ends. In the book's glossary. See <a href="13-batch-processing.html#h-close">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-branching-factor">Branching factor</dt>
+          <dd>The number of child references in one B-tree page, several hundred in practice. Four levels of 4&nbsp;KB pages with a branching factor of 500 hold up to 256&nbsp;TB. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-byzantine">Byzantine fault</dt>
+          <dd>A node that behaves arbitrarily, sending contradictory or malicious messages. Tolerating them typically needs more than two-thirds of nodes correct. The book assumes nodes are unreliable but honest. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-byz">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-cache">Cache</dt>
+          <dd>A store of recently used data kept to make repeated reads faster. It is usually incomplete, so a miss falls back to a slower system that holds everything; derived data in the book's sense. In the book's glossary. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-cap">CAP theorem</dt>
+          <dd>A linearizable system cut off by a network fault must choose between staying consistent and staying available. Named by Eric Brewer in 2000 and formalized by Gilbert and Lynch in 2002; the book finds it narrow, often misstated as "pick two", and best avoided. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-3">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-causal-consistency">Causality, causal consistency</dt>
+          <dd>Causality orders cause before effect, question before answer, and leaves concurrent operations unordered: a partial order. A causally consistent system respects it, as snapshot isolation does. The book calls it the strongest model that network delays cannot slow down and that stays available under faults. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-cdc">Change data capture</dt>
+          <dd>Reading a database's logical replication log so that outside systems, such as warehouses, caches and indexes, receive every change. Introduced here, developed in chapter 11. See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-clustered-index">Clustered, nonclustered and covering index</dt>
+          <dd>Whether an index stores the row itself (clustered, as InnoDB's primary key), only a reference into a heap file (nonclustered), or some of the row's columns (covering). See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-codasyl">CODASYL, or the network model</dt>
+          <dd>The 1970s data model standardized by the Conference on Data Systems Languages. It generalized the hierarchical tree by letting a record have several parents, linked by pointer-like references reached only through access paths. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-column-storage">Column-oriented storage</dt>
+          <dd>Storing each column's values together, every column file in the same row order, so an analytic query reads only the columns it uses. Bigtable's column families are not this. See <a href="03-storage-and-retrieval.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-compaction">Compaction and merging</dt>
+          <dd>Rewriting log segments to keep only each key's latest value, and combining several segments into one new file, in the background. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-cas">Compare-and-set</dt>
+          <dd>An update that takes effect only if the value is unchanged since it was read, guarding against lost updates in databases without transactions. Unsafe if its condition can read an old snapshot. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-compensating">Compensating transaction</dt>
+          <dd>A later action that corrects a mistake, such as an apology, refund or rebooking, letting a constraint be violated temporarily instead of enforced with coordination. See <a href="16-aiming-for-correctness.html#h-loose">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-cep">Complex event processing (CEP)</dt>
+          <dd>Searching streams for patterns of events with stored queries that the data flows past, emitting a complex event on a match. Esper and TIBCO StreamBase are examples. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-concurrent">Concurrent, happens-before</dt>
+          <dd>Operation A happens before B if B knows about, depends on or builds on A. Two operations are concurrent if neither happens before the other, whatever the clock says. Concurrent writes conflict; ordered ones simply overwrite. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-truetime">Confidence interval, TrueTime</dt>
+          <dd>A clock reading treated as a range of possible times rather than a point. Google's TrueTime API returns the earliest and latest possible time, and Spanner waits out that interval, about 7 ms, before committing so that timestamps respect causality. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-conflict-avoidance">Conflict avoidance</dt>
+          <dd>Routing every write to a given record through the same leader, for instance a user's home datacentre, so that conflicts cannot arise, until the routing has to change. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-consensus">Consensus</dt>
+          <dd>Nodes propose values and decide one, with uniform agreement, integrity, validity and termination. Needs a working majority. Implemented by Paxos, Raft, Zab and Viewstamped Replication as total order broadcast. Possible in practice despite the FLP result, which assumes no timeouts. In the book's glossary. See <a href="12-distributed-transactions-and-consensus.html#h-turn-4">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-consistency-acid">Consistency (ACID)</dt>
+          <dd>The application's invariants holding, such as credits and debits balancing. A property of the application, not the database, which is why the book says the C does not really belong in ACID. One of at least four meanings of consistency in the book. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-consistent-hashing">Consistent hashing</dt>
+          <dd>In Karger and colleagues' sense, spreading load over an internet-wide system of caches with randomly chosen boundaries. The book advises against the term for databases, where it is confusing and often misused, and says hash partitioning instead. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-consistent-prefix">Consistent prefix reads</dt>
+          <dd>The guarantee that writes are seen in the order they happened, so no one sees an answer before its question. Mostly a problem of partitioned databases. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-coordination-service">Coordination service, ephemeral node</dt>
+          <dd>ZooKeeper, etcd and similar: a small replicated store run by consensus, offering linearizable compare-and-set, totally ordered operations (zxid), session-based failure detection and change notifications. An ephemeral node is released automatically when its session times out. See <a href="12-distributed-transactions-and-consensus.html#h-turn-6">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-coordination-avoiding">Coordination-avoiding data system</dt>
+          <dd>A system that keeps integrity without synchronous coordination, tolerating loose constraints fixed afterwards; it can run multi-leader across regions with weak timeliness and strong integrity. See <a href="16-aiming-for-correctness.html#h-loose">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-coordinator">Coordinator and participant</dt>
+          <dd>In 2PC the coordinator, or transaction manager, runs the protocol and logs the outcome; often a library in the application process (Narayana, JOTM, BTM, MSDTC). The participants are the databases or brokers in the transaction. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-cqrs">CQRS</dt>
+          <dd>Command query responsibility segregation: separating the form in which data is written (an event log) from the forms in which it is read (several derived views). See <a href="14-stream-processing.html#h-turn-5">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-crdt">CRDT</dt>
+          <dd>Conflict-free replicated datatype: sets, maps, ordered lists and counters that several replicas can edit concurrently and that merge automatically and sensibly, deletions included. Some are in Riak 2.0. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-data-cube">Data cube</dt>
+          <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-toxic-asset">Data exhaust, toxic asset</dt>
+          <dd>Behavioural data called worthless exhaust is, the book argues, an ad-funded service's core asset; critics call it a toxic asset or hazardous material because of the harm if it leaks, is sold or is seized. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-data-integration">Data integration</dt>
+          <dd>Combining several specialized data systems into one application so that data ends up in the right form in all the right places, which the book argues is best done by deriving data from an ordered log. See <a href="15-unbundling-the-database.html#h-integration">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-data-lake">Data lake</dt>
+          <dd>Collecting an organization's data in raw form, interpreting it later (schema-on-read), as Hadoop made possible; also called an enterprise data hub. Its slogan was the sushi principle: raw data is better. See <a href="13-batch-processing.html#h-mpp">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-data-outlives-code">Data outlives code</dt>
+          <dd>The observation that code is replaced in minutes while a database keeps five-year-old values in their original encoding unless they are rewritten. See <a href="04-encoding-and-evolution.html#h-db">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-data-system">Data system</dt>
+          <dd>The book's umbrella term for databases, queues, caches, search
+          indexes and processing frameworks, whose categories are blurring.
+          It also covers the composite system an application builds by
+          stitching several of them together behind its own API. See
+          <a href="01-reliable-scalable-maintainable.html#h-system">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-data-warehouse">Data warehouse</dt>
+          <dd>A separate, read-only database combining copies of an organization's OLTP data, loaded by ETL and shaped for analytics. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-data-intensive">Data-intensive</dt>
+          <dd>Said of an application whose main challenge is its data: the
+          quantity, the complexity or the speed of change. The opposite is
+          compute-intensive, where processor cycles are the bottleneck. See
+          <a href="01-reliable-scalable-maintainable.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-dataflow-engine">Dataflow engine</dt>
+          <dd>Spark, Tez, Flink and their kind: a whole workflow as one job of flexibly connected operators, keeping intermediate state in memory or on local disk instead of materializing it, and recomputing lost data on failure, which requires deterministic operators. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-datalog">Datalog</dt>
+          <dd>A query language from 1980s research, a subset of Prolog, used by Datomic and Cascalog. Facts are written <code>predicate(subject, object)</code>; rules derive new predicates from facts and other rules, recursively, so complex queries are built a small piece at a time. See <a href="02-data-models-and-query-languages.html#h-datalog">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-deadlock">Deadlock</dt>
+          <dd>Transactions each waiting for a lock the other holds. Under 2PL the database detects it and aborts one, which the application must retry. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-declarative">Declarative</dt>
+          <dd>Saying what result is wanted, not the steps to get it. A declarative query leaves the database's optimizer free to choose indexes, join order and parallel execution, and to improve without breaking queries. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-denormalize">Denormalize</dt>
+          <dd>To add deliberate duplication to normalized data, usually to speed up reads, at the cost of keeping the copies consistent. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-deterministic">Deterministic</dt>
+          <dd>Of a function: the same input always gives the same output, so it may not depend on randomness, the clock, the network or anything else unpredictable. Required for recomputation and replay. In the book's glossary. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-dirty-read-write">Dirty read and dirty write</dt>
+          <dd>Reading another transaction's uncommitted write, or overwriting it. Read committed prevents both; almost every system prevents dirty writes. See <a href="08-acid-and-weak-isolation.html#h-rc">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-distributed">Distributed</dt>
+          <dd>Running on several nodes joined by a network, and therefore subject to partial failure: some parts broken while others work, often without the software being able to tell which. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-dark">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-document-model">Document model</dt>
+          <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-dual-writes">Dual writes</dt>
+          <dd>An application writing the same change to several systems itself, such as a database and a search index: concurrent writes can arrive in different orders and leave them permanently inconsistent, and one write can fail alone. See <a href="14-stream-processing.html#h-turn-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-durability">Durability</dt>
+          <dd>The promise that committed data is not forgotten: written to nonvolatile storage, and perhaps replicated, before the commit is reported. Never perfect, only risk reduction. In the book's glossary, as durable. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-dynamo-style">Dynamo-style</dt>
+          <dd>Leaderless replication in the manner of Amazon's in-house Dynamo, as in Riak, Cassandra and Voldemort. Not to be confused with DynamoDB, which is single-leader. See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-elastic">Elastic</dt>
+          <dd>Able to add computing resources automatically when load rises,
+          as against being scaled by hand. Useful when load is unpredictable;
+          manual scaling is simpler. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-encoding">Encoding and decoding</dt>
+          <dd>Turning in-memory structures into a self-contained byte sequence for a file or the network, and back. Also called serialization or marshalling, words the book avoids because chapter 7 uses serialization for something else. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-end-to-end">End-to-end argument</dt>
+          <dd>Saltzer, Reed and Clark (1984): some functions, such as duplicate suppression, integrity checking and encryption, can be done completely only by the applications at the endpoints; lower layers can only help. See <a href="16-aiming-for-correctness.html#h-e2e">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-epoch">Epoch number</dt>
+          <dd>A number that rises with each leader election (ballot in Paxos, view in Viewstamped Replication, term in Raft). One leader per epoch; a leader decides only after a quorum that overlaps the electing quorum reports no higher epoch. See <a href="12-distributed-transactions-and-consensus.html#h-turn-5">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-event-sourcing">Event sourcing</dt>
+          <dd>Building an application on an append-only log of immutable events that record what users did; current state is derived by replaying it deterministically. Commands are validated before becoming events. Cannot be compacted like CDC logs. See <a href="14-stream-processing.html#h-turn-5">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-event-time">Event time and processing time</dt>
+          <dd>When an event happened, by its timestamp, against when a processor handles it, by the processor's clock. Windowing by processing time invents spikes when a processor catches up after delay. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-event">Event, producer, consumer, topic</dt>
+          <dd>An event is a small, immutable record of something that happened at a time. A producer (publisher) emits it once; any number of consumers (subscribers) may process it; related events form a topic or stream. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-eventual-consistency">Eventual consistency</dt>
+          <dd>The property that followers catch up if writes stop. The word eventually is deliberately vague: there is no bound on the lag. Coined by Douglas Terry and colleagues, popularized by Werner Vogels. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-evolvability">Evolvability</dt>
+          <dd>How easily a whole data system can be changed as requirements
+          change. It is agility at the level of several services rather than
+          a few source files, and the third of the book's principles of
+          maintainability. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-exactly-once">Exactly-once processing</dt>
+          <dd>Making a message's processing take effect once despite retries, here by committing the message acknowledgement and the database writes atomically, so a failure aborts both and the message is redelivered. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-etl">Extract–transform–load (ETL)</dt>
+          <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-failover">Failover</dt>
+          <dd>Promoting a follower to leader when the leader fails, and pointing clients and other followers at it. Hazards: lost unreplicated writes, split brain, and choosing the timeout. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-fan-out">Fan-out</dt>
+          <dd>Borrowed from electronics, where it counts the gate inputs one
+          output drives. Here it is the number of requests to other services,
+          or writes to other places, needed to serve one incoming request.
+          Twitter's fan-out from a posted tweet to followers' timelines is the
+          book's first example. See
+          <a href="01-reliable-scalable-maintainable.html#h-walk">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fault">Fault and failure</dt>
+          <dd>A fault is one component deviating from its specification. A
+          failure is the system as a whole no longer providing its service.
+          Faults cannot be eliminated, so reliability means keeping faults
+          from becoming failures. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fault-tolerant">Fault-tolerant</dt>
+          <dd>Able to recover automatically when something goes wrong, such
+          as a machine crashing. Also called resilient. Only certain kinds of
+          fault can be tolerated, never all. In the book's glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-federated">Federated database, polystore</dt>
+          <dd>One query interface over several storage engines, such as PostgreSQL's foreign data wrappers: unifying reads. See <a href="15-unbundling-the-database.html#h-unbundling">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-feedback-loop">Feedback loop</dt>
+          <dd>A prediction that changes the data it is based on, as when a falling credit score blocks employment, which lowers the score further; or recommendations that narrow what people see into echo chambers. See <a href="17-doing-the-right-thing.html#h-walk">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-fencing-token">Fencing token</dt>
+          <dd>A number that rises with each grant of a lock or lease, sent with every write so the resource can reject writes from a holder whose grant has been superseded. ZooKeeper's zxid or cversion can serve. See <a href="10-the-trouble-with-distributed-systems.html#h-walk">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-fencing">Fencing, STONITH</dt>
+          <dd>Shutting down or cutting off a node believed to be a stale leader. The book's emphatic synonym is Shoot The Other Node In The Head. Badly designed, it can shut down both nodes. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-field-tag">Field tag</dt>
+          <dd>The number that stands for a field in a Thrift or Protocol Buffers encoding, instead of its name. A field may be renamed, but its tag can never change or be reused. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-full-text-search">Full-text search</dt>
+          <dd>Finding text by arbitrary keywords, usually with extras such as matching misspellings and synonyms; a full-text index is a kind of secondary index built for it. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-gossip">Gossip protocol</dt>
+          <dd>Spreading changes in cluster state from node to node, as Cassandra and Riak do, so that any node can forward a request without an external coordination service. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-graph">Graph</dt>
+          <dd>Data made of vertices (nodes or entities) and edges (relationships or arcs) between them. The most natural model when anything may be related to anything. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-hard-real-time">Hard real-time</dt>
+          <dd>Software guaranteed to respond within a deadline in all circumstances, as in aircraft and airbags. It needs a real-time operating system, bounded libraries and restricted allocation, and is expensive; it is not the same as high performance. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-hash">Hash</dt>
+          <dd>A function that turns any input into a random-looking number, the same number every time for the same input, and very probably different numbers for different inputs; two inputs sharing a number is a collision. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-hash-partitioning">Hash partitioning</dt>
+          <dd>Assigning each partition a range of key hashes, which spreads even sequential keys evenly at the cost of range queries on the key. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-hdfs">HDFS</dt>
+          <dd>The Hadoop Distributed File System, an open-source version of the Google File System: a daemon on every machine serves its disks, a central NameNode tracks block locations, and blocks are replicated or erasure-coded. See <a href="13-batch-processing.html#h-turn-2">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-hol-blocking">Head-of-line blocking</dt>
+          <dd>Fast requests made slow by waiting in a queue behind slow
+          ones. It is why response time must be measured at the client, and
+          why it accounts for much of the tail. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-heap-file">Heap file</dt>
+          <dd>Where rows live, in no particular order, when indexes hold only references to them. Several indexes can then share one copy of each row. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-hierarchical-model">Hierarchical model</dt>
+          <dd>Data as a tree of records nested within records, the model of IBM's IMS (1968). Strong on one-to-many relationships, with no joins and poor many-to-many support, and in that respect like today's document databases. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-hot-key">Hot key, linchpin object</dt>
+          <dd>A key with vastly more records than others, such as a celebrity, which makes one reducer a straggler. Remedies spread it across several reducers (Pig's skewed join, Crunch's sharded join) or aggregate it in two stages. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-human-fault-tolerance">Human fault tolerance</dt>
+          <dd>Being able to recover from buggy code by rolling it back and rerunning a job over immutable inputs, which a database mutated by bad code cannot offer. See <a href="13-batch-processing.html#h-outputs">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-idempotent">Idempotent</dt>
+          <dd>Safe to perform more than once with the same effect as once, so a request whose response was lost can be retried. RPC frameworks need it built in. In the book's glossary. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-impedance-mismatch">Impedance mismatch</dt>
+          <dd>The awkward translation between objects in application code and the tables, rows and columns of a relational database. The term is borrowed from electronics. Object-relational mappers narrow it without closing it. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-in-doubt">In doubt</dt>
+          <dd>A 2PC participant that has voted yes and not yet heard the decision: it may neither commit nor abort, and keeps its locks, across restarts, until the coordinator recovers. An orphaned in-doubt transaction needs an administrator. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-in-memory-db">In-memory database</dt>
+          <dd>A database that serves all reads from memory, keeping durability through logs, snapshots, special hardware or replicas. Its speed comes less from avoiding disk reads than from not encoding structures for disk. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-index">Index</dt>
+          <dd>A structure derived from the primary data that lets records be found by a field's value without a full scan. Every index speeds some reads and slows every write. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-isolation">Isolation</dt>
+          <dd>In ACID, the guarantee that concurrent transactions cannot interfere with each other. Formally serializability; in practice usually one of the weaker levels. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-jms-amqp">JMS/AMQP-style broker</dt>
+          <dd>A message broker that hands individual messages to consumers and deletes them once acknowledged: load balancing or fan-out, redelivery on failure (which reorders), no replay. RabbitMQ, ActiveMQ and IBM MQ are examples. See <a href="14-stream-processing.html#h-turn-2">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-join">Join</dt>
+          <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-key-range-partitioning">Key range partitioning</dt>
+          <dd>Assigning each partition a continuous range of keys, like encyclopedia volumes. Range scans are easy; sequential keys such as timestamps make hot spots. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-lambda">Lambda architecture</dt>
+          <dd>Running a stream processor for fast approximate views and a batch processor for later corrected ones over the same immutable events. The book credits the idea and criticizes the duplicated logic, the merging and the incremental batches; unified engines replace it. See <a href="15-unbundling-the-database.html#h-batch-stream">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-lamport-timestamp">Lamport timestamp</dt>
+          <dd>A (counter, node ID) pair; every node and client carries the largest counter seen and a node jumps its counter to any larger value it receives, giving a total order consistent with causality. More compact than version vectors, but cannot tell concurrent from ordered operations. From Lamport's 1978 paper. See <a href="11-linearizability-and-ordering.html#h-turn-5">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-lww">Last write wins (LWW)</dt>
+          <dd>Resolving concurrent writes by keeping the one with the highest timestamp and silently discarding the rest. Converges cheaply; loses acknowledged writes. Cassandra's only method. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-latency">Latency and response time</dt>
+          <dd>Response time is what the client sees: service time plus
+          network and queueing delays. Latency, strictly, is only the time a
+          request spends waiting to be handled. The two are often used
+          interchangeably, and the book keeps them apart. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-leader-follower">Leader and follower</dt>
+          <dd>In leader-based (active/passive, master–slave) replication, the leader accepts all writes and sends a replication log; followers (read replicas, secondaries, hot standbys) apply it in order and may serve reads. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-leap-second">Leap second, smearing</dt>
+          <dd>An extra or missing second making a minute 61 or 59 seconds long, which has crashed large systems. Smearing spreads the adjustment over a day so that clocks never see the odd minute. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-lease">Lease</dt>
+          <dd>A lock with a timeout: one holder at a time, valid until expiry unless renewed. A holder paused past expiry may act on a lease it no longer has. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-linearizability">Linearizability</dt>
+          <dd>The system behaves as if there were one copy of the data with atomic operations: once a write completes, or any read has seen the new value, every later read sees it. A recency guarantee on a single register; also called atomic, strong, immediate or external consistency. Not the same as serializability. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-load-parameters">Load parameters</dt>
+          <dd>The few numbers that describe a system's current load, such as
+          requests per second, the ratio of reads to writes, active users or
+          cache hit rate. Which ones matter depends on the architecture.
+          Scalability can only be discussed once they are fixed. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-local-global-index">Local and global secondary index</dt>
+          <dd>A local (document-partitioned) index covers only its own partition's documents: one-partition writes, scatter/gather reads. A global (term-partitioned) index is partitioned by term: one-partition reads, multi-partition writes, usually updated asynchronously. See <a href="07-partitioning-and-sharding.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-locality">Locality</dt>
+          <dd>Storing together data that is often needed together, as a document stores a whole tree. It makes whole reads fast and partial updates costly, and relational systems can buy it too (Spanner's interleaved tables, Bigtable's column families). In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-lock">Lock</dt>
+          <dd>A way of letting only one thread, node or transaction use something at a time, with everyone else waiting until it is released. In the book's glossary. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-log">Log</dt>
+          <dd>In the book's general sense, an append-only sequence of records, not necessarily readable by people. The structure under write-ahead logs, log-structured engines, replication and message brokers. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-log-compaction">Log compaction</dt>
+          <dd>Keeping only the latest record for each key in a log, and dropping keys after a tombstone, so the log holds the current contents in bounded space and a new consumer can rebuild state from offset 0. See <a href="14-stream-processing.html#h-turn-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-lsn">Log sequence number</dt>
+          <dd>PostgreSQL's name for a position in the replication log; MySQL's is binlog coordinates. A new follower needs the position its snapshot corresponds to. See <a href="05-leaders-and-followers.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-log-broker">Log-based message broker</dt>
+          <dd>A broker that appends messages to partitioned logs on disk and lets consumers read sequentially, tracking progress by offset: ordered within a partition, replayable, parallel only up to the number of partitions. Kafka, Kinesis and DistributedLog are examples. See <a href="14-stream-processing.html#h-turn-3">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-logical-clock">Logical and physical clocks</dt>
+          <dd>A logical clock is a counter that records only which event came before which; physical clocks, time-of-day and monotonic, measure real time. For ordering events across nodes, logical clocks are the safe choice. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-lost-update">Lost update</dt>
+          <dd>Two concurrent read-modify-write cycles in which the later write clobbers the earlier, as when two increments of 42 produce 43. Prevented by atomic operations, explicit locks, automatic detection or compare-and-set. See <a href="08-acid-and-weak-isolation.html#h-lost">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-lsm-tree">LSM-tree</dt>
+          <dd>Log-Structured Merge-Tree: a cascade of SSTables merged in the background, fed by an in-memory memtable and protected by a log. The design of LevelDB, RocksDB, Cassandra and HBase. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-maintainability">Maintainability</dt>
+          <dd>The third of the book's three concerns: everyone who works on
+          the system over time can do so productively. Made of operability,
+          simplicity and evolvability. See
+          <a href="01-reliable-scalable-maintainable.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-map-side-join">Map-side join</dt>
+          <dd>A join done in mappers with no sort or reducers. Broadcast hash join: the small input loaded into every mapper. Partitioned hash join (Hive's bucketed map join): both inputs partitioned alike. Map-side merge join: both also sorted alike. See <a href="13-batch-processing.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-mapreduce">MapReduce</dt>
+          <dd>A programming model, popularized by Google, in which a query is two pure functions: <code>map</code> emits key–value pairs and <code>reduce</code> combines the values for each key. Neither declarative nor fully imperative. Treated in full in chapter 10. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-mpp">Massively parallel processing (MPP)</dt>
+          <dd>Analytic databases whose optimizers split a complex query into stages and partitions that run in parallel across a cluster. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-materialize">Materialize, materialized view</dt>
+          <dd>To compute a result eagerly and store it, rather than on demand. A materialized view is a stored copy of a query's results that must be updated when the data changes. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-materializing-conflicts">Materializing conflicts</dt>
+          <dd>Creating rows purely to be locked, such as one per room per 15-minute slot, so that a phantom becomes a lock conflict. A last resort: hard, error-prone, and it leaks concurrency control into the data model. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-service-discovery-membership">Membership service</dt>
+          <dd>A service through which nodes agree which members of a cluster are alive, coupling failure detection with consensus. Research on such services goes back to the 1980s. See <a href="12-distributed-transactions-and-consensus.html#h-turn-6">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-memtable">Memtable</dt>
+          <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-merkle">Merkle tree</dt>
+          <dd>A tree of hashes over a dataset that lets you prove efficiently that a record belongs to it; used by certificate transparency and distributed ledgers. See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-message-broker">Message broker</dt>
+          <dd>An intermediary that stores messages briefly on their way between processes: it buffers, redelivers, hides addresses, fans out and decouples. Also called a message queue or message-oriented middleware. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-microbatching">Microbatching and checkpointing</dt>
+          <dd>Stream fault tolerance by cutting the stream into small batches (Spark Streaming, about a second) or by periodic snapshots of state triggered by barriers (Flink); neither covers side effects outside the framework. See <a href="14-stream-processing.html#h-turn-8">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-monotonic-reads">Monotonic reads</dt>
+          <dd>The guarantee that a user who has seen newer data never then sees older data. Achieved by routing each user's reads to one replica, for example by a hash of the user ID. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-multi-leader">Multi-leader replication</dt>
+          <dd>Several nodes accept writes, each a follower of the others: a leader per datacentre, per offline device, or per editor. Also master–master or active/active. Conflicts must be resolved. See <a href="06-multi-leader-and-leaderless.html#h-multi">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-mvcc">Multi-version concurrency control (MVCC)</dt>
+          <dd>Keeping several committed versions of each object, tagged with the transactions that created and deleted them, so each transaction can read a consistent snapshot without locks. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-network-fault">Network fault, network partition</dt>
+          <dd>Part of a network cut off from the rest, also called a netsplit. The book prefers "network fault" to avoid confusion with partitions of a dataset. One-way faults happen: a link that delivers in one direction may not in the other. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-node">Node</dt>
+          <dd>One instance of the database software on one machine, communicating with others over the network. In the book's glossary. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-noisy-neighbour">Noisy neighbour</dt>
+          <dd>Another tenant on shared links, switches, network interfaces or CPUs whose heavy use makes your network delays vary, in public clouds and multi-tenant data centres. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-normalized">Normalized</dt>
+          <dd>Structured without duplication, so a fact changed in one place is changed everywhere; references by ID rather than repeated text are the usual means. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-ntp">NTP, clock drift and slewing</dt>
+          <dd>The Network Time Protocol sets a computer's clock from a group of servers. Quartz drifts (Google assumes 200 ppm, 17 seconds a day), and NTP's accuracy is limited by network delay. Slewing corrects a clock by running it up to 0.05% fast or slow instead of jumping it. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-offline-first">Offline-first</dt>
+          <dd>Applications that work against a local database on the device and sync with servers in the background, treating on-device state as a cache of server state. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-offset">Offset, consumer offset</dt>
+          <dd>A message's sequence number within a log partition; a consumer's offset marks how far it has read, everything below processed. Like a replication log sequence number. See <a href="14-stream-processing.html#h-turn-3">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-oltp-olap">OLTP and OLAP</dt>
+          <dd>Online transaction processing: few records per query, found by key, written by users. Online analytic processing: aggregates over very many records, for analysts. Different access patterns, and increasingly different engines. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-operability">Operability</dt>
+          <dd>How easy a system makes routine operations: visibility into its
+          workings, support for automation, no dependence on any one machine,
+          and predictable behaviour. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-request-id">Operation identifier, request ID</dt>
+          <dd>A unique ID generated by the client and carried through every hop to the database, which executes each ID once; the end-to-end cure for duplicates from retries. See <a href="16-aiming-for-correctness.html#h-e2e">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-ot">Operational transformation</dt>
+          <dd>The conflict-resolution algorithm behind collaborative editors such as Etherpad and Google Docs, designed for concurrent edits to an ordered list such as a document's characters. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-optimistic">Optimistic and pessimistic concurrency control</dt>
+          <dd>Pessimistic control waits whenever something might go wrong, as 2PL does and serial execution does in the extreme. Optimistic control carries on and checks at commit, aborting if isolation was violated, as SSI does; it suffers under high contention, when aborts multiply. See <a href="09-serializability.html#h-turn-4">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-partial-failure">Partial failure</dt>
+          <dd>Some parts of a system broken while others work, nondeterministically, so an operation across nodes may succeed or fail unpredictably and its outcome may be unknown. The book calls it the defining characteristic of distributed systems; a supercomputer instead turns it into total failure. See <a href="10-the-trouble-with-distributed-systems.html#h-dark">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-partitioning">Partitioning, sharding</dt>
+          <dd>Splitting a large dataset into pieces, each record in exactly one, placed on different nodes. Also called a shard, region, tablet, vnode or vBucket, depending on the system. Unrelated to network partitions. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-what">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-percentile">Percentile</dt>
+          <dd>A threshold below which a given share of values falls. The 95th
+          percentile response time (p95) is the time that 95% of requests
+          beat. The median is p50. High percentiles such as p99 and p999 are
+          the tail. In the book's glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-phantom">Phantom</dt>
+          <dd>A write in one transaction that changes the result of a search query in another. In read-write transactions, phantoms cause write skew that row locks cannot prevent, since the rows checked for do not yet exist. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-phi-accrual">Phi Accrual failure detector</dt>
+          <dd>A failure detector that adapts its timeout to the measured distribution of response times and their jitter, instead of a fixed constant. Used in Akka and Cassandra. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-polyglot">Polyglot persistence</dt>
+          <dd>The expectation that relational databases will continue alongside a variety of nonrelational stores, each used where it fits. See <a href="02-data-models-and-query-languages.html#h-scheme">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-predicate-lock">Predicate lock and index-range lock</dt>
+          <dd>A predicate lock covers every object matching a search condition, including ones not yet written, which is what stops phantoms. Because checking many of them is slow, databases approximate them with index-range (next-key) locks on a larger, simpler range, such as all bookings for one room. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-predictive-analytics">Predictive analytics</dt>
+          <dd>Predicting things about people, such as reoffending, default or insurance claims, from data, and deciding on that basis. The book separates it from forecasting weather or disease, which judges no individual. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-pregel">Pregel, bulk synchronous parallel</dt>
+          <dd>Iterative graph processing in rounds: each vertex keeps state and processes messages sent to it in the last round. Implemented by Giraph, GraphX and Gelly; checkpointed between rounds. See <a href="13-batch-processing.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-primary-key">Primary key</dt>
+          <dd>A value, typically a number or string, that uniquely identifies a record, usually assigned by the system rather than chosen by users; a secondary index is any index on something else. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-privacy">Privacy</dt>
+          <dd>Not secrecy but a decision right: each person choosing what to reveal to whom. Surveillance transfers that right to the collector. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-process-pause">Process pause, stop-the-world</dt>
+          <dd>A thread halted at an arbitrary point, by garbage collection that stops every thread, VM suspension, context switching, paging, synchronous I/O or SIGSTOP, then resumed unaware of the gap. Garbage collection pauses have lasted minutes. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-property-graph">Property graph</dt>
+          <dd>A graph whose vertices and edges each carry an ID and key–value properties, and whose edges carry a label and know their tail and head vertices, as in Neo4j, Titan and InfiniteGraph, queried with Cypher. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-proxy">Proxy discrimination</dt>
+          <dd>A model that never sees a protected trait but learns it through correlated data, such as postal code standing in for race, and so reproduces past discrimination. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-query-optimizer">Query optimizer</dt>
+          <dd>The part of a database that decides how to execute a declarative query: which indexes, which join methods, in what order. The book's key insight: built once, it serves every application. See <a href="02-data-models-and-query-languages.html#h-rel">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-quorum">Quorum</dt>
+          <dd>With n replicas, writes confirmed by w and reads from r: if w + r > n the sets overlap, so some reply is current. A probability dial, not a guarantee, because of edge cases. In the book's glossary. See <a href="06-multi-leader-and-leaderless.html#h-quorums">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-read-committed">Read committed</dt>
+          <dd>The most basic isolation level: no dirty reads and no dirty writes. The default in Oracle 11g, PostgreSQL, SQL Server 2012 and MemSQL. Allows read skew and lost updates. See <a href="08-acid-and-weak-isolation.html#h-rc">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-read-skew">Read skew</dt>
+          <dd>Also nonrepeatable read: seeing parts of the database at different points in time, as when Alice's $1,000 appears as $900 mid-transfer. Prevented by snapshot isolation. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-read-your-writes">Read-after-write consistency</dt>
+          <dd>Also read-your-writes: a user always sees the updates they made themselves, with no promise about other users'. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-rebalancing">Rebalancing</dt>
+          <dd>Moving partitions between nodes as load grows or machines fail, fairly and without stopping. By a fixed number of partitions, by splitting dynamically, or by a fixed number per node; never by hash mod N. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-5">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-register">Register</dt>
+          <dd>In the literature, a single readable and writable object, such as one key, row or document. A regular register may return the old or new value during a write; a linearizable one may not flip back once the new value has been read. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-reliability">Reliability</dt>
+          <dd>The first of the book's three concerns: continuing to work
+          correctly, including performing well enough under the expected
+          load, when hardware, software or people go wrong. See
+          <a href="01-reliable-scalable-maintainable.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rpc">Remote procedure call (RPC)</dt>
+          <dd>Making a network request look like a local function call, called location transparency. The book calls the abstraction fundamentally flawed: requests are lost, time out, repeat on retry, vary in latency and must encode their arguments. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-repeatable-read">Repeatable read</dt>
+          <dd>An SQL-standard isolation level defined before snapshot isolation existed. PostgreSQL and MySQL use the name for snapshot isolation, and DB2 for serializability; the book concludes nobody really knows what it means. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-replication">Replication</dt>
+          <dd>Keeping a copy of the same data on several nodes, for availability, latency and read throughput. Done by one of three schemes: single-leader, multi-leader, leaderless. In the book's glossary. See <a href="05-leaders-and-followers.html#h-chapter">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-replication-lag">Replication lag</dt>
+          <dd>How far a follower is behind the leader: usually a fraction of a second, unbounded under load or network trouble. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-topology">Replication topology</dt>
+          <dd>The paths along which writes travel between leaders: circular, star (or tree), or all-to-all. Sparse topologies have single points of failure; dense ones let writes overtake each other. See <a href="06-multi-leader-and-leaderless.html#h-topologies">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-rdd">Resilient distributed dataset (RDD)</dt>
+          <dd>Spark's abstraction for tracking how each piece of data was derived, so that lost partitions can be recomputed. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-rest">REST and SOAP</dt>
+          <dd>Two philosophies of web service. REST is a design philosophy built on HTTP's own features, with URLs for resources. SOAP is an XML protocol with the WS-* standards and WSDL descriptions, dependent on tooling. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-rolling-upgrade">Rolling upgrade</dt>
+          <dd>Deploying a new version a few nodes at a time, so a system that
+          tolerates the loss of a machine never has to stop as a whole. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rowhammer">Rowhammer</dt>
+          <dd>Flipping bits in sound DRAM through particular patterns of memory access, which has been used to break operating system security. See <a href="16-aiming-for-correctness.html#h-verify">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-safety-liveness">Safety and liveness</dt>
+          <dd>A safety property, such as unique fencing tokens, is broken at a definite moment and cannot be repaired; a liveness property, often worded with "eventually", may hold later. Algorithms keep safety always and promise liveness under conditions. Eventual consistency is a liveness property. See <a href="10-the-trouble-with-distributed-systems.html#h-models">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-scalability">Scalability</dt>
+          <dd>The second of the book's three concerns: having reasonable ways
+          to cope as data, traffic or complexity grow. The book insists it is
+          not a label a system has or lacks. It is a question asked relative
+          to particular load parameters. See
+          <a href="01-reliable-scalable-maintainable.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-scaling-up-out">Scaling up and scaling out</dt>
+          <dd>Scaling up, or vertical scaling, means moving to a more powerful
+          machine. Scaling out, or horizontal scaling, means spreading load
+          over many machines. The book calls the dichotomy overdrawn: good
+          architectures usually mix the two. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-scatter-gather">Scatter/gather</dt>
+          <dd>Querying every partition in parallel and combining the results, as a local secondary index requires. Prone to tail latency amplification. See <a href="07-partitioning-and-sharding.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-schema-evolution">Schema evolution</dt>
+          <dd>Changing a schema while keeping old and new code able to read each other's data, by rules such as new fields being optional or having defaults. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-schema">Schema, schema-on-read and schema-on-write</dt>
+          <dd>A schema describes data's fields and types. Schema-on-write enforces it when data is stored, as relational databases do; schema-on-read leaves it implicit, to be interpreted by the code that reads, as document databases do. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-secondary-index">Secondary index</dt>
+          <dd>An index on a field other than the primary key, whose keys need not be unique; each entry holds a list of row IDs or a key made unique with one. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-sequential-consistency">Sequential consistency</dt>
+          <dd>All nodes see operations in one agreed order, but reads may lag behind it; slightly weaker than linearizability. Also called timeline consistency. What a log gives when reads come from asynchronously updated replicas. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-serializable">Serializable</dt>
+          <dd>The strongest isolation level: concurrent transactions behave as if they had run one at a time, in some serial order. The book names three routes to it: actual serial execution, two-phase locking and serializable snapshot isolation. In the book's glossary. See <a href="09-serializability.html#h-ratchet">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-ssi">Serializable snapshot isolation (SSI)</dt>
+          <dd>Serializability on top of snapshot isolation: transactions run unblocked, the database tracks when one has read data another later changed, and aborts at commit any transaction whose premise went stale. First described in 2008; PostgreSQL's serializable level since 9.1. See <a href="09-serializability.html#h-turn-4">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-service-discovery">Service discovery, routing tier</dt>
+          <dd>Finding which node serves a request. Requests can go to any node, which forwards them; through a partition-aware routing tier; or straight from partition-aware clients. Often backed by ZooKeeper. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
+          <dd>Statements of expected performance and availability, often in
+          percentiles. The book's example: median under 200 ms, p99 under one
+          second, up 99.9% of the time. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-soa">Service-oriented architecture, microservices</dt>
+          <dd>Splitting an application into services that call each other over the network, each owned by one team and deployed independently. Microservices is the more recent, refined name. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-sessionization">Sessionization</dt>
+          <dd>Grouping a user's activity events, scattered across servers' logs, by session or user ID to reconstruct the sequence of actions, for A/B testing and similar analysis. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-shared-memory">Shared-memory and shared-disk</dt>
+          <dd>Two ways to scale up rather than out: many processors and memory under one operating system, or separate machines sharing an array of disks. Contrasted with shared-nothing. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-shared-nothing">Shared-nothing</dt>
+          <dd>An architecture of independent nodes, each with its own
+          processors, memory and disks, coordinating only over an ordinary
+          network. Chapter 1 equates it with scaling out. In the book's
+          glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-shuffle">Shuffle</dt>
+          <dd>MapReduce's partitioning of mapper output by reducer, sorting, and copying to reducers, which then merge the sorted files. Nothing about it is random. See <a href="13-batch-processing.html#h-turn-2">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-siblings">Siblings</dt>
+          <dd>Riak's name for concurrently written values that the database keeps side by side for the application to merge. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-skew">Skew, hot spot</dt>
+          <dd>Unequal load across partitions; a hot spot is a partition with disproportionate load. The book also uses skew for timing anomalies in chapter 7. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-hinted-handoff">Sloppy quorum and hinted handoff</dt>
+          <dd>Accepting writes on reachable nodes outside a value's home nodes when the home nodes cannot be reached, then handing them home when the network heals. It assures durability, not a quorum. See <a href="06-multi-leader-and-leaderless.html#h-sloppy">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-scd">Slowly changing dimension</dt>
+          <dd>In a warehouse, a dimension whose values change over time, such as a tax rate; giving each version its own ID makes joins deterministic at the cost of keeping every version. See <a href="14-stream-processing.html#h-turn-7">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-snapshot-isolation">Snapshot isolation</dt>
+          <dd>Each transaction reads a consistent snapshot of everything committed when it started, via MVCC; readers never block writers and writers never block readers. Oracle calls it serializable, PostgreSQL and MySQL repeatable read. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-sort-merge-join">Sort-merge join, secondary sort</dt>
+          <dd>A reduce-side join: mappers on both inputs emit the join key, so sorting brings matching records to one reducer call; a secondary sort makes one side arrive first. Needs no assumptions about the inputs. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-sparql">SPARQL</dt>
+          <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-split-brain">Split brain</dt>
+          <dd>Two nodes both believing they are the leader. Without conflict resolution, data is lost or corrupted. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-sstable">SSTable</dt>
+          <dd>Sorted String Table: a segment file sorted by key, each key once. Mergeable like mergesort, searchable with a sparse index, compressible by block. See <a href="03-storage-and-retrieval.html#h-turn-3">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-star-schema">Star schema</dt>
+          <dd>The usual warehouse layout: a fact table of events in the middle, with foreign keys to dimension tables for who, what, where, when, how and why. A snowflake schema splits dimensions further. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-smr">State machine replication</dt>
+          <dd>Keeping replicas consistent by having each apply the same deterministic operations in the same order, delivered by total order broadcast. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-replication-log-formats">Statement-based, WAL shipping, logical log</dt>
+          <dd>Three forms of the replication log: the SQL statements (fragile under nondeterminism), the storage engine's write-ahead log (exact but tied to one software version), or row-level change records (decoupled, and readable by other systems). See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-stored-procedure">Stored procedure</dt>
+          <dd>Transaction logic submitted to the database whole, so it runs on the server without round trips to the client in the middle. Required by serial execution; VoltDB uses Java or Groovy, Datomic Java or Clojure, Redis Lua. In the book's glossary. See <a href="09-serializability.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-straggler">Straggler event</dt>
+          <dd>An event arriving after its window has been declared complete; ignored (and counted) or folded into a published correction. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-stream-processing">Stream processing</dt>
+          <dd>Processing unbounded data continuously, event by event, instead of in fixed batches; also called near-real-time or nearline processing. In the book's glossary. See <a href="14-stream-processing.html#h-unbounded">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-stream-joins">Stream-stream, stream-table, table-table join</dt>
+          <dd>Window join of related events; enrichment of events against a changelog-maintained table; and maintenance of a materialized view joining two changelogs. All keep state, and all depend on the order of events across streams. See <a href="14-stream-processing.html#h-turn-7">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-strict-serializability">Strict serializability</dt>
+          <dd>Serializability and linearizability together, also called strong one-copy serializability (strong-1SR). Two-phase locking and actual serial execution usually provide it; serializable snapshot isolation does not. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-surveillance">Surveillance</dt>
+          <dd>The book's word for tracking users as a side effect of a service, chiefly for advertisers, whose interests come first. Its test: swap "surveillance" for "data" in familiar phrases. See <a href="17-doing-the-right-thing.html#h-privacy">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-unbounded-delay">Synchronous and asynchronous networks</dt>
+          <dd>A synchronous network, like a telephone circuit, reserves bandwidth along the route and so has bounded delay; ISDN gives a call 16 bits every 250 microseconds. Asynchronous packet networks such as Ethernet and IP queue packets and have unbounded delay, the price of using links fully. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-async">Synchronous and asynchronous replication</dt>
+          <dd>Whether the leader waits for a follower to confirm a write before reporting success. Synchronous guarantees an up-to-date copy but blocks writes when that follower fails; asynchronous never blocks but can lose confirmed writes at failover. One synchronous follower with the rest asynchronous is called semi-synchronous. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-2">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-system-model">System model</dt>
+          <dd>The faults an algorithm may assume. Timing: synchronous, partially synchronous or asynchronous. Nodes: crash-stop, crash-recovery or Byzantine. Partially synchronous with crash-recovery is the most useful for real systems. See <a href="10-the-trouble-with-distributed-systems.html#h-models">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-system-of-record">System of record and derived data</dt>
+          <dd>A system of record, or source of truth, holds the authoritative copy, each fact once; derived data (caches, indexes, materialized views, recommendations) is computed from it and can be rebuilt. The distinction depends on how a tool is used, not on the tool. In the book's glossary. See <a href="13-batch-processing.html#h-derived">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-systems-thinking">Systems thinking</dt>
+          <dd>Analysing the whole system, people included, to foresee how it responds and whether it amplifies differences or counters injustice. See <a href="17-doing-the-right-thing.html#h-predictive">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-tail-latency">Tail latency, and its amplification</dt>
+          <dd>Tail latencies are the high percentiles of response time. When
+          one request fans out to many backend calls and waits for the
+          slowest, a rare slow call becomes a common slow request. That is
+          tail latency amplification. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-3pc">Three-phase commit (3PC)</dt>
+          <dd>A nonblocking alternative to 2PC that assumes bounded delay and response times, so it cannot guarantee atomicity on real networks. Nonblocking atomic commit needs a perfect failure detector. See <a href="12-distributed-transactions-and-consensus.html#h-turn-2">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-throughput">Throughput</dt>
+          <dd>Work done per unit time, such as records per second. It is the
+          usual measure for batch systems, where online systems are measured
+          by response time. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-clock-kinds">Time-of-day and monotonic clocks</dt>
+          <dd>A time-of-day clock gives calendar time since the 1970 epoch and can jump, backwards included, when NTP resets it; it suits timestamps, not durations. A monotonic clock only moves forward and suits timeouts, but its absolute value means nothing and cannot be compared across machines. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-timeliness-integrity">Timeliness and integrity</dt>
+          <dd>Two things "consistency" conflates. Timeliness: seeing an up-to-date state; violations are temporary ("eventual consistency"). Integrity: no corruption, loss or contradiction; violations are permanent ("perpetual inconsistency"). See <a href="16-aiming-for-correctness.html#h-timeliness">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-timeout">Timeout</dt>
+          <dd>Declaring failure after no response within some time: the usual fault detector, and an ambiguous one, since it cannot tell a dead node from a slow network. Too long delays recovery; too short wrongly declares live nodes dead. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-tombstone">Tombstone</dt>
+          <dd>A special record appended to mark a key as deleted, telling compaction to discard its earlier values. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-total-partial-order">Total and partial order</dt>
+          <dd>In a total order any two elements compare, like numbers; in a partial order some are incomparable, like the sets {a, b} and {b, c}. Linearizability gives a total order of operations, causality a partial one. In the book's glossary. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-tob">Total order broadcast</dt>
+          <dd>Also atomic broadcast: messages delivered reliably to every node, in the same order everywhere, with the order fixed on delivery. Equivalent to a log, the basis of state machine replication, and equivalent to consensus and to linearizable compare-and-set. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-transaction">Transaction</dt>
+          <dd>A group of reads and writes that commits or aborts as a unit, so the application need not handle partial failure. Not a law of nature but a programming model, with costs. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-why">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-triple-store">Triple-store</dt>
+          <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-2pc">Two-phase commit (2PC)</dt>
+          <dd>Atomic commit across nodes: a coordinator asks every participant to prepare, each that votes yes promises it can commit, the coordinator logs its decision (the commit point) and sends it, retrying forever. Blocks if the coordinator fails. Not two-phase locking. In the book's glossary. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-2pl">Two-phase locking (2PL)</dt>
+          <dd>Serializability by locks held to the end: reads take a lock in shared mode, writes in exclusive mode, and nothing is released until commit or abort. Writers block readers as well as writers. The serializable level of MySQL's InnoDB and SQL Server. Not two-phase commit. In the book's glossary (with <em>lock</em>). See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-unbundling">Unbundling the database</dt>
+          <dd>Taking a database's internal features, indexes, materialized views, replication, and providing them as separate systems kept in step by change logs and stream processors: unifying writes. Also called the database inside-out. See <a href="15-unbundling-the-database.html#h-unbundling">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-unix-philosophy">Unix philosophy</dt>
+          <dd>Programs that do one thing well and compose through a uniform interface (files, pipes, text records), with logic separate from wiring and inputs treated as immutable. The book carries it into MapReduce. See <a href="13-batch-processing.html#h-turn-1">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-varint">Variable-length integer, zigzag</dt>
+          <dd>An integer written seven bits per byte, the high bit meaning more follows, so 1337 takes two bytes. Zigzag encoding maps small negative numbers to small positive ones first. See <a href="04-encoding-and-evolution.html#h-trace">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-vectorized">Vectorized processing</dt>
+          <dd>Running operators in tight loops over chunks of compressed column data that fit in the processor's L1 cache, rather than record by record. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-version-vector">Version vector</dt>
+          <dd>One version counter per replica, per key, sent to clients on read and returned on write, so a database can tell overwrites from concurrent writes. Riak calls it the causal context. Not quite a vector clock. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-window">Window: tumbling, hopping, sliding, session</dt>
+          <dd>A time span for aggregation. Tumbling: fixed, non-overlapping. Hopping: fixed, overlapping. Sliding: events within an interval of each other. Session: a user's events until a period of inactivity. See <a href="14-stream-processing.html#h-turn-6">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-write-amplification">Write amplification</dt>
+          <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-read-path">Write path and read path</dt>
+          <dd>The work done eagerly when data arrives (deriving indexes, caches, views) against the work done lazily when someone asks. Caches, indexes and materialized views move the boundary between them. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-write-skew">Write skew</dt>
+          <dd>Two transactions read the same objects, each decides on what it read, and each updates different objects, so the premise of each decision no longer holds, as with two doctors both going off call. Only serializable isolation prevents it in general. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-wal">Write-ahead log (WAL)</dt>
+          <dd>An append-only file to which every B-tree change is written before the tree is touched, replayed after a crash to restore a consistent tree. Also called a redo log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-writers-schema">Writer's schema and reader's schema</dt>
+          <dd>In Avro, the schema data was encoded with and the schema the reading code expects. They need only be compatible: the library resolves them field by field, by name, filling defaults and ignoring extras. See <a href="04-encoding-and-evolution.html#h-turn-4">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-xa">XA transactions</dt>
+          <dd>X/Open XA (1991), the standard C API for heterogeneous 2PC across databases and message brokers, used from Java through JTA. Its coordinator usually lives in the application server, making that server stateful. Heuristic decisions let a participant settle an in-doubt transaction alone, probably breaking atomicity. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
+        </dl>
+      </section>
+        </article>
+
+    <nav class="pager" aria-label="Book">
+      <a rel="prev" href="afterword.html"><span class="dir">Previous</span><span class="lbl">Afterword</span></a>
+      <a rel="next" href="index.html"><span class="dir">Back to</span><span class="lbl">Book index</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="index.html">Designing Data-Intensive Applications</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

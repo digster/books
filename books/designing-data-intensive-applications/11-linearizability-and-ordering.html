@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 11 · Linearizability and ordering — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The first half of chapter 9 of Designing Data-Intensive Applications: linearizability, what it costs, causality as the cheaper order, Lamport timestamps, and total order broadcast, ending at the equivalence with consensus.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 11 of 17</span><span>mechanism</span><span>covers chapter 9 to p. 352</span><span>~32 min</span>
+      </p>
+
+      <h1 id="h-title">One copy, or one order: linearizability, causality and the log</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="10-the-trouble-with-distributed-systems.html">Part 10</a>
+        catalogued what cannot be trusted between machines. This part, the
+        first half of chapter 9, turns to guarantees that can be built
+        anyway: the strongest common one, linearizability, then the
+        cheaper order of causality, then total order broadcast. It ends
+        where Part 12 begins, at consensus. It assumes the replication
+        methods of <a href="05-leaders-and-followers.html">Parts 5</a> and
+        <a href="06-multi-leader-and-leaderless.html">6</a> and the
+        serializability of <a href="09-serializability.html">Part 9</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-abstractions">Abstractions, and the weakest guarantee</a></li>
+            <li><a href="#h-ratchet">The ratchet: from one copy to one log</a></li>
+            <li><a href="#h-figure">Figure: Lamport timestamps on the book's run</a></li>
+            <li><a href="#h-trace">The trace: five runs on the book's values</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-abstractions">Abstractions, and the weakest guarantee</h3>
+
+        <p>The chapter's epigraph is a question from Jay Kreps's 2013 notes
+        on Kafka and Jepsen: "Is it better to be alive and wrong or right and
+        dead?" It frames everything that follows as a choice between
+        answering and being correct. The chapter assumes every fault of
+        Part 10 can happen: packets lost, reordered, duplicated or delayed,
+        clocks approximate, nodes paused or crashed. Its strategy is the one
+        that worked for transactions in Parts 8 and 9. Rather than have
+        every application cope with every fault, build a few general abstractions with dependable guarantees, get them right once, and let applications lean on them, as a transaction lets an application
+        behave as if crashes, concurrent users and faulty disks did not
+        exist. The most important such abstraction for distributed systems,
+        the book says, is <b>consensus</b>, getting every node to agree on
+        something, which would, for instance, let the survivors of a dead
+        leader agree on exactly one replacement and avoid split brain. But
+        before consensus comes a survey of what guarantees are possible at
+        all, and where the proven limits lie. The book says it will keep to
+        informal intuitions and leave the formal models to its
+        references.</p>
+
+        <p>The baseline is weak. Look at two replicas at the same moment and
+        they will usually differ, whatever the replication method, because
+        writes reach them at different times. Most replicated databases
+        promise only <b>eventual consistency</b>: stop writing, wait some
+        unspecified time, and all reads will agree. The book suggests
+        <b>convergence</b> as a better name, and stresses how little it
+        says. Until convergence, a read may return anything or nothing, and
+        a value just written may not be read back. That is alien to anyone used to a variable in an everyday program with one thread, and the bugs it
+        breeds hide until a network fault or a burst of concurrency exposes
+        them. Stronger models exist and are easier to use correctly, at a
+        price in performance or fault tolerance.</p>
+
+        <p>The book warns against conflating these models with the isolation
+        levels of <a href="08-acid-and-weak-isolation.html">Part 8</a>,
+        though they resemble each other. Isolation is about transactions
+        racing with each other; distributed consistency is about keeping
+        replicas coordinated despite delays and faults. The chapter covers
+        three areas it says are deeply linked: linearizability, ordering,
+        and atomic commit leading to consensus. This part takes the first
+        two.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one copy to one log</h3>
+
+        <p>The order of the material is the book's. Setting it out as a
+        ratchet, in six turns numbered here, each turn answering the cost of
+        the one before, is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Pretend there is one copy: linearizability</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Eventual consistency. Two replicas asked the same question
+              at the same moment may give different answers.</dd>
+              <dt>What breaks</dt>
+              <dd>The book's Figure 9-1 is a sports website during the 2014
+              World Cup final, which Germany won 1–0 against Argentina. Alice
+              and Bob sit in the same room. Alice refreshes, sees the final
+              score, and says so; Bob refreshes after hearing her, but his
+              request reaches a lagging follower, and his phone says the match
+              is still on. Had they refreshed together, different answers would
+              not have been surprising. Bob knows his request came after
+              Alice's result, so he expects a result at least as recent. The
+              score is a frivolous case, but the book names three where
+              staleness breaks a system. <b>Locks and leader election</b>: a lock used to choose one leader is useless unless every node
+              agrees who holds it. Coordination services such as ZooKeeper and
+              etcd supply such locks, with libraries like Apache Curator adding
+              higher-level recipes, and Oracle RAC goes further, with a lock per
+              disk page among nodes sharing one storage system; because those
+              locks sit on the critical path of every transaction, RAC
+              deployments usually get a dedicated interconnect network. <b>Uniqueness constraints</b>: two people
+              registering one username at once, two files at one path, an
+              account balance that must not go negative, stock that must not
+              be oversold, a seat that must not be sold twice. Each needs one up-to-date value
+              that every node agrees on. Some can be bent in practice, an
+              overbooked flight being settled by moving passengers and paying
+              compensation, and constraints such as foreign keys do not need
+              linearizability at all, but a hard uniqueness constraint of the
+              kind relational databases enforce does. And
+              <b>cross-channel timing</b>: in Figure 9-5, a web server stores
+              an uploaded photo in file storage, then puts an instruction on a
+              message queue for a resizer to make a thumbnail. If the queue
+              outruns the storage's own replication, the resizer fetches an
+              old image or none, and the full-size and resized images stay
+              inconsistent for good. Alice's voice to Bob's ears was the same second channel. Where you
+              control the second channel, as with the queue, techniques like
+              Part 5's read-your-writes can stand in, with more
+              complexity.</dd>
+              <dt>The fix</dt>
+              <dd><b>Linearizability</b>, also called atomic, strong,
+              immediate or external consistency: make the system behave as if
+              there were a single copy of the data, with every operation on it
+              atomic. Once any client's write completes, every client's read
+              sees it; it is a <b>recency guarantee</b>. The book defines it on
+              a <b>register</b>, one key, row or document, called
+              <code>x</code>. Each operation is a bar on a timeline from
+              request to response, and the database applied it at some
+              unknown instant inside the bar. (A footnote admits the diagrams
+              assume a global clock, which is fine for analysis so long as the
+              algorithm cannot read it.) In Figure 9-2, <code>x</code> starts
+              at 0 and client C writes 1 while A and B poll. A read that ends
+              before the write starts must return 0; a read that starts after
+              the write ends must return 1; a read that overlaps the write may
+              return either. That alone would let concurrent reads flicker
+              between 0 and 1, which a single copy never would, so Figure 9-3
+              adds the rule that matters: the value flips at one instant, and
+              once any read has returned 1, every read that starts later must
+              return 1 too, even while the write is still in progress. (A
+              register without that rule is called a regular register.)
+              Figure 9-4 adds compare-and-set, <code>cas(x, old, new)</code>,
+              marks where each operation took effect, and requires that the
+              line joining those marks never runs backward in time, and that
+              every read returns the most recent write on the line. It shows
+              four subtleties. B's read can return A's 1 though B sent its
+              request before A and D sent their writes, because concurrent
+              requests may be applied in any order. B can read 1 before A has
+              heard its write succeed, because A's acknowledgement was merely
+              delayed. Linearizability is not isolation: C reads 1, then 2,
+              because B changed <code>x</code> between C's reads, and B's
+              and C's compare-and-sets succeed while D's fails, the value no
+              longer being 0. And B's last read, returning 2, is illegal:
+              although it overlaps C's change from 2 to 4, A had already read
+              4 before B's read began, which is Alice and Bob again. Whether a
+              recorded history is linearizable can be tested, expensively, by
+              searching for a valid order, as Kingsbury's Knossos checker
+              does.</dd>
+              <dt>What it costs</dt>
+              <dd>An implementation, still to be found, and a confusion to
+              avoid. Linearizability is not <b>serializability</b>.
+              Serializability is a property of transactions over many objects:
+              they behave as if run in some serial order, which may differ
+              from the order they actually ran. Linearizability is a recency
+              guarantee on one register, with no grouping into transactions,
+              so on its own it does nothing about write skew. A database
+              offering both offers <b>strict serializability</b>, or strong
+              one-copy serializability (strong-1SR). Two-phase locking and
+              actual serial execution are usually linearizable; serializable
+              snapshot isolation is not, since reading from a snapshot means,
+              by design, not seeing writes newer than it.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-2">Build it from replicas: which methods can</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The definition. The literal implementation, keeping one
+              copy, fails the first time its node does.</dd>
+              <dt>What breaks</dt>
+              <dd>Replication, the usual route to fault tolerance, makes
+              copies, and the book goes through Part 5's methods.
+              <b>Single-leader</b> replication is potentially linearizable if
+              reads go to the leader or to synchronously updated followers;
+              splitting it into one leader per partition changes nothing,
+              since linearizability concerns one object at a time. But not
+              every single-leader database is linearizable, by design (it may
+              use snapshot isolation) or through bugs, and reading from the
+              leader assumes you know who the leader is; a node that wrongly
+              believes it still leads will serve stale reads, and
+              asynchronous failover can lose committed writes outright.
+              <b>Consensus algorithms</b>, which resemble single-leader
+              replication with protection against split brain and stale
+              replicas, are linearizable; ZooKeeper and etcd work this way. (Strictly, a
+              footnote says, their writes are linearizable but a read may be
+              served stale by any replica unless you ask otherwise: etcd calls
+              the safe kind a quorum read, and ZooKeeper needs
+              <code>sync()</code> before the read.)
+              <b>Multi-leader</b> replication is not linearizable: it accepts
+              writes in several places and reconciles them later, and its
+              conflicts exist precisely because there is no single copy.
+              <b>Leaderless</b> replication is probably not linearizable.
+              People claim quorums with <i>w</i>&nbsp;+&nbsp;<i>r</i>&nbsp;&gt;&nbsp;<i>n</i>
+              give "strong consistency", but last write wins on time-of-day
+              clocks, as in Cassandra, cannot match real order under skew,
+              sloppy quorums give up any chance, and even strict quorums can
+              race. In Figure 9-6, <code>x</code> is 0 on three replicas and a
+              writer sets it to 1 on all three
+              (<i>n</i>&nbsp;=&nbsp;3, <i>w</i>&nbsp;=&nbsp;3). The write
+              reaches replica 3 first. Reader A asks replicas 2 and 3, gets 0
+              and 1, and returns 1. Reader B starts after A has finished, asks
+              replicas 1 and 2, gets 0 from both, and returns 0. The quorum
+              condition held, and B saw an older value than A had already
+              seen.</dd>
+              <dt>The fix</dt>
+              <dd>Make the quorum do more work. A reader must carry out read
+              repair synchronously, writing the newer value back to stale
+              replicas before returning, and a writer must first fetch the current state from a quorum before sending its write; the book cites
+              Attiya, Bar-Noy and Dolev's 1995 construction. With that, A
+              writes 1 to replica 2 before answering, and B then sees it.</dd>
+              <dt>What it costs</dt>
+              <dd>Latency on every read and write, which is why Riak does not
+              do synchronous read repair. Cassandra does wait for read repair
+              on quorum reads, but its last-write-wins resolution still loses
+              linearizability when writes to a key are concurrent. And the
+              technique gives only linearizable reads and writes: a
+              linearizable compare-and-set cannot be built this way, because
+              it needs consensus. The book's advice is to assume a
+              Dynamo-style system is not linearizable.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-3">Pay for it: availability, and latency always</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A linearizable store, say a single-leader database
+              replicated across two data centres, as in Figure 9-7.</dd>
+              <dt>What breaks</dt>
+              <dd>The link between the data centres fails while each still
+              works internally and clients can still reach both. A
+              multi-leader setup carries on in each, queueing writes until the
+              link returns. A single-leader one cannot: its leader is in one
+              data centre, and clients of the other can neither write nor make
+              linearizable reads until the link is repaired. They can read
+              their follower, but those reads may be stale. For them it is an
+              outage. The book generalizes: this is true of any linearizable
+              database however implemented, and of any unreliable network, not
+              only between data centres. If an application needs
+              linearizability and some replicas are cut off, those replicas
+              must wait or return errors, and are unavailable. If it does not,
+              each replica can serve requests alone and stay available, and
+              its behaviour is not linearizable.</dd>
+              <dt>The fix</dt>
+              <dd>None, only a clearer statement of the trade, which is the
+              <b>CAP theorem</b>. Eric Brewer named it in 2000, though
+              distributed database designers had known the trade-off since the
+              1970s. It began as an informal rule of thumb, its terms undefined, meant to start a discussion, at a time when distributed
+              databases mostly offered linearizable semantics on shared
+              storage. The book credits it with pushing engineers toward
+              shared-nothing designs better suited to large web services, and
+              with the burst of new databases from the mid-2000s known as
+              NoSQL. Then it explains why CAP is unhelpful. The slogan that you pick two of consistency, availability and partition tolerance misleads,
+              because partitions are faults you suffer, not options you
+              choose; with a working network a system can have both
+              linearizability and full availability, and only during a fault
+              must it choose. A better phrasing, which the book attributes to a
+              2014 talk by Adrian Cockcroft, is "either Consistent or Available
+              when Partitioned". Availability has contradictory definitions,
+              and the formal theorem's matches none of the usual ones, so many
+              systems called highly available fail it. The theorem, as Gilbert
+              and Lynch formalized it in 2002, covers one consistency model and
+              one fault, saying nothing about network delay, crashed nodes or any other trade-off, and more precise results have superseded it. A
+              footnote adds that the CP and AP labels are flawed too, citing
+              the author's own 2015 post asking people to stop using them. Its
+              verdict: CAP is of mostly historical interest and best
+              avoided.</dd>
+              <dt>What it costs</dt>
+              <dd>The more important price is paid all the time, not only
+              during faults. Even RAM on a multi-core CPU is not linearizable:
+              each core has its own cache and store buffer, writes reach main
+              memory asynchronously, and a thread on another core may read the
+              old value shortly after a write unless a memory barrier, or
+              fence, intervenes. Nobody invokes CAP to justify that; cores are
+              not expected to carry on when cut off from the machine. The
+              reason is speed, and the book says the same is true of most
+              databases that give up linearizability: they do it for
+              performance more than for fault tolerance. Nor can a cleverer
+              algorithm help. Attiya and Welch proved that the time a linearizable read or write takes grows at least in proportion to how uncertain network delay is, so on networks with highly variable delay, which
+              is most of them, linearizability is slow by necessity. Weaker
+              models can be much faster, and the book promises, in chapter 12,
+              ways to avoid linearizability without giving up
+              correctness.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-4">Settle for less order: causality</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Linearizability, whose single timeline puts every pair of
+              operations in order, and which is slow everywhere and
+              unavailable under partition.</dd>
+              <dt>What breaks</dt>
+              <dd>Ordering keeps coming back in the book. The leader of Part 5 exists to decide the order in which writes enter the replication log;
+              serializability in Part 9 is an order for transactions; Part 10's
+              timestamps tried to order writes by clock. Much of the reason is
+              <b>causality</b>, and the book gathers examples from earlier
+              chapters. An observer saw an answer before its question
+              (consistent prefix reads). An update reached a replica before the
+              insert of the row it updated. Part 6 called two operations
+              concurrent when neither knew of the other, and "happened before"
+              meant one might have built on the other. A snapshot is
+              "consistent" in the sense of causality: if it contains an
+              answer, it contains the question; read skew is a view that
+              breaks this. The doctors' write skew of Part 8 is causal too,
+              each going off call because of what each had seen, and SSI works
+              by tracking those dependencies. Bob's stale score after Alice's
+              shout, and the resizer's stale photo after the queue message,
+              are causal violations. Cause before effect, message sent before
+              received, question before answer: chains of such dependencies
+              make the <b>causal order</b>, and a system that respects it is
+              <b>causally consistent</b>, as snapshot isolation is.</dd>
+              <dt>The fix</dt>
+              <dd>Ask only for the causal order. It is a <b>partial order</b>,
+              not a total one. Numbers are totally ordered: of 5 and 13, one is
+              larger. Sets are not: {a, b} and {b, c} are incomparable, as
+              neither contains the other. In a linearizable store every pair of
+              operations is ordered and there is no concurrency, just one
+              timeline. Under causality, causally related operations are
+              ordered and concurrent ones are incomparable, so the timeline
+              branches and merges, like the jumble of Part 6's figure, or like
+              a Git history, mostly a straight line of commits with branches
+              where people worked at once and merge commits where their work
+              rejoined. Linearizability implies causality, which is what makes
+              it so easy to reason about: even across two channels, like the
+              storage and the queue, causality is preserved with no extra
+              effort. But causal consistency can be had without
+              linearizability, and the CAP trade does not apply to it. It is, the book says, citing two papers that prove it, the strongest model that network delays cannot slow down and that stays available when the network fails. Many systems that
+              seem to need linearizability need only this. To provide it, a
+              replica may apply an operation only after everything that
+              causally preceded it, holding it back until those arrive, which
+              means knowing what each node knew when it acted: did the CEO know
+              about X when they decided Y, in the book's comparison with a fraud
+              investigation. Part 6's version vectors generalize from one key to
+              the whole database for this, and Part 6's practice of sending the
+              version a client read back with its write, like SSI's check of
+              whether what a transaction read is still current, is the same
+              idea.</dd>
+              <dt>What it costs</dt>
+              <dd>Bookkeeping that grows with what applications read. Clients
+              often read a great deal before writing, and it is not clear
+              which reads a write depends on, so tracking all of them is a
+              large overhead. Research databases preserving causality with
+              eventually-consistent performance existed, and the book judged
+              them promising but not yet in production, with challenges
+              remaining.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-5">Number the operations: Lamport timestamps</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Causality, too expensive to track read by read.</dd>
+              <dt>What breaks</dt>
+              <dd>A cheaper carrier is a <b>sequence number</b> or timestamp
+              from a logical clock, a few bytes, giving a total order: every
+              operation has a unique number and any two compare. The goal is a
+              total order <b>consistent with causality</b>: if A happened
+              before B, A's number is lower, and concurrent operations may fall
+              either way. (A footnote notes that a total order is easy to have
+              without that property, say by comparing random UUIDs, and
+              useless.) A single leader gives it for free by counting the
+              operations in its replication log, and a follower applying the
+              log in order is always causally consistent, however far behind.
+              Without a single leader, as in multi-leader, leaderless or
+              partitioned databases, the book lists three generators in use.
+              Each node can draw from its own set, one odd numbers and the
+              other even, or with node-ID bits reserved in each number. Each
+              operation can carry a physical timestamp, which at high enough
+              resolution may give a total order, the basis of last write wins.
+              Or nodes can claim blocks of numbers, 1 to 1,000 for node A and 1,001 to 2,000 for B, refilling as they run low. All three scale better than a
+              single leader and produce unique, roughly increasing numbers,
+              and none respects causality. Nodes count at different rates, so
+              an odd number and an even one say nothing about which came first.
+              Physical clocks skew, as in Part 10's Figure 8-3, where the later
+              write got the lower stamp (a footnote allows that Spanner's
+              commit wait fixes this, with clocks few systems have). And a
+              causally later operation can draw from the lower block.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>Lamport timestamp</b>, from Leslie Lamport's 1978
+              paper, now among the most cited in the field. Each node has an
+              ID and counts the operations it processes; a timestamp is the
+              pair (counter, node ID), and pairs compare by counter, then by
+              node ID, so every timestamp is unique. So far it is the odd-even
+              scheme. The difference is that every node and every client
+              remembers the largest counter it has seen and sends it with
+              every request; a node receiving a larger maximum than its own
+              counter jumps its counter up to it. In Figure 9-8, client A gets
+              counter 5 from node 2 and passes it to node 1, whose counter was
+              1; node 1 jumps to 5, and its next operation is numbered 6.
+              Because the maximum travels with every operation, every causal
+              dependency produces a larger timestamp. The book separates
+              Lamport timestamps from version vectors: vectors can tell
+              whether two operations were concurrent or causally ordered,
+              while Lamport timestamps always impose a total order and so
+              cannot, in exchange for being much more compact.</dd>
+              <dt>What it costs</dt>
+              <dd>Knowing the order only after the fact. Take a username that
+              must be unique. A total order seems to settle it: of two claims,
+              the lower timestamp wins. That works once all the claims have
+              been collected. But a node that has just received a claim must
+              decide now, and it cannot know whether some other node is at that
+              moment assigning a lower timestamp to a claim on the same name.
+              To be sure, it would have to ask every other node, and one
+              failed or unreachable node would stop the system. The order only
+              emerges once all operations are known; what is missing is
+              knowing when the order is final.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-6">Fix the order on delivery: total order broadcast</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A total order consistent with causality that cannot be acted
+              on in time.</dd>
+              <dt>What breaks</dt>
+              <dd>A single leader gives a final order by sequencing everything
+              on one core, but cannot exceed that core's throughput and must
+              fail over somehow when it dies. The problem of agreeing on a
+              total order with neither weakness is <b>total order
+              broadcast</b>, also called atomic broadcast, a name the book
+              calls confusing, since it has nothing to do with ACID's atomicity
+              (total order multicast is another synonym). A sidebar on scope
+              adds that databases with a leader per partition usually order
+              only within a partition, so they cannot offer consistent
+              snapshots or foreign keys across partitions without more
+              coordination.</dd>
+              <dt>The fix</dt>
+              <dd>A protocol with two safety properties that hold even when
+              nodes or the network fail. <b>Reliable delivery</b>: a message
+              delivered to one node is delivered to all. <b>Totally ordered
+              delivery</b>: every node delivers messages in the same order.
+              During an outage nothing is delivered, but the protocol keeps
+              retrying and, once the network heals, delivers in order. The crucial difference from timestamps is that delivery fixes the order: no message may later be slotted in ahead of one already
+              delivered. Total order broadcast is therefore a <b>log</b>, and
+              delivering is appending. ZooKeeper and etcd implement it, a hint
+              of its kinship with consensus. It is exactly what replication
+              needs: if each message is a write and every replica applies an identical sequence of them, replicas stay consistent apart
+              from lag, which is <b>state machine replication</b>, the book
+              citing Fred Schneider's 1990 tutorial. If each message is a
+              deterministic stored procedure, as in Part 9's serial execution,
+              partitions and replicas run serializable transactions in step. A
+              lock service can use each request's position in the log as a
+              fencing token, since it only increases; ZooKeeper calls it
+              <code>zxid</code>. And linearizable storage can be built on
+              top. For a unique username, imagine a register per name with a
+              compare-and-set, starting at null. To claim a name, append a
+              message claiming it, read the log until your own message is
+              delivered back, and look for claims on that name: if the first is
+              yours, commit, perhaps by appending a confirmation, and tell the
+              client; if not, abort. Every node sees the claims in the same
+              order, so all agree on the winner. Multi-object serializable
+              transactions can be built on a log the same way. Conversely,
+              total order broadcast can be built from linearizable storage:
+              keep an integer in linearizable storage that supports an atomic increment-and-get,
+              stamp each message with the next value, send it to every node
+              (resending if lost), and have recipients deliver in number
+              order. Unlike Lamport timestamps, these numbers have no gaps, so a
+              node that has delivered message 4 and receives 6 knows to wait
+              for 5. That gap rule is what separates total order broadcast from timestamp ordering.</dd>
+              <dt>What it costs</dt>
+              <dd>Two things. The log is asynchronous: delivery is reliable
+              and ordered but not prompt, so one node may lag. The username
+              procedure therefore makes writes linearizable but not reads; a
+              store updated from the log asynchronously may be stale, giving
+              <b>sequential consistency</b>, also called timeline
+              consistency, slightly weaker than linearizability. (A footnote
+              adds that acknowledging the claim before it comes back from the
+              log yields something like the memory model of multi-core x86
+              processors, neither linearizable nor sequentially consistent.)
+              For linearizable reads there are three options: put the read
+              itself through the log and perform it when it is delivered back,
+              as etcd's quorum reads roughly do; ask for the log's latest
+              position in a linearizable way and read once everything up to it
+              has been delivered, as ZooKeeper's <code>sync()</code> does; or
+              read from a replica updated synchronously on every write, as in
+              chain replication, from van Renesse and Schneider's 2004 paper.
+              The second cost is deeper. A linearizable counter is trivial
+              until its node fails or is cut off, and making it survive that,
+              the book says, leads inevitably to a consensus algorithm. That is
+              no accident: a register offering linearizable compare-and-set, or increment-and-get, total order broadcast and consensus are provably
+              <b>equivalent</b>, each convertible into the others; the book
+              cites Herlihy's 1991 paper on wait-free synchronization and
+              Chandra and Toueg's 1996 paper on failure detectors, and calls it
+              a profound and surprising result. A footnote keeps one
+              distinction: a plain linearizable read-write register, without
+              compare-and-set, is easier, and can be built even in the
+              asynchronous crash-stop model, where Fischer, Lynch and
+              Paterson showed consensus has no deterministic solution. Part 12
+              takes consensus on directly.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Turn 2's footnote, that etcd may serve stale reads unless a quorum
+          read is requested, cites etcd 2's documentation. In etcd's
+          v3 API, reads are linearizable by default and member-local
+          "serializable" reads, which may be stale, are the opt-in
+          (<a href="https://etcd.io/docs/v3.5/learning/api/">etcd API
+          documentation</a>).</p>
+        </aside>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 206" role="img" aria-labelledby="lt-title lt-desc">
+            <title id="lt-title">Lamport timestamps on the book's run</title>
+            <desc id="lt-desc">Two nodes. Node 1 stamps client A's first
+            write (1,1). Client B sends four writes to node 2, which stamps
+            them (1,2), (2,2), (3,2) and (4,2). Client A, carrying maximum 1,
+            writes to node 2 and gets (5,2). A then carries maximum 5 to node
+            1, whose counter jumps from 1 to 5, so the write is stamped (6,1).
+            B's next write to node 2 is stamped (6,2). The pairs (6,1) and
+            (6,2) are concurrent and ordered by node ID.</desc>
+            <defs>
+              <marker id="lt-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-sub">client B writes to node 2 carrying max 0, 1, 2, 3, then 4</text>
+            <text x="0" y="57" class="fig-label">node 2</text>
+            <rect x="80" y="42" width="50" height="22" rx="3" class="fig-box"/><text x="105" y="57" class="fig-val" text-anchor="middle">(1,2)</text>
+            <rect x="136" y="42" width="50" height="22" rx="3" class="fig-box"/><text x="161" y="57" class="fig-val" text-anchor="middle">(2,2)</text>
+            <rect x="192" y="42" width="50" height="22" rx="3" class="fig-box"/><text x="217" y="57" class="fig-val" text-anchor="middle">(3,2)</text>
+            <rect x="248" y="42" width="50" height="22" rx="3" class="fig-box"/><text x="273" y="57" class="fig-val" text-anchor="middle">(4,2)</text>
+            <rect x="304" y="42" width="50" height="22" rx="3" class="fig-box-hi"/><text x="329" y="57" class="fig-val" text-anchor="middle">(5,2)</text>
+            <rect x="360" y="42" width="50" height="22" rx="3" class="fig-box"/><text x="385" y="57" class="fig-val" text-anchor="middle">(6,2)</text>
+            <text x="0" y="137" class="fig-label">node 1</text>
+            <rect x="80" y="122" width="50" height="22" rx="3" class="fig-box"/><text x="105" y="137" class="fig-val" text-anchor="middle">(1,1)</text>
+            <rect x="344" y="122" width="50" height="22" rx="3" class="fig-box-hi"/><text x="369" y="137" class="fig-val" text-anchor="middle">(6,1)</text>
+            <path d="M 331 66 L 362 120" class="fig-flow" marker-end="url(#lt-ah)"/>
+            <text x="316" y="98" class="fig-sub" text-anchor="end">client A carries max 5;</text>
+            <text x="316" y="112" class="fig-sub" text-anchor="end">node 1 jumps from 1 to 5</text>
+            <text x="0" y="172" class="fig-sub">client A: first write to node 1 with max 0; then max 1 to node 2</text>
+            <text x="0" y="194" class="fig-sub">(6,1) and (6,2) are concurrent; the node ID puts (6,1) first</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run
+          of the book's Figure 9-8 example. The values are the book's. The
+          one arrow is the step that makes the order respect causality: a
+          client carrying a larger maximum forces the node's counter
+          forward.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Five runs on the book's values</h3>
+          <p>The histories and numbers are the book's, from Figures 9-4,
+          9-6 and 9-8, except where a step says otherwise. This page wrote a
+          brute-force linearizability checker, a three-replica quorum, a
+          Lamport clock and a small log, and ran each.</p>
+          <ol>
+            <li><b>Figure 9-4, checked.</b> Ten operations by clients A to
+            D, with times read off the figure. The checker searches for an
+            order that respects real time (an operation that ended before
+            another began comes first) and register semantics. It finds
+            <span class="val">none</span>: once A's read of 4 has finished,
+            B's later read of 2 has nowhere to go. Change B's last read to
+            return 4 and it finds one: D writes 0, A writes 1, B and C read
+            1, B's compare-and-set makes 2, C reads 2, C's makes 4, A reads 4,
+            D's compare-and-set fails, B reads <span class="val">4</span>.</li>
+            <li><b>Figure 9-6, the quorum race.</b> Three replicas hold
+            <code>x</code>&nbsp;=&nbsp;0; the write of 1 reaches replica 3
+            first. A reads replicas 2 and 3, gets 0 and 1, and returns
+            <span class="val">1</span>. B, starting after A has returned,
+            reads replicas 1 and 2, gets 0 and 0, and returns
+            <span class="val">0</span>. Quorum satisfied, linearizability
+            violated.</li>
+            <li><b>The same race with synchronous read repair.</b> A, having
+            seen 0 on replica 2 and 1 on replica 3, writes 1 to replica 2
+            before returning. B then gets 0 from replica 1 and 1 from replica
+            2, and returns <span class="val">1</span>. Linearizable, at the
+            price of a write inside A's read.</li>
+            <li><b>Figure 9-8, Lamport timestamps.</b> A writes to node 1 with
+            max 0: (1,1). B writes four times to node 2 with max 0, 1, 2, 3:
+            (1,2), (2,2), (3,2), (4,2). A writes to node 2 with max 1: node 2
+            counts on to <span class="val">(5,2)</span>. A writes to node 1
+            with max 5: node 1 jumps from 1 to 5 and stamps
+            <span class="val">(6,1)</span>. B writes to node 2 with max 4:
+            (6,2). The last two are concurrent, and (6,1) sorts first on node
+            ID.</li>
+            <li><b>A username and a log, this page's values.</b> Users 1001
+            and 1002 claim the name "alice" at the same moment through
+            different nodes. The log delivers 1001's claim first to everyone.
+            Each node finds the first claim on "alice" is 1001's: 1001
+            <span class="val">commits</span>, 1002
+            <span class="val">aborts</span>. Then the other direction: six
+            messages stamped 1 to 6 by an increment-and-get counter, with 6
+            overtaking 5 on the network. A node delivers 1 to 4, receives 6,
+            and <span class="val">holds it</span> until 5 arrives, then
+            delivers both.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each guarantee, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Guarantee or tool</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Eventual consistency</th><td class="currency">correctness, quietly; bugs that surface only under faults</td><td>Stale or missing reads are tolerable</td></tr>
+              <tr><th scope="row">Linearizability</th><td class="currency">availability during network faults; latency proportional to delay uncertainty, always</td><td>Leader election, locks, hard uniqueness, cross-channel races</td></tr>
+              <tr><th scope="row">Linearizable quorums</th><td class="currency">synchronous read repair and read-before-write; no compare-and-set</td><td>Rarely; the book advises assuming Dynamo-style is not linearizable</td></tr>
+              <tr><th scope="row">Causal consistency</th><td class="currency">dependency tracking that grows with reads</td><td>Most cases that seem to need linearizability</td></tr>
+              <tr><th scope="row">Lamport timestamps</th><td class="currency">no concurrency detection; order known only after the fact</td><td>Compact causal ordering, not decisions made now</td></tr>
+              <tr><th scope="row">Total order broadcast</th><td class="currency">a consensus algorithm to make it fault-tolerant; reads lag unless routed through the log</td><td>Replication, serializable stored procedures, fencing, uniqueness</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Patient and pictorial. The book teaches a slippery definition
+        with bars on a timeline and returns again and again to two fans with
+        phones, so that each new subtlety turns out to be the Alice and Bob situation once more. It is
+        frank about its limits, keeping to intuition and pointing to the
+        formal literature, and unusually pointed about one popular idea,
+        CAP, which it recommends dropping. The section on ordering slows
+        down to gather threads from six earlier chapters, and ends on an
+        equivalence it calls profound and surprising, a rare moment of
+        open wonder in a practical book.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The core results are proved, by others, and the book reports them
+        rather than proving them: Herlihy and Wing's definition, Attiya and
+        Welch's latency bound, the equivalence of compare-and-set, total
+        order broadcast and consensus, and the claim that causal consistency
+        is the strongest model immune to network delay. The quorum race and
+        the Lamport run are constructions that demonstrate rather than
+        measure, and both check out when executed. What rests on judgment is
+        the guidance: that CAP is best avoided, that Dynamo-style systems
+        should be assumed non-linearizable, and that most applications need
+        only causality. The statement that causal databases were not yet in
+        production was a 2017 observation.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>Causal consistency reached a mainstream database soon after the
+        book appeared. MongoDB 3.6 added causally consistent client
+        sessions, opt-in and guaranteed for reads with "majority" read
+        concern (<a href="https://www.mongodb.com/docs/v3.6/core/read-isolation-consistency-recency">MongoDB
+        3.6 manual</a>), which is the book's middle ground in production,
+        though scoped to one client's session rather than the whole
+        database.</p>
+        <p>On CAP the book is arguing a side, and fairly. Brewer himself, in
+        the 2012 article the book cites for this point, had already called the
+        pick-two framing misleading, so the book's quarrel is less with
+        CAP's author than with its popular use. Its proposed replacement,
+        thinking in terms of latency and the specific consistency model,
+        is close to what Abadi's PACELC formulation in the same issue of
+        IEEE Computer argued, which the book also cites.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Linearizability: one apparent copy, atomic operations, a recency
+        guarantee on a register; not serializability. Who provides it:
+        consensus systems such as ZooKeeper and etcd, careful single-leader
+        systems; not multi-leader, and not Dynamo-style quorums in practice.
+        What it costs: availability during faults and latency always. The
+        cheaper order: causality, a partial order, the strongest model that
+        stays fast and available. Lamport timestamps: a causal total order
+        that cannot decide in time. Total order broadcast: a log whose
+        order is fixed on delivery, the basis of state machine replication.
+        And the hinge for Part 12: total order broadcast, linearizable
+        compare-and-set and consensus are the same problem.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="10-the-trouble-with-distributed-systems.html"><span class="dir">Previous</span><span class="lbl">Part 10 · The trouble with distributed systems</span></a>
+      <a rel="next" href="12-distributed-transactions-and-consensus.html"><span class="dir">Next</span><span class="lbl">Part 12 · Distributed transactions and consensus</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

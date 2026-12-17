@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 2 · Data models and query languages — Designing Data-Intensive Applications</title>
+  <meta name="description" content="Chapter 2 of Designing Data-Intensive Applications: hierarchical, network, relational, document and graph models, and declarative against imperative querying, placed on three axes.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 2 of 17</span><span>terrain</span><span>covers chapter 2</span><span>~33 min</span>
+      </p>
+
+      <h1 id="h-title">Data models: a fifty-year argument about relationships</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="01-reliable-scalable-maintainable.html">Part 1</a> fixed
+        the words the book judges designs by. This part is the view a
+        developer has of a database: the shape it lets data take, and the
+        language it lets you ask questions in. It is a terrain part, because
+        the chapter lays out a space of models rather than building one
+        machine. What happens beneath the model, on disk, is
+        <a href="index.html#h-parts">Part 3</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-layers">Models stacked on models</a></li>
+            <li><a href="#h-scheme">The book's own scheme: a history with three survivors</a></li>
+            <li><a href="#h-axes">The axes</a></li>
+            <li><a href="#h-placed">Every model on every axis</a></li>
+            <li><a href="#h-hier">The hierarchical model and the network model</a></li>
+            <li><a href="#h-rel">The relational model</a></li>
+            <li><a href="#h-doc">The document model</a></li>
+            <li><a href="#h-hybrid">Relational with documents inside</a></li>
+            <li><a href="#h-declarative">Declarative against imperative</a></li>
+            <li><a href="#h-graph">Property graphs, Cypher, and graphs in SQL</a></li>
+            <li><a href="#h-triples">Triple-stores and SPARQL</a></li>
+            <li><a href="#h-datalog">Datalog, run to a fixpoint</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-layers">Models stacked on models</h3>
+
+        <p>The chapter opens with Wittgenstein: "The limits of my language mean the limits of my world." Its first claim is that data models may matter more than anything else in building software, since they
+        shape how we think about the problem as well as the code. Software
+        is layers of models, each expressed in the one below. The developer
+        models the world (people, goods, money, sensors) as objects and data
+        structures specific to the application. To store them, those
+        structures are expressed in a general-purpose model: JSON or XML
+        documents, relational tables, or a graph. The database's engineers
+        chose how to lay that model out as bytes, in memory, on disk and over the network. And beneath them, hardware engineers represent bytes as
+        currents, light and magnetism. Each layer hides the one below behind
+        a clean model, which is what lets the database vendor's engineers
+        and the application's developers work together without knowing each
+        other's problems.</p>
+
+        <p>Every model embodies assumptions about how it will be used. Some
+        operations are easy and fast in it, and some are awkward or slow. So
+        the choice matters, and the chapter compares the general-purpose
+        models of the second layer, together with the languages for querying
+        them. It leaves the third layer, the storage engine, to chapter 3.</p>
+
+        <h3 id="h-scheme">The book's own scheme: a history with three survivors</h3>
+
+        <p>The book organizes the space as a history. Edgar Codd proposed
+        the relational model in 1970: data as relations (tables), each an
+        unordered collection of tuples (rows). Many doubted it could be built
+        efficiently, but by the mid-1980s relational databases and SQL were
+        the tool of choice for any data with regular structure, and their
+        dominance has lasted 25 to 30 years, "an eternity in computing
+        history". They began in the mundane business data processing of 1960s
+        and 1970s mainframes, meaning transactions such as sales, bank
+        entries, airline reservations and warehouse stock, and batch work
+        such as invoicing, payroll and reports. They turned out to generalize
+        to nearly everything the web runs on.</p>
+
+        <p>Challengers came and went. The network and hierarchical models
+        were the alternatives of the 1970s and early 1980s. Object databases came and went around 1990. XML databases followed in the early 2000s and never left their niche. Each was hyped and none
+        lasted. The latest is NoSQL, a name the book calls unfortunate. It started as a Twitter hashtag, chosen to be catchy, for a 2009 meetup about distributed, nonrelational, open-source databases, was later reinterpreted as "Not
+        Only SQL", and refers to no technology in particular. The book lists
+        four forces behind it: a need for more scale, in data or write
+        throughput, than relational databases easily give; a liking for software that is free and open source; query operations the relational model
+        supports poorly; and frustration with restrictive schemas. Its
+        forecast is <b>polyglot persistence</b>, relational databases
+        continuing alongside a variety of nonrelational ones.</p>
+
+        <p>The chapter's summary gives the shape of the story in one line.
+        Data started out as a single large tree, the hierarchical model. That handled
+        many-to-many relationships badly, so the relational model was
+        invented. Then some applications did not fit relations either, and
+        NoSQL split in two directions. Document databases serve data that
+        comes in self-contained documents with few links between them. Graph
+        databases serve data where anything may be related to anything. All
+        three survive, each good in its own domain. The book's criterion for
+        choosing among them is explicit: it turns on how the data items relate to one another. Alongside the models it runs a
+        second contrast, between declarative and imperative query languages,
+        and a third, between enforcing a schema when data is written and
+        interpreting it when data is read.</p>
+
+        <h3 id="h-axes">The axes</h3>
+
+        <p>The book's three criteria are this page's three axes, stated
+        before any model is placed. The book uses each distinction but does
+        not lay the models out on them together. That arrangement, and the
+        names of the axes' ends, are this page's.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">Relationships expressed natively</span>
+            <p>What shape of data the model holds without strain. At one end
+            are <b>self-contained trees</b>: one-to-many relationships, where
+            a record owns its children. Through <b>many-to-one</b> and
+            <b>many-to-many</b> the axis runs to the other end, <b>anything
+            related to anything</b>, by paths of unknown length. This is the
+            book's own primary criterion.</p>
+          </li>
+          <li>
+            <span class="axis-name">Who chooses the access path</span>
+            <p>Whether the <b>application</b> navigates the data step by step,
+            in imperative code, or the <b>database</b> does, given a
+            declarative statement of what is wanted. The book traces this
+            from 1970s access paths to CSS selectors.</p>
+          </li>
+          <li>
+            <span class="axis-name">Where structure is enforced</span>
+            <p><b>Schema-on-write</b>, where the database holds an explicit
+            schema and rejects data that does not fit, or
+            <b>schema-on-read</b>, where structure is implicit and the code
+            reading the data interprets it. At the far end there is no schema
+            at all, and any item may link to any other. The terms are the
+            book's.</p>
+          </li>
+        </ol>
+
+        <p>A fourth property, locality, comes up repeatedly in the book, but
+        it is not an axis here. It follows from the first axis for tree data
+        and can be bought separately by relational systems, as
+        <a href="#h-doc">the document section</a> shows.</p>
+
+        <h3 id="h-placed">Every model on every axis</h3>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>The chapter's models, placed (the placement is this page's)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Model and examples</th>
+                <th scope="col">Relationships natively</th>
+                <th scope="col">Who chooses the path</th>
+                <th scope="col">Structure enforced</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Hierarchical: IMS</th><td>Trees only. Many-to-many by duplication or hand-resolved references; no joins</td><td>Application, record by record</td><td>On write, as a fixed tree of record types (page's placement)</td></tr>
+              <tr><th scope="row">Network: CODASYL</th><td>Many-to-one and many-to-many: a record may have several parents</td><td>Application, by cursor along access paths</td><td>On write: the schema fixes which records nest in which</td></tr>
+              <tr><th scope="row">Relational: SQL</th><td>All three, by foreign keys joined at query time</td><td>Database: the query optimizer</td><td>On write</td></tr>
+              <tr><th scope="row">Document: MongoDB, RethinkDB, CouchDB, Espresso</th><td>Trees natively. Many-to-one and many-to-many by references, with weak joins</td><td>Mixed: the database within a query, the application for joins</td><td>On read</td></tr>
+              <tr><th scope="row">Relational with JSON or XML: PostgreSQL, MySQL, DB2</th><td>Trees inside a row, joins between rows</td><td>Database</td><td>On write for columns, on read inside the document</td></tr>
+              <tr><th scope="row">Property graph: Neo4j, Titan, InfiniteGraph</th><td>Anything to anything, by paths of any length</td><td>Database (Cypher); imperative Gremlin also exists</td><td>None: any vertex may link to any other</td></tr>
+              <tr><th scope="row">Triple-store: Datomic, AllegroGraph</th><td>As the property graph</td><td>Database (SPARQL)</td><td>None</td></tr>
+              <tr><th scope="row">Datalog: Datomic, Cascalog</th><td>As the triple-store, with rules that derive new relations recursively</td><td>Database, applying rules</td><td>None on facts (page's placement)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-hier">The hierarchical model and the network model</h3>
+
+        <p>In the 1970s the leading database for business data processing was IMS, IBM's Information Management System, built originally to keep track of stock for the Apollo space programme and first
+        sold in 1968, and the book notes it is still maintained, running on
+        IBM mainframes. Its <b>hierarchical model</b> stored everything as a tree, records inside records, remarkably like the JSON a
+        document database stores. It handled one-to-many relationships well
+        (first axis: trees). Many-to-many relationships were hard and there
+        were no joins, so developers chose between duplicating data and
+        resolving references from record to record by hand. Those are, the
+        book says, very much the problems developers now meet in document
+        databases. Queries were imperative: application code, usually COBOL,
+        iterated over records one at a time (second axis: the application).
+        The book does not say how IMS fixed its structure. Outside the book,
+        an IMS database is defined in advance as a hierarchy of segment
+        types, which is why this page places it on schema-on-write.</p>
+
+        <p>Two answers to the hierarchy's limits fought what the book calls
+        the "great debate" of the 1970s: the network model and the relational
+        model. The Conference on Data Systems Languages standardized the <b>network model</b>, so it is also called the CODASYL model. It
+        generalized the tree by letting a record have several parents. Every user living in the Greater Seattle Area could link to a single record for it, so many-to-one and many-to-many relationships could be expressed. The links were not foreign keys but
+        something like pointers stored on disk, and a record could be reached only by following links from a root, an <b>access
+        path</b>. A query moved a cursor along those chains. When a record
+        had several incoming links, the application had to keep track of
+        every route to it. Committee members themselves, the book notes,
+        likened it to navigating an n-dimensional data space; the source the
+        book cites is Charles Bachman's 1973 paper "The Programmer as
+        Navigator".</p>
+
+        <p>Hand-chosen access paths used the hardware of the 1970s, where
+        tape seeks were very slow, as efficiently as possible. The price was
+        inflexibility. Data you had no path to was hard to reach, and adding
+        a path meant rewriting a great deal of handwritten query code. A
+        footnote makes the difference from relational joins exact: in
+        CODASYL the "join" was in effect made when a record was inserted,
+        while relational foreign keys are joined when the query runs.</p>
+
+        <h3 id="h-rel">The relational model</h3>
+
+        <p>The relational answer was to put the data in the open. A table is
+        a collection of rows, and nothing more: no nested structures, no
+        paths to follow. Any rows can be read by any condition, a row can be
+        found by a key, and a row can be inserted into any table without
+        tending links to and from others. The access path still exists, but
+        the <b>query optimizer</b> chooses it automatically: the order in which parts of the query run, and the indexes they use. To query in
+        a new way, you declare a new index and existing queries use it
+        unchanged. The book calls optimizers "complicated beasts" that have
+        consumed years of research. Its point is that an optimizer is built
+        once and then serves every application. Hand-coding one query's
+        access path is easier than writing a general optimizer, but the
+        general solution wins in the long run. That moved the second axis
+        from the application to the database, and with it the cost of change
+        that had crippled CODASYL.</p>
+
+        <h3 id="h-doc">The document model</h3>
+
+        <p>The document model's case starts from a complaint about SQL. Most
+        applications are written in object-oriented languages, and
+        translating objects to tables, rows and columns needs an awkward
+        layer. This is the <b>impedance mismatch</b>, a term from electronics,
+        where a circuit transfers power best when output and input
+        impedances match. Object-relational mappers such as ActiveRecord and
+        Hibernate reduce the boilerplate but cannot hide the gap.</p>
+
+        <p>The book's example is a résumé, a LinkedIn profile, and the
+        sample is Bill Gates's. A user, with <code>user_id</code> 251, has
+        fields that appear once (first and last name, a summary), and lists
+        of any length: positions held, schools attended, contact details.
+        Those are one-to-many relationships. A normalized relational schema,
+        the usual form before SQL:1999, puts positions, education and contact
+        information in tables of their own with foreign keys back to the
+        user. Later SQL standards allowed structured types and XML inside a
+        row, and several databases support JSON. A third option is to
+        store the lists as a JSON or XML string in a text column that the
+        database cannot query. As one JSON document, the profile has two
+        positions: co-chair of the Bill &amp; Melinda Gates Foundation and
+        co-founder and chairman of Microsoft. It has two schools, Harvard
+        from 1973 to 1975 and Lakeside School in Seattle. It reads as one
+        tree. The document is self-contained and has better <b>locality</b>:
+        one query fetches the whole profile, where the relational version
+        needs several queries or a messy multi-way join. MongoDB, RethinkDB,
+        CouchDB and LinkedIn's Espresso support this model.</p>
+
+        <p>The tree breaks at the first shared fact. The sample profile
+        stores its region and industry as IDs, <code>us:91</code> and
+        <code>131</code>, not as the strings "Greater Seattle Area" and
+        "Philanthropy". The book gives five reasons. Standard lists keep
+        spelling and style consistent. They avoid ambiguity between cities of
+        the same name. A name stored once is easy to update when, say, a city
+        is renamed. Standard lists can be translated. And they support better
+        search, since a list can record that Seattle is in Washington, so a
+        search for philanthropists in Washington finds the profile. Storing
+        an ID rather than text is a question of duplication. The ID means
+        nothing to humans and so never needs to change, while the meaningful
+        text lives in one place. Removing duplication is the idea behind
+        <b>normalization</b>. But normalized references are many-to-one
+        relationships, which do not fit a tree. If the database cannot join,
+        the application must, with extra queries. And the book observes that
+        data tends to become more interconnected as features are added. Make
+        organizations and schools into entities with their own pages and
+        logos, or let one user write a recommendation shown with the
+        recommender's current photo. Now the résumé needs many-to-many
+        references, and references need joins.</p>
+
+        <p>The book's own comparison with the relational model is that, for
+        many-to-one and many-to-many relationships, the two are not
+        fundamentally different. A foreign key and a document reference are
+        both identifiers resolved at read time, by a join or a follow-up
+        query. Document databases went back to the hierarchy only in nesting
+        one-to-many children inside their parent, and they have not followed
+        CODASYL's path. At the time of writing, a footnote says, joins were
+        supported in RethinkDB, not in MongoDB, and in CouchDB only through
+        predeclared views.</p>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>MongoDB's lack of joins was already out of date when the book
+          appeared. MongoDB 3.2, released in late 2015, added
+          <code>$lookup</code>, a left outer join within its aggregation
+          pipeline. The chapter's argument does not depend on the detail: a
+          join emulated in application code is still slower and more complex
+          than one the database performs.</p>
+        </aside>
+
+        <p>Which model gives simpler application code? If data is tree-shaped
+        and the whole tree is usually loaded at once, the document model. The
+        relational alternative of <b>shredding</b> the tree into tables makes
+        cumbersome schemas. The document model's limits are that a nested item
+        cannot be referred to directly ("the second item in the list of
+        positions for user 251" is an access path again) and that joins are
+        weak. Weak joins do not matter for, say, an analytics application
+        recording events by time, which may never need many-to-many
+        relationships. They matter a great deal in an application that does.
+        There, denormalizing means the application must keep copies
+        consistent, and emulating joins means more code and slower queries.
+        The book's verdict is that no answer holds in general. Where data is densely interconnected, documents are awkward, relations serviceable, and graphs the most natural fit.</p>
+
+        <p>On the third axis, the book corrects a word. Document databases are
+        called schemaless, but code that reads the data assumes a structure,
+        so there is a schema. It is implicit and unenforced. The accurate
+        term is <b>schema-on-read</b>, against the <b>schema-on-write</b> of
+        relational databases, and the book likens the pair to dynamic and
+        static type checking, a debate with no right answer. The difference
+        shows when a format changes. Suppose full names are to be split into
+        first and last names. A document database simply starts writing the
+        new fields, and reading code fills in <code>first_name</code> from the
+        old <code>name</code> for documents written before the change, which
+        the book's sample dates to 8&nbsp;December 2013. A relational
+        database runs a migration, <code>ALTER TABLE</code> to add the column
+        and <code>UPDATE</code> to fill it. Schema changes have a reputation
+        for being slow and needing downtime, which the book says is mostly
+        undeserved. Most systems run <code>ALTER TABLE</code> in a few
+        milliseconds; MySQL is the notable exception, copying the whole table,
+        though tools exist to work around that. The <code>UPDATE</code> is slow
+        on any large table, and then a relational application can leave the new column empty and supply the value when reading, as a document database
+        would. Schema-on-read earns its keep with heterogeneous data: many
+        types of object not worth a table each, or a structure dictated by
+        outside systems that may change at any time. Where records should all
+        look alike, a schema documents and enforces that.</p>
+
+        <p>Locality has a cost too. A document is stored as one string, in
+        JSON, XML or a binary form such as MongoDB's BSON. Reading it whole
+        is fast, but the database usually loads the whole document even for
+        one field, and rewrites the whole document on update unless the
+        change keeps its encoded size. So the advice is to keep documents
+        small and avoid writes that grow them, and the book says these limits
+        significantly narrow where document databases are useful. Locality is
+        not the document model's monopoly either. Google's Spanner lets a
+        relational schema interleave a child table's rows inside the parent's.
+        Oracle does the same with multi-table index cluster tables, and
+        Bigtable's column families, used in Cassandra and HBase, serve the
+        same purpose.</p>
+
+        <h3 id="h-hybrid">Relational with documents inside</h3>
+
+        <p>The two models were converging as the book was written. Most
+        relational databases other than MySQL had supported XML since the
+        mid-2000s, with functions to modify, index and query inside a
+        document. JSON support of a similar level arrived in PostgreSQL 9.3,
+        MySQL 5.7 and IBM DB2 10.5. From the other side, RethinkDB offers
+        relational-style joins, and some MongoDB drivers resolve references
+        automatically, a client-side join that costs extra round trips. A
+        footnote adds that Codd's original paper allowed something close
+        to this. He called it nonsimple domains: a value in a row could
+        itself be a nested relation, an arbitrarily deep tree, more than
+        thirty years before JSON and XML reached SQL. The book welcomes the convergence. The
+        models complement each other, and it sees a hybrid of the two as the right direction for databases.</p>
+
+        <h3 id="h-declarative">Declarative against imperative</h3>
+
+        <p>The second axis gets its own treatment. SQL is <b>declarative</b>,
+        where IMS and CODASYL were imperative. The book's example is a list of
+        animals from which you want the sharks. Imperative code loops over
+        the list and appends each shark to a result in turn. Relational
+        algebra writes a selection, σ with the condition family = "Sharks",
+        and SQL follows the algebra closely:
+        <code>SELECT * FROM animals WHERE family = 'Sharks'</code>. A
+        declarative query states the pattern of the result and how it should
+        be transformed, not the steps. That is shorter, but the book's main
+        reasons go further. It hides the engine, so the database can improve
+        without queries changing. The imperative loop returns the animals in
+        some order, and the database cannot know whether the code depends on
+        that order, so it cannot safely move records to reclaim space. The
+        SQL query promises no order and leaves the database free. And
+        declarative queries parallelize. Processors now gain cores rather
+        than clock speed, and code that fixes an order of steps is hard to
+        spread across cores and machines.</p>
+
+        <p>The book's most vivid case is not a database. A web page about
+        sea creatures has a navigation list with the "Sharks" item marked by
+        the CSS class <code>selected</code>, and the title of the selected
+        page should have a blue background. In CSS that is one rule, the
+        selector <code>li.selected &gt; p</code>, and XSL with XPath does the
+        same. The imperative version walks the DOM in JavaScript, looping over
+        list items and checking their classes, and the book calls the code
+        awful. It is longer, and it is wrong in ways CSS cannot be. When the
+        user moves to another page, the blue stays until a reload, whereas
+        the browser removes a CSS rule the moment it stops applying. Faster
+        browser APIs also mean rewriting the code, where browser vendors can
+        speed up CSS without breaking anyone. Declarative styling beat
+        imperative styling in browsers, the book concludes, as declarative
+        queries beat imperative ones in databases.</p>
+
+        <p>Between the two sits <b>MapReduce</b>, popularized by Google for bulk
+        processing across many machines and offered in a limited form by
+        MongoDB and CouchDB for read-only queries. Chapter 10 treats it in
+        full. A query is two snippets of code that the framework calls. The
+        book's example is a marine biologist counting sharks seen per month.
+        In PostgreSQL that is one <code>GROUP BY</code> query, truncating each
+        observation's timestamp to its month. In MongoDB a filter selects the
+        sharks declaratively. A <code>map</code> function then emits a key of
+        year and month with the number of animals, and a <code>reduce</code>
+        function adds up each key's values. With the book's two
+        observations, three <i>Carcharodon carcharias</i> on 25&nbsp;December
+        1995 and four <i>Carcharias taurus</i> on 12&nbsp;December, map emits
+        <code>("1995-12", 3)</code> and <code>("1995-12", 4)</code>, and reduce
+        is called once, as <code>reduce("1995-12", [3, 4])</code>, returning
+        <span class="val">7</span>. This page ran a reimplementation and got
+        the same result. The functions must be <b>pure</b>: they use only their
+        input, make no further queries and have no side effects, which lets
+        the database run them anywhere, in any order, and again after a
+        failure. But two coordinated functions are harder to write than one
+        query and give an optimizer less to work with. So MongoDB 2.2 added
+        the declarative <b>aggregation pipeline</b>, roughly a subset of SQL in
+        JSON syntax. The book's comment is that such a system risks "accidentally reinventing SQL, albeit in disguise".</p>
+
+        <h3 id="h-graph">Property graphs, Cypher, and graphs in SQL</h3>
+
+        <p>When many-to-many relationships are common, a graph fits better.
+        A graph has <b>vertices</b> (also called nodes or entities) and
+        <b>edges</b> (relationships or arcs). Social graphs link people. The
+        web graph links pages, and PageRank ranks pages by it. Road and rail
+        networks link junctions, and navigation finds shortest paths through
+        them. Graphs need not be homogeneous. Facebook keeps a single graph
+        whose vertices are people, locations, events, check-ins and comments,
+        and whose edges record friendships, who checked in where, who
+        commented on what and who attended which event. The book's running
+        example could come from a social network or a genealogy. Lucy, born
+        in Idaho, and Alain, born in Beaune in France, are married and live
+        in London. Their places sit in chains of <code>WITHIN</code> edges:
+        Idaho in the United States in North America; London in England in
+        the United Kingdom in Europe; Beaune in the département of Côte-d'Or,
+        in the région of Bourgogne, in France, in Europe.</p>
+
+        <p>In the <b>property graph</b> model of Neo4j, Titan and
+        InfiniteGraph, a vertex has an ID, its incoming and outgoing edges,
+        and properties as key–value pairs. An edge has an ID, a tail vertex
+        where it starts, a head vertex where it ends, a label naming the
+        relationship, and properties. The book shows it fits in two
+        relational tables, one of vertices and one of edges, with indexes on
+        both ends of each edge so the graph can be walked either way. Three
+        properties follow. Any vertex can link to any other, with no schema
+        to forbid it. Paths can be followed forwards and backwards. And
+        labels let many kinds of fact share one clean graph. The example
+        shows what a fixed relational schema would struggle with: different
+        regional structures in different countries (France's départements and
+        régions, America's counties and states), a country within a country,
+        and varying granularity, since Lucy's home is a city but her
+        birthplace only a state. Adding food allergies would mean adding
+        allergen vertices and edges. The book calls graphs good for
+        evolvability.</p>
+
+        <p><b>Cypher</b>, Neo4j's declarative language, takes its name from a character in <i>The Matrix</i>. It writes edges with arrows. The query for people born in the United States and living in Europe matches a person with a <code>BORN_IN</code> edge to some place that
+        reaches the United States through zero or more <code>WITHIN</code>
+        edges (<code>:WITHIN*0..</code>, like <code>*</code> in a regular
+        expression), and a <code>LIVES_IN</code> edge to a place that reaches
+        Europe the same way. The optimizer may scan people and test each, or
+        start from the two named places and walk inward. The author of the
+        query need not say which.</p>
+
+        <p>The same query is possible in SQL, with difficulty, because a
+        relational query normally knows in advance how many joins it needs,
+        and here the chain of <code>WITHIN</code> edges has no fixed length.
+        Since SQL:1999, <b>recursive common table expressions</b>
+        (<code>WITH RECURSIVE</code>) express variable-length traversal, in
+        PostgreSQL, DB2, Oracle and SQL Server. The book's version builds the
+        set of places in the United States, then the set in Europe, by
+        repeatedly following incoming <code>within</code> edges. From those it
+        finds people born in the first set and people living in the second,
+        and joins the two. The query that takes four lines in Cypher takes 29
+        in SQL. The book's moral is not that SQL is bad but that models are
+        designed for different uses.</p>
+
+        <h3 id="h-triples">Triple-stores and SPARQL</h3>
+
+        <p>Datomic, AllegroGraph and others use the <b>triple-store</b> model, which is mostly the property graph in other words. Every fact is a
+        three-part statement: subject, predicate, object, as in (Jim, likes,
+        bananas). The subject is a vertex. The object is either a primitive
+        value, making the predicate a property, as in (lucy, age, 33), or
+        another vertex, making the predicate an edge, as in (lucy, marriedTo,
+        alain). The book writes its example in Turtle, a readable subset of
+        Notation3, where semicolons let several statements share a subject.
+        It then takes a detour through the <b>semantic web</b>, the idea that
+        websites should publish machine-readable data as well as pages so that
+        the web's data could be combined into a database of everything. The
+        book judges it overhyped in the early 2000s and not realized,
+        burdened by acronyms, complex standards and hubris, while still
+        producing good work. RDF, its data format, uses URIs for predicates,
+        so that one site's <code>within</code> cannot collide with
+        another's. The URI is only a namespace and need not resolve.</p>
+
+        <p><b>SPARQL</b>, pronounced "sparkle", queries RDF. It predates Cypher,
+        which borrowed its pattern matching from it, and the emigration query
+        is even shorter in SPARQL, as a path of <code>:bornIn /
+        :within*</code> to a place named "United States". Because RDF uses
+        predicates for properties and edges alike, one syntax matches
+        both.</p>
+
+        <p>Is a graph database CODASYL again? The book answers no, for four
+        reasons. CODASYL's schema fixed which record types could nest in
+        which, where a graph lets any vertex link to any other. CODASYL
+        reached a record only by an access path, where a graph can fetch any
+        vertex by ID or through an index. CODASYL kept children as ordered
+        sets that applications had to position records in, where a graph's
+        edges are unordered and sorting happens at query time. And CODASYL's
+        queries were imperative and easily broken by schema changes, where
+        graphs offer declarative languages, though imperative traversal
+        remains available. In this page's terms, graphs and CODASYL share the
+        first axis and differ on the other two.</p>
+
+        <h3 id="h-datalog">Datalog, run to a fixpoint</h3>
+
+        <p><b>Datalog</b> is older than SPARQL or Cypher, studied by
+        academics in the 1980s, and the book calls it the foundation the
+        later languages build on. Datomic uses it as its query language, and Cascalog runs it on Hadoop. It is a subset of Prolog. Facts
+        are written <code>predicate(subject, object)</code>, as in
+        <code>within(idaho, usa)</code>. Queries are built from
+        <b>rules</b> that define new predicates from facts and other rules,
+        recursively if need be. The book's three rules are these. Rule 1: a
+        place is within a name if it has that name. Rule 2: a place is within
+        a name if it is within somewhere that is within that name. Rule 3: a
+        person migrated from one name to another if they were born somewhere
+        within the first and live somewhere within the second. A rule
+        applies when all its right-hand conditions match, and then its
+        left-hand side is added as if it were a fact.</p>
+
+        <div class="case-walk">
+          <h4 id="h-fixpoint" data-label="Run on the book's figure">Applying the rules until nothing new appears</h4>
+          <p>The book derives that Idaho is in North America in three
+          steps. This page ran the rules bottom-up over the whole of the
+          book's Figure 2-5, with every place in it, until a round added
+          nothing. The run is the page's, on the book's data.</p>
+          <ol>
+            <li><strong>Round 1.</strong> Rule 1 fires once per named
+            vertex: <span class="val">13</span> facts, each place within
+            its own name.</li>
+            <li><strong>Round 2.</strong> Rule 2 adds every place one
+            <code>WITHIN</code> step from a name: <span class="val">+9</span>.
+            Idaho is now within the name "United States".</li>
+            <li><strong>Round 3.</strong> Two steps: <span class="val">+6</span>.
+            Idaho is within "North America", the book's conclusion. London is
+            within "United Kingdom".</li>
+            <li><strong>Round 4.</strong> Three steps: <span class="val">+3</span>.
+            London is within "Europe".</li>
+            <li><strong>Round 5.</strong> Four steps, the longest chain in the
+            figure: <span class="val">+1</span>, Beaune within "Europe". The
+            next round adds nothing. There are <span class="val">32</span>
+            derived facts in all.</li>
+            <li><strong>Rule 3.</strong> Asking who migrated from "United
+            States" to "Europe" returns <span class="val">Lucy</span>. Asking
+            who migrated from "France" to "United Kingdom" returns
+            <span class="val">Alain</span>.</li>
+          </ol>
+          <p>The number of rounds is set by the deepest hierarchy, not the
+          number of people. That is the variable-length join, handled by
+          repetition rather than written out.</p>
+        </div>
+
+        <p>The book admits Datalog takes a different kind of thinking, and is
+        less convenient for a one-off query. Its strength is that rules
+        compose and can be reused across queries, which helps when data is
+        complex. The chapter ends by naming what it left out. It does not
+        cover genome databases such as GenBank, which match one very long
+        string against many that are similar but not identical. Nor does it
+        cover particle physicists' custom systems for hundreds of petabytes
+        at the Large Hadron Collider. Full-text search, it says, is arguably
+        a data model too, and it returns in chapter 3 and Part III.</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Moving along the first axis toward many-to-many relationships is
+          paid for on the second. Once a record can be reached by more than
+          one route, someone must choose the route each time. CODASYL left
+          that to the programmer, and every new kind of question meant new
+          navigation code. Each model that handled interconnected data well
+          afterwards (relational, graph, Datalog) moved the choice into the
+          database. Hence the empty corner: <b>richly connected data,
+          navigated by the application, that is still easy to change</b>. It
+          is empty because hand-chosen paths turn every change in the data's
+          shape into code to rewrite. The book's four differences between
+          graph databases and CODASYL are, in these terms, the reasons graphs
+          stay out of that corner.</p>
+
+          <p>The third axis trades guarantees for change. Schema-on-write
+          buys documentation and enforcement, and pays in migrations.
+          Schema-on-read buys heterogeneous data and painless format changes,
+          and pays by making every reader handle every shape ever written.
+          The book's own example shows the axis is not fixed by the model:
+          a relational application that leaves a column null and fills it at
+          read time has moved itself along it. The first axis decides
+          locality, at a cost. Trees make whole-record reads fast and
+          small updates expensive, which is why the book advises small
+          documents.</p>
+
+          <p>What the axes show that the book's historical ordering hides is
+          that the contest is ending in convergence. Relational databases
+          added documents inside rows. Document databases added joins and a
+          declarative pipeline, and the book predicts the hybrid. The second
+          axis has only ever moved one way: no model that handles
+          interconnected data has gone back to application-chosen access
+          paths. The axes also place items the book never mentions. In this
+          page's placement, a spreadsheet holds anything-to-anything
+          references between cells. The engine chooses the evaluation order
+          from declarative formulas, and any cell may hold any type, so a
+          spreadsheet is a schemaless graph with a declarative engine.
+          A file system's directory tree sits with IMS on the first two
+          axes. It holds a tree, and the application navigates by path, but
+          nothing constrains what a file contains.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Historical and even-handed, with a wry eye for hype. The chapter
+        tells its subject as an old argument returning in new clothes, and
+        its section title asks whether document databases are repeating
+        history. It explains by building the same example in every model, so
+        the Bill Gates résumé, the shark count and Lucy and Alain recur from
+        language to language. It is not neutral about everything, though. The
+        imperative DOM code is "awful", MapReduce makes you coordinate two
+        functions where one query would do, and the semantic web is charged
+        with hubris. The epigraph is Wittgenstein's line about language
+        limiting a world.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The chapter establishes its mechanics by example, and they can be
+        checked: what each model expresses, what each query looks like, the
+        4 lines against 29. Its history leans on one source, Stonebraker and
+        Hellerstein's survey "What Goes Around Comes Around" (2005), for the
+        IMS–CODASYL–relational narrative. Its practical warning that
+        document databases make interconnected data painful rests mostly on
+        reasoning and on a practitioner's blog post. Its forecasts, polyglot
+        persistence and a relational–document hybrid, are opinions offered as
+        such.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's convergence forecast has largely come true on its own
+        terms, and has reached graphs as well. In 2023 the SQL standard gained
+        a part for property graph queries, SQL/PGQ (ISO/IEC 9075-16). In
+        April 2024 ISO published GQL (ISO/IEC 39075), a standalone graph
+        query language, which reports describe as rooted in Cypher. Both
+        answer the chapter's complaint that graph queries in SQL are clumsy.
+        MongoDB, for its part, deprecated its map-reduce in version 5.0 and
+        recommends the aggregation pipeline instead, which is where the book
+        saw it heading.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Three axes that recur. The kind of relationship decides the model.
+        Declarative queries leave the database free to optimize and
+        parallelize, a theme that returns with dataflow engines in chapter
+        10. Schema-on-read against schema-on-write sets up chapter 4's
+        question of how data survives changes in the code that reads it.
+        Keep also normalization as the removal of duplication, the
+        <a href="#h-doc">résumé</a> as the book's standing example of a tree
+        that sprouts references, and MapReduce's pure functions, which make
+        retries safe. Next, chapter 3 goes one layer down, to how a
+        storage engine lays these models out on disk.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="01-reliable-scalable-maintainable.html"><span class="dir">Previous</span><span class="lbl">Part 1 · Three words that mean something</span></a>
+      <a rel="next" href="03-storage-and-retrieval.html"><span class="dir">Next</span><span class="lbl">Part 3 · Storage and retrieval</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
