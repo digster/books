@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 4 · Address spaces — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 12–15 of Operating Systems: Three Easy Pieces: the address space, malloc and free and their common errors, and address translation by base and bounds, traced on the book's own example.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 4 of 22</span><span>mechanism</span><span>covers chapters 12–15</span><span>~21 min</span>
+      </p>
+
+      <h1 id="h-title">Address spaces: every address a program sees is a lie, told by two registers</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The processor is virtualized. Memory comes next, in the same
+        order: an abstraction (the address space), an interface
+        (<code>malloc</code> and <code>free</code>), and the first mechanism,
+        address translation by a base and a bounds register. Parts 5 and 6
+        then refine that mechanism. <em>Assumes Part 2</em>: limited direct
+        execution, the context switch and the process structure, all of
+        which this part extends.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue">Chapter 12: every address is virtual</a></li>
+            <li><a href="#h-space">Chapter 13: the address space</a></li>
+            <li><a href="#h-api">Chapter 14: malloc, free and how to misuse them</a></li>
+            <li><a href="#h-translation">Chapter 15: address translation</a></li>
+            <li><a href="#h-ratchet">The ratchet</a></li>
+            <li><a href="#h-figure">The shape of it</a></li>
+            <li><a href="#h-trace">The trace</a></li>
+            <li><a href="#h-os">What the hardware and the OS each owe</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue">Chapter 12: every address is virtual</h3>
+
+        <p>The Student asks if virtualization is finished, and the Professor
+        says no. There is a big monster in the closet, memory, which needs a
+        much more detailed picture of how hardware and OS cooperate. The plan
+        is to start simple, with base and bounds, and add complexity until
+        the book can describe a full modern virtual memory manager, with
+        translation buffers and multi-level page tables along the way. The
+        one thing to remember, the Professor says, is that every address a
+        user program generates is a <b>virtual address</b>. The OS, with
+        hardware help, turns each one into a real physical address. The
+        Student mutters it to himself like a mantra. Why go to the trouble?
+        For ease of use: a programmer gets a large, contiguous space and never
+        has to ask where a variable can fit. And for isolation and protection:
+        no errant program may read or overwrite another's memory. The Student
+        says that depends on whose program it is, and the Professor wonders
+        aloud whether he needs an ethics class.</p>
+
+        <h3 id="h-space">Chapter 13: the address space</h3>
+
+        <p>Chapter 13 opens with a joke: building systems was easy in the
+        early days because users did not expect much. Memory then held the
+        OS, a library really, starting at physical address 0, and one running
+        program starting at 64&nbsp;KB and owning the rest. Machines cost
+        hundreds of thousands or millions of dollars, so people began to
+        share them. First came <b>multiprogramming</b>, switching among several
+        ready processes, for instance when one did I/O. Then came <b>time
+        sharing</b>, because programmers were tired of long batch
+        debugging cycles and wanted the machine to answer them. That raised
+        the question of where each process's memory lives while it is not
+        running, which the ratchet below takes up.</p>
+
+        <p>What the OS offers in answer is the <b>address space</b>: the
+        running program's view of memory, holding all of its memory state.
+        For now the chapter assumes three parts. The <b>code</b> is static
+        and goes at the top. The <b>heap</b> holds what <code>malloc</code>
+        returns and grows as it is used. The <b>stack</b> holds the call chain,
+        local variables, parameters and return values. The example address
+        space is a tiny 16&nbsp;KB, because, a footnote says, the authors like
+        simple maths. Code fills the first kilobyte, the heap starts at 1&nbsp;KB
+        and grows towards higher addresses, and the stack starts at
+        16&nbsp;KB and grows down towards it. Putting the two growing regions at
+        opposite ends lets both grow, though the chapter warns that this
+        convention breaks once a process has several threads. None of this is
+        where the program really is. A program that loads from address 0 must
+        actually reach, say, physical address 320&nbsp;KB. That is the crux: how
+        to build a private, potentially large address space for many running
+        processes on top of one physical memory. Doing so is <b>virtualizing
+        memory</b>.</p>
+
+        <p>The goals come again, with a twist. <b>Transparency</b> means the
+        program should not be able to tell memory is virtualized. A footnote
+        notes that this is the opposite of transparency in the government
+        sense: here a transparent system is one you cannot see.
+        <b>Efficiency</b> is in time and in space, and it will require
+        hardware support. <b>Protection</b> means no load, store or
+        instruction fetch may touch another process's memory or the OS's,
+        which delivers <b>isolation</b>, each process in its own cocoon. A
+        tip on isolation adds that some systems wall off pieces of the OS from
+        each other too, and calls such <b>microkernels</b> potentially more
+        reliable than monolithic kernels. An aside makes the abstraction
+        visible. Any address a programmer can print is virtual. On a 64-bit Mac,
+        the book's little program reports its code at
+        <span class="val">0x1095afe50</span>, a heap block at
+        <span class="val">0x1096008c0</span> and a stack variable at
+        <span class="val">0x7fff691aea64</span>: code first, heap just after,
+        stack at the far end.</p>
+
+        <h3 id="h-api">Chapter 14: malloc, free and how to misuse them</h3>
+
+        <p>An interlude, "shorter and pointier" than most, the authors say. C programs
+        use two kinds of memory. <b>Stack</b> memory is managed implicitly by
+        the compiler, and so is called automatic. It is reclaimed when the
+        function returns, so nothing that must outlive the call may be kept
+        there. <b>Heap</b> memory is managed explicitly by the programmer,
+        which the chapter calls a heavy responsibility and the cause of many
+        bugs. A line like <code>int *x = malloc(sizeof(int))</code> does both:
+        the pointer lives on the stack, and the integer it points to on the
+        heap.</p>
+
+        <p><code>malloc</code> takes a size in bytes and returns a pointer or
+        <code>NULL</code>. Sizes should come from <code>sizeof</code>, which the
+        compiler evaluates, and that makes it an operator rather than a
+        function. A tip, "when in doubt, try it out", reports that the authors
+        tested their own claims about it. The traps are specific. Given a
+        pointer to ten heap integers, <code>sizeof</code> returns the size of
+        the pointer, 4 or 8, not the 40 bytes allocated, whereas for an array
+        declared as <code>int x[10]</code> it knows the answer is 40. A string
+        needs <code>strlen(s) + 1</code> bytes, for the terminating character.
+        <code>malloc</code> returns <code>void *</code>, and casting it only
+        reassures the reader. <code>free</code> takes the pointer and nothing
+        else, so the library must remember each block's size itself.</p>
+
+        <p>Then the errors the authors have seen year after year in their
+        course, all of which compile without a peep. <b>Forgetting to
+        allocate</b>: copying "hello" into an uninitialised pointer causes a
+        segmentation fault, which the book glosses in capitals as the
+        hardware angrily telling a foolish programmer they did something
+        wrong with memory. <b>Not allocating enough</b>, a <b>buffer
+        overflow</b>: <code>malloc(strlen(src))</code> is one byte short. It
+        often seems to work, may overwrite something unused, or may become a
+        security hole. Hence the tip that "it compiled" or "it ran" does not
+        mean "it is correct". <b>Forgetting to initialise</b> leads to an
+        uninitialised read of whatever was there. <b>Forgetting to free</b>
+        is a <b>memory leak</b>, fatal in long-running programs, and garbage
+        collection does not cure it, since memory that is still referenced is
+        never collected. <b>Freeing too soon</b> leaves a <b>dangling
+        pointer</b>. Freeing twice is a <b>double free</b>, which is undefined
+        and usually crashes. Freeing a pointer <code>malloc</code> never
+        returned is an <b>invalid free</b>. An aside explains why a short
+        program that never frees loses nothing. There are two levels of memory
+        management, the library's inside the process and the OS's over whole
+        processes, and the OS takes back every page when the process exits.
+        The OS itself, which never exits, has no such excuse. The chapter
+        recommends the tools purify and valgrind.</p>
+
+        <p>Last, what lies beneath. <code>malloc</code> and <code>free</code>
+        are library calls, not system calls. The library asks the OS for room
+        with <code>brk</code>, which moves the program's <b>break</b> (the
+        end of its heap), or with <code>sbrk</code>, which moves it by an
+        increment. The chapter warns programmers never to call either
+        themselves. The library can also use <code>mmap</code> to get an
+        anonymous region, backed by swap space rather than a file. And there
+        are <code>calloc</code>, which zeroes what it allocates, and
+        <code>realloc</code>, which makes a larger region, copies the old one
+        into it and returns the new pointer.</p>
+
+        <h3 id="h-translation">Chapter 15: address translation</h3>
+
+        <p>The mechanism mirrors Part 2. For the processor, limited direct
+        execution let programs run on the hardware and brought the OS in only
+        at key moments. For memory, the strategy is the same: efficiency from
+        hardware, control kept by the OS, plus a new demand,
+        <b>flexibility</b>, so that programs can use their address spaces
+        however they like. The technique is <b>hardware-based address
+        translation</b>. On every instruction fetch, load and store, the
+        hardware changes the virtual address the instruction gives into the
+        physical address where the data really is. The OS sets the hardware
+        up, tracks which memory is free and steps in when something goes
+        wrong. A tip names the general idea: <b>interposition</b>, putting
+        something on a well-defined interface to add a feature without the
+        client noticing. The first design is almost laughably simple, and
+        rests on three assumptions: each address space is contiguous in
+        physical memory, smaller than physical memory, and the same size as
+        every other.</p>
+
+        <p>The chapter's running example is one line of C, <code>x = x + 3</code>,
+        with <code>x</code> set to 3000. (A comment in the code thanks "Perry"
+        for the 3000.) Compiled for x86 it is three instructions at addresses
+        128, 132 and 135. A load (<code>movl</code>) copies the value at the
+        address in register <code>ebx</code> into <code>eax</code>; an
+        <code>addl</code> adds 3; a second <code>movl</code> stores the result
+        back. The code sits near the top of a 16&nbsp;KB address space and
+        <code>x</code> sits on the stack at 15&nbsp;KB. The process makes five
+        memory accesses: fetch at 128, load from 15&nbsp;KB, fetch at 132, fetch
+        at 135, store to 15&nbsp;KB. The <code>addl</code> touches no memory.
+        The process believes all of this happens between 0 and 16&nbsp;KB. The OS
+        wants to put it at 32&nbsp;KB.</p>
+
+        <h3 id="h-ratchet">The ratchet</h3>
+
+        <p>The book climbs to its first translation mechanism across two
+        chapters. Chapter 13 tells the history of sharing memory, and an
+        aside in chapter 15 describes relocation done in software. The turns
+        below follow that sequence in the book's order; joining the two into
+        one climb, and the layout, are this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">One program, all of memory</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The OS at physical address 0 and a single program from
+              64&nbsp;KB to the end. No illusion is needed, because there is one
+              program and it really is where it thinks it is.</dd>
+              <dt>What breaks</dt>
+              <dd>Time sharing. Several users want the machine at once,
+              interactively, and switching among their programs needs
+              somewhere to put each program's memory while another runs.</dd>
+              <dt>The fix</dt>
+              <dd>The crude one, which the chapter traces to the 1963
+              time-sharing paper cited in Part 2, whose system swapped a
+              program's memory out to a drum: run one process with all of
+              memory, then save <em>all</em> of physical memory to disk, load
+              the next process's, and run that.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Everything. Saving registers is fast; saving
+              all of memory to disk on every switch is, in the book's words,
+              brutally non-performant, and gets worse as memory grows.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Several programs in memory at once</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The fix for turn 1's cost: leave every process in memory and
+              switch between them in place. The chapter's picture has a
+              512&nbsp;KB memory with the OS from 0 to 64&nbsp;KB, process C
+              at 128–192&nbsp;KB, B at 192–256&nbsp;KB and A at
+              320–384&nbsp;KB, with the gaps free.</dd>
+              <dt>What breaks</dt>
+              <dd>Each program was written as if it started at 0, and now
+              none does. And with several programs side by side, any one of them
+              can read or write another's memory.</dd>
+              <dt>The fix</dt>
+              <dd><b>Static relocation</b>, from an aside in chapter 15. Before
+              a program runs, a piece of software called the <b>loader</b>
+              rewrites every address in it to match where it was put. Loaded at
+              3000, an instruction to load from address 1000 becomes a load from
+              4000.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Protection, which it does not provide at all,
+              since a program can still compute any address it likes; the
+              book says true protection probably needs hardware. And
+              mobility: once rewritten, an address space is hard to move.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Relocation done by hardware, on every reference</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Programs that can be placed anywhere, but not protected and
+              not easily moved.</dd>
+              <dt>What breaks</dt>
+              <dd>The two costs of turn 2.</dd>
+              <dt>The fix</dt>
+              <dd><b>Base and bounds</b>, also called <b>dynamic
+              relocation</b>, introduced on the first time-sharing machines of
+              the late 1950s. Each processor gets two registers. When a program
+              starts, the OS puts its physical starting address in the
+              <b>base</b> register and its size in the <b>bounds</b> (or
+              limit) register. From then on, every address the program
+              generates is checked against the bounds and then added to the
+              base: physical address = virtual address + base. An address at or
+              beyond the bounds, or a negative one, raises an exception, and the
+              process will likely be killed. Because translation happens at
+              run time, the OS can move a descheduled process by copying its
+              memory and changing its saved base, and the process never
+              knows. The part of the processor that does this is the <b>memory
+              management unit</b> (MMU). An aside notes that bounds can be held
+              as a size, checked before adding, or as the physical end of the
+              region, checked after; the two are equivalent.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">An addition and a comparison on every memory
+              reference, done by hardware, so nearly free in time. Two
+              registers per processor, saved and restored on every context
+              switch, with privileged instructions to set them. And memory.
+              The whole 16&nbsp;KB slot is reserved even though the space
+              between heap and stack is unused, which the book calls
+              <b>internal fragmentation</b>. That cost is the next part's
+              starting point.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 286" role="img" aria-labelledby="bb-title bb-desc">
+            <title id="bb-title">Base-and-bounds translation</title>
+            <desc id="bb-desc">On the left, the process's 16 KB virtual
+            address space, with code at 128 and x at 15 KB. In the middle, the
+            MMU checks the address against bounds 16 KB and adds base 32 KB. On
+            the right, 64 KB of physical memory with the OS from 0 to 16 KB, free
+            space from 16 to 32 KB, the process from 32 to 48 KB, and free space
+            from 48 to 64 KB. Virtual 15 KB becomes physical 47 KB.</desc>
+            <defs>
+              <marker id="bb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-label">Virtual</text>
+            <text x="0" y="30" class="fig-sub">what the process sees</text>
+            <rect x="0" y="40" width="110" height="34" class="fig-box"/>
+            <text x="6" y="56" class="fig-sub">code</text>
+            <text x="6" y="69" class="fig-val">128 movl</text>
+            <rect x="0" y="74" width="110" height="22" class="fig-box"/>
+            <text x="6" y="89" class="fig-sub">heap</text>
+            <rect x="0" y="96" width="110" height="102" class="fig-box"/>
+            <text x="55" y="152" class="fig-sub" text-anchor="middle">(free)</text>
+            <rect x="0" y="198" width="110" height="40" class="fig-box-hi"/>
+            <text x="6" y="214" class="fig-sub">stack</text>
+            <text x="6" y="231" class="fig-val">15 KB: 3000</text>
+            <text x="0" y="254" class="fig-sub">0 at top, 16 KB at bottom</text>
+
+            <rect x="140" y="112" width="120" height="64" rx="4" class="fig-box"/>
+            <text x="200" y="130" class="fig-label" text-anchor="middle">MMU</text>
+            <text x="200" y="148" class="fig-val" text-anchor="middle">check &lt; 16 KB</text>
+            <text x="200" y="166" class="fig-val" text-anchor="middle">add 32 KB</text>
+            <path d="M 110 218 C 125 218, 125 160, 136 156" class="fig-flow" marker-end="url(#bb-ah)"/>
+            <text x="200" y="196" class="fig-sub" text-anchor="middle">15 KB → 47 KB</text>
+            <text x="200" y="212" class="fig-sub" text-anchor="middle">16 KB or more → fault</text>
+
+            <text x="300" y="14" class="fig-label">Physical</text>
+            <text x="300" y="30" class="fig-sub">64 KB of memory</text>
+            <rect x="300" y="40" width="120" height="48" class="fig-box"/>
+            <text x="306" y="68" class="fig-sub">OS · 0–16 KB</text>
+            <rect x="300" y="88" width="120" height="48" class="fig-box"/>
+            <text x="306" y="116" class="fig-sub">free · 16–32 KB</text>
+            <rect x="300" y="136" width="120" height="48" class="fig-box-hi"/>
+            <text x="306" y="156" class="fig-sub">process · 32–48 KB</text>
+            <text x="306" y="176" class="fig-val">47 KB: 3000</text>
+            <rect x="300" y="184" width="120" height="48" class="fig-box"/>
+            <text x="306" y="212" class="fig-sub">free · 48–64 KB</text>
+            <path d="M 260 150 C 278 150, 282 170, 296 172" class="fig-flow" marker-end="url(#bb-ah)"/>
+            <text x="0" y="276" class="fig-sub">bounds (16 KB) = how big it is · base (32 KB) = where it starts</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Base and bounds, drawn for this page on
+          the book's example: a 16&nbsp;KB address space relocated to physical
+          32&nbsp;KB in a 64&nbsp;KB memory. The MMU checks each virtual address
+          against the bounds and adds the base. The unused middle of the
+          address space still occupies its physical slot, which is the internal
+          fragmentation the next part attacks.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">x = x + 3, through base and bounds</h3>
+
+          <p>The values are the book's own: base 32&nbsp;KB (32,768), bounds
+          16&nbsp;KB (16,384), <code>x</code> at virtual 15&nbsp;KB (15,360)
+          holding 3000. The second process's translations are the book's
+          table. The page lays them out as one run, and every result was
+          recomputed in a few lines of Python.</p>
+
+          <ol>
+            <li><b>The OS starts the process.</b> In kernel mode it finds a free
+            16&nbsp;KB slot on its free list, at 32&nbsp;KB. It sets the base
+            register to <span class="val">32768</span> and the bounds to
+            <span class="val">16384</span>, both privileged instructions, and
+            returns from trap into the process.</li>
+            <li><b>Fetch at virtual 128.</b> 128 is below 16,384, so it is legal;
+            128 + 32,768 = <span class="val">32896</span>. The <code>movl</code>
+            is fetched from physical 32,896.</li>
+            <li><b>Execute: load from virtual 15,360.</b> Legal;
+            15,360 + 32,768 = <span class="val">48128</span>, which is
+            47&nbsp;KB. <code>eax</code> becomes 3000.</li>
+            <li><b>Fetch at virtual 132</b> → physical 32,900. The
+            <code>addl</code> runs entirely in the processor:
+            <code>eax</code> = <span class="val">3003</span>, and no data address
+            is translated.</li>
+            <li><b>Fetch at virtual 135</b> → physical 32,903. <b>Execute: store
+            to virtual 15,360</b> → physical 48,128 again, which now holds
+            <span class="val">3003</span>. Five translations, no OS
+            involvement at any step.</li>
+            <li><b>A timer interrupt and a switch.</b> The OS saves this
+            process's base and bounds in its process structure along with its
+            registers, and loads those of a second process, whose 4&nbsp;KB
+            address space sits at 16&nbsp;KB: base
+            <span class="val">16384</span>, bounds <span class="val">4096</span>.</li>
+            <li><b>The second process's references.</b> Virtual 0 →
+            <span class="val">16384</span> (16&nbsp;KB); virtual 1&nbsp;KB →
+            <span class="val">17408</span> (17&nbsp;KB); virtual 3000 →
+            <span class="val">19384</span>.</li>
+            <li><b>Virtual 4400.</b> 4,400 is not below the bounds of 4,096. The
+            hardware raises an out-of-bounds exception, moves to kernel mode and
+            jumps to the handler the OS installed at boot. The OS kills the
+            process, frees its slot onto the free list and removes it from the
+            process table. "Bye bye, misbehaving process," the chapter
+            says.</li>
+          </ol>
+
+          <p>The variation the mechanism makes cheap: while the first process
+          is descheduled, the OS copies its 16&nbsp;KB to the free slot at
+          48&nbsp;KB and sets its saved base to 49,152. When it next runs,
+          <code>x</code> is at physical 64,512 (63&nbsp;KB), and the process's
+          own addresses have not changed at all.</p>
+        </div>
+
+<pre><code class="language-python"><span class="c"># What the MMU does on every fetch, load and store under base and bounds.</span>
+<span class="k">def</span> translate(vaddr, base, bounds):
+<span class="hl">    <span class="k">if</span> vaddr &lt; <span class="n">0</span> <span class="k">or</span> vaddr &gt;= bounds:      <span class="c"># protection: the comparison</span></span>
+        <span class="k">raise</span> MemoryError(<span class="s">"out of bounds"</span>)   <span class="c"># the hardware traps to the OS</span>
+    <span class="k">return</span> vaddr + base                    <span class="c"># relocation: the addition</span>
+</code></pre>
+
+        <h3 id="h-os">What the hardware and the OS each owe</h3>
+
+        <p>The chapter tabulates both sides. The <b>hardware</b> must provide
+        a privileged mode, a mode bit in a processor status word, flipped on
+        traps and interrupts. It must provide base and bounds registers on
+        each processor, circuitry to translate and check every address,
+        privileged instructions to set the registers, privileged instructions
+        to register exception handlers, and the ability to raise an exception
+        on an out-of-bounds access or an attempt to touch a privileged
+        register from user mode. A user program that could change its own
+        base register could wreak havoc. A footnote asks whether anything but
+        havoc can be wreaked. The <b>OS</b> owes four things. It finds memory
+        for a new process, which under the chapter's assumptions means viewing
+        memory as an array of equal slots and keeping a <b>free list</b>
+        (here: 16–32&nbsp;KB and 48–64&nbsp;KB). It reclaims memory when a
+        process ends. It saves and restores base and bounds at every context
+        switch, in the process structure. And it installs the exception
+        handlers at boot. The chapter's timelines extend Part 2's: at boot the
+        OS now also initialises the process table and the free list, and
+        registers handlers for illegal memory accesses and illegal
+        instructions alongside the system-call and timer handlers. At run
+        time, the process's memory traffic is translated by hardware with no
+        OS involvement at all. As with the processor, the OS sets the
+        machine up and steps in only when something goes wrong.</p>
+
+        <p>The summary praises the mechanism and names its flaw. It is
+        efficient, since the hardware only adds and compares, and it protects,
+        since without protection a process could overwrite the trap table and
+        take over the machine. But the space between heap and stack is
+        wasted, and every address space must fit a fixed-size slot. A
+        footnote considers a fixed-size stack placed below the code, with the
+        heap growing beneath it. That would avoid the waste, but it limits
+        recursion and deep call chains, and the authors would rather not.
+        The next attempt, segmentation, is a slight generalisation of base and
+        bounds.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What base and bounds costs, and when it is worth paying</caption>
+            <thead>
+              <tr><th scope="col">Cost</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">A compare and an add on every reference</th><td class="currency">hardware; negligible latency</td><td>Always: it is what makes translation fast enough to do on every access</td></tr>
+              <tr><th scope="row">Two registers per processor, saved and restored on each switch</th><td class="currency">switch time, a few bytes per process</td><td>Always</td></tr>
+              <tr><th scope="row">The whole address space reserved, used or not</th><td class="currency">memory (internal fragmentation)</td><td>Only while address spaces are small and similar in size</td></tr>
+              <tr><th scope="row">One contiguous region per process</th><td class="currency">flexibility; placement</td><td>Only under the chapter's assumptions; Part 5 relaxes them</td></tr>
+              <tr><th scope="row">Static relocation instead</th><td class="currency">no protection; cannot move</td><td>Never, once hardware support exists</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The bargain is the same as limited direct execution's, and it is
+        why the chapter calls itself an extension of it. The hardware does
+        the work on the common path, every memory reference; the OS pays only
+        at creation, at each switch and when something goes wrong.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>These chapters lean on the reader's experience as a C programmer.
+        The API chapter is written in the voice of someone who has graded
+        thousands of student programs: weary, funny and specific about the
+        bugs. Its capitals for the segmentation fault and its tip against
+        blaming the compiler, the OS, the hardware or the professor are
+        typical. The mechanism chapter keeps its promise of simplicity, with
+        an x86 listing, round kilobyte numbers and timelines in columns, and
+        it is self-mocking about it: these first attempts are "almost
+        laughably" simple, and soon the OS will be laughing at you.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Base and bounds is established completely. Every translation can be
+        recomputed, and the hardware and OS duties are tabulated. The
+        history in chapter 13 is asserted in outline, with citations but no
+        numbers beyond the price of machines, and the claim that whole-memory
+        swapping was too slow is argued only by its obviousness. The API
+        chapter's catalogue of errors rests on the authors' teaching
+        experience, and it is persuasive because each error is a two-line
+        program that compiles cleanly. Its claim that buffer overflows cause
+        many security holes is supported by a single citation.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Under <code>malloc</code> today.</b> The chapter describes the
+        library growing the heap with <code>brk</code> and mentions
+        <code>mmap</code> as an alternative. On Linux the GNU C library uses
+        both. Its manual page says requests above a threshold, which starts at
+        128&nbsp;KiB and adjusts itself as the program frees large blocks,
+        get their own <code>mmap</code> region, and smaller ones come from the
+        heap.</p>
+        <p><b>The tools have moved on.</b> Beyond the purify and valgrind the
+        chapter recommends, compilers now build the checking into the program.
+        AddressSanitizer, described by Serebryany and colleagues at Google in
+        2012, catches overflows, use-after-free and double frees as they
+        happen. Its paper reported an average slowdown of 73% and 3.4 times
+        the memory, small enough to leave on during testing. Clang's
+        documentation now gives a typical slowdown of about two times.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Every address a program uses is virtual; the hardware translates
+        it on every access, and the OS sets up the translation. The address
+        space is code, a heap growing one way and a stack growing the other.
+        Base and bounds translates by adding the base after checking the
+        bounds, saves both registers in the process structure at every switch,
+        and keeps a free list of equal slots. It wastes the unused middle of
+        every address space and needs each one to be contiguous. Part 5
+        replaces the single base and bounds pair with one per segment, and
+        then has to manage free space of every size.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="03-scheduling.html"><span class="dir">Previous</span><span class="lbl">Part 3 · Scheduling</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

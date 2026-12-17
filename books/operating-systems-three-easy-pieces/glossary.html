@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~11 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~13 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -68,11 +68,33 @@
           See <a
           href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-base-bounds">Base and bounds (dynamic relocation)</dt>
+          <dd>Two registers per processor: the hardware checks each
+          virtual address against the bounds and adds the base to
+          get the physical address. Set by privileged
+          instructions, saved and restored at every switch. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
           <dt id="g-batch">Batch processing</dt>
           <dd>The earliest mode of use: jobs set up and run one after
           another by a human operator, with nobody at the machine.
           See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-brk"><code>brk</code>, <code>sbrk</code>, <code>mmap</code></dt>
+          <dd>The system calls the allocation library uses to get
+          memory from the OS: moving the break (the end of the
+          heap), or mapping an anonymous region backed by swap
+          space. Programmers should not call <code>brk</code> or
+          <code>sbrk</code> themselves. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-buffer-overflow">Buffer overflow</dt>
+          <dd>Writing past the end of an allocated block, as when
+          <code>malloc(strlen(s))</code> forgets the terminating
+          byte. Often silent, sometimes a crash, sometimes a
+          security hole. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
 
           <dt id="g-affinity">Cache affinity</dt>
           <dd>The advantage of running a process on the processor
@@ -128,6 +150,12 @@
           See <a
           href="01-three-easy-pieces.html#h-preface">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-dangling">Dangling pointer, double free, invalid free</dt>
+          <dd>Using memory after freeing it; freeing it twice; freeing
+          a pointer <code>malloc</code> never returned. All
+          undefined, all common. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
           <dt id="g-exec"><code>exec</code></dt>
           <dd>The Unix call that replaces the calling process's
           program with another: new code and static data, fresh
@@ -149,12 +177,37 @@
           zero. See <a
           href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-free-list">Free list</dt>
+          <dd>The OS's record of which parts of physical memory are
+          unused. Under base and bounds, a list of free
+          equal-sized slots. See <a
+          href="04-address-spaces.html#h-os">Part&nbsp;4</a>.</dd>
+
           <dt id="g-gaming">Gaming the scheduler</dt>
           <dd>Doing something sneaky, such as an I/O just before the
           allotment runs out, to get more than a fair share.
           Closed in MLFQ by accounting for the whole allotment.
           See <a
           href="03-scheduling.html#h-trace">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-heap-stack">Heap and stack</dt>
+          <dd>The two growing regions of an address space: the heap
+          for memory the programmer allocates and frees
+          explicitly, the stack for the call chain and local
+          variables, managed automatically by the compiler. See <a
+          href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-internal-frag">Internal fragmentation</dt>
+          <dd>Space wasted inside an allocated unit, such as the
+          unused middle of an address space given a fixed-size
+          slot. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-interposition">Interposition</dt>
+          <dd>Inserting something on a well-defined interface to add a
+          feature without the client noticing, as the MMU does on
+          every memory reference. See <a
+          href="04-address-spaces.html#h-translation">Part&nbsp;4</a>.</dd>
 
           <dt id="g-isolation">Isolation</dt>
           <dd>Keeping processes from affecting one another or the OS.
@@ -203,6 +256,19 @@
           which to do, such as which program runs next. The book
           keeps them apart throughout. See <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-leak">Memory leak</dt>
+          <dd>Memory never freed. Harmless in a short program, whose
+          pages the OS reclaims at exit; fatal in a long-running
+          one, and not cured by garbage collection if references
+          remain. See <a
+          href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-mmu">Memory management unit (MMU)</dt>
+          <dd>The part of the processor that translates addresses;
+          under base and bounds, just the two registers and an
+          adder and comparator. See <a
+          href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
 
           <dt id="g-migration">Migration and work stealing</dt>
           <dd>Moving jobs between per-processor queues to fix load
@@ -306,6 +372,12 @@
           <code>signal</code>. See <a
           href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-static-reloc">Static relocation</dt>
+          <dd>Rewriting a program's addresses in software, by the
+          loader, before it runs. It gives no protection and makes
+          moving the program hard. See <a
+          href="04-address-spaces.html#h-turn-2">Part&nbsp;4</a>.</dd>
+
           <dt id="g-stride">Stride scheduling</dt>
           <dd>Deterministic proportional share: each job's stride is a
           large number over its tickets, and the job with the
@@ -339,6 +411,12 @@
           control without the process's cooperation. See <a
           href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-transparency">Transparency</dt>
+          <dd>In the book's sense, the property of an illusion the
+          program cannot see: it should not be able to tell its
+          memory is virtualized. See <a
+          href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
+
           <dt id="g-trap-table">Trap table and system-call number</dt>
           <dd>The table of handler addresses the OS gives the hardware
           at boot, by a privileged instruction; and the number a
@@ -357,6 +435,12 @@
           <dd>Completion time minus arrival time; the first scheduling
           metric. See <a
           href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-virtual-address">Virtual and physical address</dt>
+          <dd>The address a program uses, and the one the hardware
+          sends to memory after translation. Every address a user
+          program can see or print is virtual. See <a
+          href="04-address-spaces.html#h-dialogue">Part&nbsp;4</a>.</dd>
 
           <dt id="g-vruntime">Virtual runtime (vruntime)</dt>
           <dd>CFS's per-process count of run time, scaled by 1,024
