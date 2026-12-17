@@ -370,3 +370,50 @@ fine.
 
 **Rule:** keep a supplied book in `sources/` as the archive itself plus
 plain-text extracts. Unpack its HTML outside the repository.
+
+## Converting the book to text can silently drop prose
+
+A home-made EPUB-to-text converter unescaped `&lt;` inside `<pre>` blocks
+before stripping tags. Every literal `<` in code (`a < b`, Cypher's `<-`)
+then swallowed everything up to the next real tag's `>`, which was often
+the start of the next paragraph or two. Chapter 8's lease loop and the
+paragraph explaining it vanished; a diff of old against fixed extracts
+found one lost sentence of prose in chapter 3 as well, which a published
+part had missed.
+
+**Rule:** strip tags first and unescape entities last, everywhere,
+including in code. After writing any converter, diff its output word count
+against the source's, and grep the extract for each code sample's closing
+text.
+
+## Fluent retelling can still track the author's sentences
+
+Writing a part from the model, with the book closed, still produced up to
+65 runs of seven or more words shared with the chapter, and paragraphs that
+followed the book's paragraph order one for one. The long survey chapters
+(lists of systems, causes, examples) were the worst, because a list
+retold in its original order invites the original wording. A scan of
+shared 7-word runs, and a per-paragraph count of shared 5-word runs, found
+them quickly; reordering lists and rewriting from the model brought each
+part down to quotations, product names and section titles.
+
+**Rule:** before committing a part written from the text, scan it against
+the chapter for runs of seven or more shared words. Every run should be a
+quotation in quotation marks, a name or a term of art. Anything in
+quotation marks that the scan does not find in the book is either another
+source's words, attributed, or the page's own, and then the quotation marks
+go.
+
+## A long book's parts drift in length
+
+Parts written in one session came in between 2,451 and 10,478 words. The
+first part on the short serializability section failed the 85% `read`
+share at 84.5%: its readthrough was too thin, and the cure was adding the
+chapter's own summary and two passages it had skipped, not trimming the
+other sections. The longest part, on the chapter about distributed-system
+faults, was 64% of its chapter's length and needed its tracking rewritten
+(previous entry), not cutting.
+
+**Rule:** measure every part against its chapter's word count as well as
+the floor. A part far below the median ratio has probably skipped
+material; one far above it has probably paraphrased.
