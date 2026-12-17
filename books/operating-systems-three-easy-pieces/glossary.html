@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~17 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~20 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -74,6 +74,12 @@
           See <a
           href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-amat">Average memory access time (AMAT)</dt>
+          <dd>T<sub>M</sub> + P<sub>miss</sub> × T<sub>D</sub>: memory
+          cost plus disk cost times the miss rate. With a
+          10&nbsp;ms disk, even a 0.1% miss rate dominates. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
           <dt id="g-base-bounds">Base and bounds (dynamic relocation)</dt>
           <dd>Two registers per processor: the hardware checks each
           virtual address against the bounds and adds the base to
@@ -86,6 +92,13 @@
           another by a human operator, with nobody at the machine.
           See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-belady-anomaly">Belady's anomaly and the stack property</dt>
+          <dd>Under FIFO, a bigger memory can miss more: the stream 1
+          2 3 4 1 2 5 1 2 3 4 5 gives 9 misses with three frames
+          and 10 with four. Policies with the stack property, such
+          as LRU, cannot do this. See <a
+          href="07-beyond-physical-memory.html#h-trace">Part&nbsp;7</a>.</dd>
 
           <dt id="g-fit">Best, worst, first and next fit</dt>
           <dd>Free-list policies: the smallest chunk that fits, the
@@ -128,6 +141,13 @@
           snooping. See <a
           href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-clock">Clock algorithm and use bit</dt>
+          <dd>Corbató's approximation of LRU: pages in a circle, a
+          hand that clears set use bits and evicts the first page
+          whose bit is 0. Hardware sets the bit on every access;
+          only the OS clears it. See <a
+          href="07-beyond-physical-memory.html#h-clock">Part&nbsp;7</a>.</dd>
+
           <dt id="g-compaction">Compaction</dt>
           <dd>Copying allocated pieces together to make one large free
           region. Possible for an OS moving segments, expensive,
@@ -142,6 +162,12 @@
           <code>sched_latency</code>, weighted by nice value, kept
           in a red-black tree. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-three-cs">Compulsory, capacity and conflict misses</dt>
+          <dd>The architects' three Cs: a first touch, an eviction
+          forced by size, and a placement restriction, which a
+          fully associative page cache never has. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
 
           <dt id="g-concurrency">Concurrency</dt>
           <dd>The second piece: the problems that arise when many
@@ -181,6 +207,18 @@
           a pointer <code>malloc</code> never returned. All
           undefined, all common. See <a
           href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-demand-paging">Demand paging and prefetching</dt>
+          <dd>Loading a page when it is first touched, or ahead of
+          time when the guess is good (code page P + 1 with P).
+          Denning's page-selection policy. See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-dirty">Dirty (modified) bit</dt>
+          <dd>Set when a page is written. A dirty page must be written
+          back before its frame is reused, so policies prefer
+          clean victims. See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
 
           <dt id="g-exec"><code>exec</code></dt>
           <dd>The Unix call that replaces the calling process's
@@ -242,6 +280,12 @@
           variables, managed automatically by the compiler. See <a
           href="04-address-spaces.html#h-space">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-watermarks">High and low watermarks; swap daemon</dt>
+          <dd>Thresholds of free memory: below the low one, a
+          background thread (the swap or page daemon) evicts until
+          the high one is reached, clustering its writes. See <a
+          href="07-beyond-physical-memory.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
           <dt id="g-internal-frag">Internal fragmentation</dt>
           <dd>Space wasted inside an allocated unit, such as the
           unused middle of an address space given a fixed-size
@@ -293,6 +337,13 @@
           tickets, and the holder of the winning ticket runs.
           Right in the long run, not in any short stretch. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-lru">LRU and LFU</dt>
+          <dd>Evict the least recently, or least frequently, used
+          page: history standing in for the future, on the
+          principle of locality. Exact LRU is too costly to run on
+          memory. See <a
+          href="07-beyond-physical-memory.html#h-workloads">Part&nbsp;7</a>.</dd>
 
           <dt id="g-machine-state">Machine state</dt>
           <dd>What a program can read or change while running: its
@@ -352,11 +403,24 @@
           a weight. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-optimal">Optimal replacement (Belady's MIN)</dt>
+          <dd>Evict the page used furthest in the future. Unbuildable,
+          but the yardstick for every real policy. See <a
+          href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
           <dt id="g-page">Page and page frame</dt>
           <dd>A fixed-size unit of virtual memory, and the same-sized
           slot of physical memory that holds one. Any page can go
           in any frame. See <a
           href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-page-fault">Page fault</dt>
+          <dd>An access to a valid page that is not in memory, served
+          by the OS's page-fault handler: find or free a frame,
+          read the page from swap while the process blocks, update
+          the PTE, retry. Better called a page miss, the book
+          says. See <a
+          href="07-beyond-physical-memory.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
           <dt id="g-page-table">Page table</dt>
           <dd>The per-process structure mapping virtual page numbers
@@ -382,6 +446,12 @@
           and context switch make possible. Virtually all modern
           schedulers preempt. See <a
           href="03-scheduling.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-present-bit">Present bit</dt>
+          <dd>The PTE bit saying whether a valid page is in memory or
+          on disk. When it is 0, an access raises a page fault.
+          See <a
+          href="07-beyond-physical-memory.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
           <dt id="g-boost">Priority boost</dt>
           <dd>MLFQ's Rule 5: every period <i>S</i>, move all jobs to
@@ -504,6 +574,12 @@
           being root rarely. See <a
           href="02-the-process.html#h-code">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-swap">Swap space</dt>
+          <dd>A region of disk, read and written in page-sized units,
+          where pages that are not in memory are kept. Its size
+          caps how many pages a system can use. See <a
+          href="07-beyond-physical-memory.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
           <dt id="g-system-call">System call</dt>
           <dd>The controlled way a program asks the OS for something.
           A trap instruction jumps to a handler the OS registered
@@ -517,6 +593,13 @@
           recently, and to use what is near what they just used.
           What every cache, including the TLB, depends on. See <a
           href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-thrashing">Thrashing and working set</dt>
+          <dd>Constant paging when the pages processes are actively
+          using exceed memory. Answered by admission control (run
+          fewer processes) or, in Linux, an out-of-memory killer.
+          See <a
+          href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
 
           <dt id="g-time-sharing">Time sharing and space sharing</dt>
           <dd>Sharing a resource by turns (the processor) or by

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 7 · Beyond physical memory — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 21–22 of Operating Systems: Three Easy Pieces: swap space, the present bit and the page fault, watermarks and the swap daemon; then replacement policy — AMAT, Belady's optimal, FIFO, random, LRU, the clock, dirty pages, thrashing — with the book's reference stream run under each policy.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 7 of 22</span><span>mechanism</span><span>covers chapters 21–22</span><span>~19 min</span>
+      </p>
+
+      <h1 id="h-title">Beyond physical memory: the page fault, and which page to throw out</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Until now every page of every address space was assumed to be in
+        memory. This part drops that assumption. Chapter 21 is the mechanism:
+        pages that live on disk, the present bit, and what the OS does when a
+        program touches one. Chapter 22 is the policy: when memory is full,
+        which page goes. <em>Assumes Part 6</em>: page tables, PTE bits and the
+        TLB.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-mech">Chapter 21: the ratchet to a page fault</a></li>
+            <li><a href="#h-figure">The fault path</a></li>
+            <li><a href="#h-policy">Chapter 22: the cost of a miss, and the best possible policy</a></li>
+            <li><a href="#h-trace">The trace: one stream, four policies</a></li>
+            <li><a href="#h-workloads">Three workloads, and implementing LRU</a></li>
+            <li><a href="#h-other">Dirty pages, other policies, thrashing</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-mech">Chapter 21: the ratchet to a page fault</h3>
+
+        <p>Why should a program get an address space bigger than memory?
+        Convenience, the chapter says: you write the program naturally and
+        allocate what you need. The alternative it remembers is
+        <b>overlays</b>, in which programmers moved pieces of code and data in
+        and out of memory by hand before calling or touching them, which
+        the book sums up as "yuck". Multiprogramming nearly demanded more,
+        since early machines could not hold every page of every process at
+        once. Its crux: how can the OS use a larger, slower device to give the
+        illusion of a large virtual address space, transparently? The
+        mechanism comes in turns, in the book's order. The layout is this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">A level below memory</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Every valid page of every process resident in physical
+              memory.</dd>
+              <dt>What breaks</dt>
+              <dd>Large address spaces, and many processes at once, whose pages
+              together exceed memory.</dd>
+              <dt>The fix</dt>
+              <dd><b>Swap space</b>: a region of disk, read and written in
+              page-sized units, to which pages are swapped out and from which
+              they are swapped in. Its size caps how many pages the system can
+              have in use. The book's picture has four frames of memory and
+              eight blocks of swap. Three processes each have some pages in
+              memory and the rest on disk. A fourth has every page on disk, so
+              it is clearly not running, and one swap block is free. Swap is
+              not the only backing store: a program's code pages can simply be
+              dropped from memory and read again from its binary in the file
+              system. An aside notes that the slower device could be a
+              flash-based drive instead of a disk.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">The OS must remember where on disk each page
+              is, and the hardware must be able to tell that a page is not in
+              memory.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">The present bit, and the page fault</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A TLB miss that finds a valid PTE and installs it.</dd>
+              <dt>What breaks</dt>
+              <dd>The page may be valid but on disk.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>present bit</b> in each PTE. If it is 0, touching the
+              page raises a <b>page fault</b>, and the OS's <b>page-fault
+              handler</b> runs. That is true even with a hardware-managed TLB,
+              because virtually all systems handle page faults in software. An
+              aside on terminology admits this is not really a fault, since
+              the access is legal; it should be called a page miss. The name
+              comes from the machinery: when the hardware meets something it
+              cannot handle, it raises an exception and hands control to the
+              OS, just as for an illegal access. Where is the page? The PTE's
+              frame-number bits, unused while the page is absent, can hold its
+              disk address. The handler issues the disk read, and when it
+              completes marks the page present, records the frame, and retries
+              the instruction. The retry may take a TLB miss and then a hit.
+              Another aside explains why hardware designers, who did not trust
+              the OS with the TLB, trust it with this. A fault costs a disk
+              access, so even many instructions of OS code are lost in the
+              noise, and the hardware would otherwise have to understand swap
+              space and disk I/O.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A disk access per fault. While it is in flight
+              the process is <b>blocked</b>, and the OS runs someone else, which
+              is the overlap that multiprogramming exists for.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Memory is full</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A handler that assumes a free frame is waiting.</dd>
+              <dt>What breaks</dt>
+              <dd>Memory may be full, or nearly.</dd>
+              <dt>The fix</dt>
+              <dd>Page out a page first, chosen by the <b>page-replacement
+              policy</b>, the subject of chapter 22. The handler becomes: find a
+              free frame or evict one, read the page from swap (sleeping until
+              it arrives), set present, set the frame number, retry.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Possibly everything: a bad policy makes a program
+              run at disk speed instead of memory speed, which the book puts at
+              10,000 to 100,000 times slower.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Not waiting until memory is entirely full</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Evictions made one at a time, inside the fault handler, only
+              when no frame is left.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing outright, but it is slow, and the book calls it a
+              little unrealistic.</dd>
+              <dt>The fix</dt>
+              <dd>Two thresholds, a <b>high watermark</b> and a <b>low
+              watermark</b>. When fewer than LW pages are free, a background
+              thread, the <b>swap daemon</b> or page daemon, evicts until HW are
+              free and then sleeps. (A footnote: "daemon", pronounced demon,
+              comes once again from Multics.) Working in batches lets the OS
+              <b>cluster</b> evicted pages into one large write to swap, which a
+              disk does far more efficiently. A tip generalises: do work in the
+              background, as file systems do when they buffer writes. The fault
+              handler now just checks for a free frame. If there is none, it
+              wakes the daemon and waits for it.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A thread, two more constants, and some memory
+              always kept free.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 328" role="img" aria-labelledby="pf-title pf-desc">
+            <title id="pf-title">What happens on a memory reference</title>
+            <desc id="pf-desc">A TLB hit goes straight to memory. A miss walks the
+            page table. An invalid page raises a segmentation fault. A valid page
+            that is present is inserted in the TLB and the instruction retried. A
+            valid page that is not present raises a page fault: the OS finds a free
+            frame or evicts one, reads the page from swap while the process is
+            blocked, sets present and the frame number, and retries.</desc>
+            <defs>
+              <marker id="pf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <rect x="0" y="6" width="150" height="30" rx="4" class="fig-box"/>
+            <text x="75" y="26" class="fig-label" text-anchor="middle">TLB lookup</text>
+            <path d="M 150 21 L 236 21" class="fig-flow" marker-end="url(#pf-ah)"/>
+            <text x="160" y="15" class="fig-sub">hit</text>
+            <rect x="240" y="6" width="180" height="30" rx="4" class="fig-box-hi"/>
+            <text x="330" y="26" class="fig-sub" text-anchor="middle">access memory (fast path)</text>
+
+            <path d="M 75 36 L 75 62" class="fig-flow" marker-end="url(#pf-ah)"/>
+            <text x="82" y="54" class="fig-sub">miss</text>
+            <rect x="0" y="66" width="150" height="30" rx="4" class="fig-box"/>
+            <text x="75" y="86" class="fig-label" text-anchor="middle">PTE: valid?</text>
+            <path d="M 150 81 L 236 81" class="fig-line" marker-end="url(#pf-ah)"/>
+            <text x="160" y="75" class="fig-sub">no</text>
+            <rect x="240" y="66" width="180" height="30" rx="4" class="fig-box"/>
+            <text x="330" y="86" class="fig-sub" text-anchor="middle">segmentation fault: kill</text>
+
+            <path d="M 75 96 L 75 122" class="fig-flow" marker-end="url(#pf-ah)"/>
+            <text x="82" y="114" class="fig-sub">yes</text>
+            <rect x="0" y="126" width="150" height="30" rx="4" class="fig-box"/>
+            <text x="75" y="146" class="fig-label" text-anchor="middle">present?</text>
+            <path d="M 150 141 L 236 141" class="fig-flow" marker-end="url(#pf-ah)"/>
+            <text x="160" y="135" class="fig-sub">yes</text>
+            <rect x="240" y="126" width="180" height="30" rx="4" class="fig-box"/>
+            <text x="330" y="146" class="fig-sub" text-anchor="middle">insert in TLB, retry</text>
+
+            <path d="M 75 156 L 75 182" class="fig-flow" marker-end="url(#pf-ah)"/>
+            <text x="82" y="174" class="fig-sub">no: page fault, trap to the OS</text>
+            <rect x="0" y="186" width="420" height="96" rx="4" class="fig-box-hi"/>
+            <text x="10" y="206" class="fig-label">Page-fault handler</text>
+            <text x="10" y="226" class="fig-sub">1. find a free frame, or evict one (the replacement policy)</text>
+            <text x="10" y="244" class="fig-sub">2. read the page from its disk address in swap</text>
+            <text x="22" y="260" class="fig-sub">(process blocked; the OS runs something else)</text>
+            <text x="10" y="276" class="fig-sub">3. set present = 1 and the frame number; retry</text>
+            <text x="0" y="304" class="fig-sub">A retry after a fault takes a TLB miss, then a hit.</text>
+            <text x="0" y="322" class="fig-sub">Only the fast path is free; the bottom box costs a disk access.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The control flow of a memory reference,
+          after the book's Figures 21.2 and 21.3, drawn for this page. Three
+          outcomes of a TLB miss: present (cheap), invalid (fatal) and not
+          present (a page fault, served by the OS at the cost of a disk
+          read).</figcaption>
+        </figure>
+
+        <p>The chapter's summary marvels that all of this is transparent. The
+        process sees its private, contiguous memory, while behind it pages sit
+        in arbitrary frames or not in memory at all. In the worst case a single
+        instruction can take many milliseconds.</p>
+
+        <h3 id="h-policy">Chapter 22: the cost of a miss, and the best possible policy</h3>
+
+        <p>Life is easy with plenty of free memory: a fault takes a frame from the
+        free list, and the chapter congratulates the OS on doing it again. Under
+        <b>memory pressure</b>, the OS must choose what to evict, and the
+        chapter notes this was among the most important decisions early virtual
+        memory systems made, because they had so little memory. Memory is now
+        seen as a <b>cache</b> for the pages of the system, and the goal is
+        fewest misses. The measure is <b>average memory access time</b>:
+        AMAT = T<sub>M</sub> + P<sub>miss</sub> × T<sub>D</sub>, the memory cost,
+        always paid, plus the disk cost times the probability of a miss. The
+        book's example has a 4&nbsp;KB address space with 256-byte pages, and
+        references to the first byte of each of pages 0 to 9, every page in
+        memory except page 3: a 90% hit rate. With memory at 100&nbsp;ns and
+        disk at 10&nbsp;ms, AMAT is 100&nbsp;ns + 0.1 × 10&nbsp;ms, about
+        <span class="val">1&nbsp;ms</span>. At a 99.9% hit rate it is
+        <span class="val">10.1&nbsp;µs</span>, a hundred times faster. A tiny
+        miss rate dominates everything.</p>
+
+        <p>The yardstick is the <b>optimal</b> policy, which Laszlo Belady
+        described in 1966 and called MIN: evict the page that will be used
+        <em>furthest in the future</em>. If one page must go, losing the one you
+        will need last means every other page earns its place before it. A
+        tip explains its value even though no OS can see the future. A new
+        policy's 80% hit rate means little alone; next to optimal's 82% it means
+        the policy is nearly as good as it can get. An aside classifies misses
+        into architects' "three Cs". A <b>compulsory</b> (cold-start) miss is
+        the first touch of a page; a <b>capacity</b> miss is caused by
+        eviction; a <b>conflict</b> miss comes from where hardware allows an
+        item to go, which a fully associative page cache never has.</p>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One reference stream, four policies, three frames</h3>
+
+          <p>The stream and the first three policies are the book's (its Figures
+          22.1, 22.2 and 22.5); the clock run is this page's, with the hand moving
+          only on misses. Every row was replayed in a simulator and agrees with
+          the book's figures. Memory holds three pages; the stream is
+          <span class="val">0 1 2 0 1 3 0 3 1 2 1</span>.</p>
+
+          <div class="table-wrap">
+            <table class="costs">
+              <caption>Hit (h) or miss (m), with the page evicted</caption>
+              <thead>
+                <tr><th scope="col">Access</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">0</th><th scope="col">1</th><th scope="col">3</th><th scope="col">0</th><th scope="col">3</th><th scope="col">1</th><th scope="col">2</th><th scope="col">1</th><th scope="col">Hits</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Optimal</th><td>m</td><td>m</td><td>m</td><td>h</td><td>h</td><td>m −2</td><td>h</td><td>h</td><td>h</td><td>m −3</td><td>h</td><td>6</td></tr>
+                <tr><th scope="row">FIFO</th><td>m</td><td>m</td><td>m</td><td>h</td><td>h</td><td>m −0</td><td>m −1</td><td>h</td><td>m −2</td><td>m −3</td><td>h</td><td>4</td></tr>
+                <tr><th scope="row">LRU</th><td>m</td><td>m</td><td>m</td><td>h</td><td>h</td><td>m −2</td><td>h</td><td>h</td><td>h</td><td>m −0</td><td>h</td><td>6</td></tr>
+                <tr><th scope="row">Clock</th><td>m</td><td>m</td><td>m</td><td>h</td><td>h</td><td>m −0</td><td>m −1</td><td>h</td><td>m −2</td><td>m −3</td><td>h</td><td>4</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <ol>
+            <li><b>The first three accesses miss under every policy</b>:
+            compulsory misses into an empty memory. 0 and 1 then hit.</li>
+            <li><b>Page 3 arrives and memory is full.</b> Optimal looks ahead.
+            0 is needed next, 1 soon, 2 last, so it evicts
+            <span class="val">2</span>. FIFO evicts the first page in,
+            <span class="val">0</span>, which is the very next page asked for.
+            LRU evicts the least recently used: 0 and 1 were just touched, so
+            <span class="val">2</span>, the same choice as optimal, from the
+            past rather than the future.</li>
+            <li><b>Page 2 returns near the end.</b> Optimal sees that only 1 is
+            needed again and evicts 3; the book notes that evicting 0 would have
+            done as well. LRU evicts 0, the least recently used of 0, 3 and 1, and
+            matches optimal's six hits. The book's footnote confesses: "OK, we
+            cooked the results." FIFO, having thrown out 0 just before 0 was
+            needed, keeps paying, and ends with four hits.</li>
+            <li><b>Rates.</b> Optimal and LRU: 6 of 11, <span class="val">54.5%</span>,
+            or <span class="val">85.7%</span> if the four compulsory misses are
+            set aside. FIFO: 4 of 11, <span class="val">36.4%</span>, or
+            <span class="val">57.1%</span>.</li>
+            <li><b>Clock does no better than FIFO here, and the reason is
+            instructive.</b> When page 3 arrives, all three use bits are 1,
+            since every page was touched after it was loaded. The hand sweeps
+            once round, clearing all three, and evicts the page it started at, 0.
+            With every bit set, clock collapses into FIFO. It approximates LRU
+            only when some pages go untouched between sweeps, which is why the
+            book judges it on a long workload rather than a short stream.</li>
+          </ol>
+
+          <p>The book's <b>random</b> run on the same stream evicted 0, 1 and 3
+          and got five hits. Its 10,000-trial histogram shows random matching
+          optimal's six just over 40% of the time, and sometimes managing two
+          or fewer.</p>
+        </div>
+
+        <p><b>Belady's anomaly</b>, in an aside, is a stream the book asks the
+        reader to work through: 1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5, under FIFO,
+        with three frames and then four. This page has. Three frames give 9
+        misses; four frames give <em>10</em>. A bigger memory does worse, to
+        the chagrin, the book says, of Belady's co-authors, whose names are
+        on it too. LRU on the same stream goes from 10 misses to 8, as it
+        must. LRU has the <b>stack property</b>: a cache of N + 1 pages always
+        holds what a cache of N would, so adding memory can never hurt. FIFO and
+        random lack it.</p>
+
+        <h3 id="h-workloads">Three workloads, and implementing LRU</h3>
+
+        <p>Between the simple and the optimal lies <b>history</b>, the trick
+        that MLFQ used for scheduling. A policy can use <b>frequency</b>
+        (least-frequently-used, LFU) or <b>recency</b> (least-recently-used,
+        LRU). Both rest on the <b>principle of locality</b>, which an aside
+        calls a heuristic, not a law: some programs have none. The book praises
+        the names: once you know them, you know exactly what the policies do.
+        Their opposites, MFU and MRU, mostly do badly because they fight
+        locality. Three synthetic workloads, each 10,000 references to 100
+        unique pages, with caches from 1 to 100 pages, compare the policies.
+        With <b>no locality</b>, LRU, FIFO and random are identical, the hit
+        rate fixed by cache size alone, and all reach 100% once everything fits.
+        Optimal is clearly better. With the <b>80-20</b> workload, where 80% of
+        references go to 20% of the pages, LRU beats random and FIFO by
+        holding the hot pages, and optimal is better still. Whether that gap
+        matters, the book says, depends on how costly a miss is. The
+        <b>looping-sequential</b> workload, pages 0 to 49 over and over,
+        common in databases, is the worst case for LRU and FIFO. Both always
+        evict the page needed soonest, so even a 49-page cache gets
+        <span class="val">0%</span>. Random does notably better. This page's
+        run of the same workload gives random about 95% at 49 pages, against
+        optimal's 97%.</p>
+
+        <p>Perfect LRU is expensive. Every memory reference must update some
+        structure to move its page to the most-recently-used end, whereas
+        FIFO's list changes only on a fault. Hardware could stamp a time on each
+        page as it is touched, but choosing a victim then means scanning
+        every stamp. On a machine with 4&nbsp;GB of memory and 4&nbsp;KB pages
+        that is about a million of them, too slow for every eviction. Hence the
+        crux of whether an approximation will do. It will, with a <b>use
+        bit</b> (or reference bit), set by hardware whenever a page is read or
+        written and cleared only by the OS. The first one was on the Atlas.
+        Fernando Corbató's <b>clock algorithm</b> (1969) arranges the pages in
+        a circle with a hand pointing at one. At eviction time, a page whose use
+        bit is 1 has its bit cleared and the hand moves on; the first page found
+        with a bit of 0 is the victim. Clock avoids scanning all of memory every
+        time. The book's experiment with a variant that scans in random order
+        lands between perfect LRU and the history-free policies on the 80-20
+        workload.</p>
+
+        <figure id="h-clock">
+          <svg viewBox="0 0 420 220" role="img" aria-labelledby="ck-title ck-desc">
+            <title id="ck-title">The clock algorithm</title>
+            <desc id="ck-desc">Six pages, A to F, in a circle with use bits 1, 1, 0,
+            1, 0, 1. The hand points at A. To evict, the hand clears A's bit, moves
+            to B and clears its bit, then reaches C, whose bit is 0, and evicts C.</desc>
+            <defs>
+              <marker id="ck-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <circle cx="130" cy="110" r="78" class="fig-line"/>
+            <rect x="106" y="14" width="48" height="34" rx="4" class="fig-box"/>
+            <text x="130" y="30" class="fig-val" text-anchor="middle">A</text>
+            <text x="130" y="44" class="fig-sub" text-anchor="middle">1 → 0</text>
+            <rect x="174" y="52" width="48" height="34" rx="4" class="fig-box"/>
+            <text x="198" y="68" class="fig-val" text-anchor="middle">B</text>
+            <text x="198" y="82" class="fig-sub" text-anchor="middle">1 → 0</text>
+            <rect x="174" y="132" width="48" height="34" rx="4" class="fig-box-hi"/>
+            <text x="198" y="148" class="fig-val" text-anchor="middle">C</text>
+            <text x="198" y="162" class="fig-sub" text-anchor="middle">0: evict</text>
+            <rect x="106" y="170" width="48" height="34" rx="4" class="fig-box"/>
+            <text x="130" y="186" class="fig-val" text-anchor="middle">D</text>
+            <text x="130" y="200" class="fig-sub" text-anchor="middle">1</text>
+            <rect x="38" y="132" width="48" height="34" rx="4" class="fig-box"/>
+            <text x="62" y="148" class="fig-val" text-anchor="middle">E</text>
+            <text x="62" y="162" class="fig-sub" text-anchor="middle">0</text>
+            <rect x="38" y="52" width="48" height="34" rx="4" class="fig-box"/>
+            <text x="62" y="68" class="fig-val" text-anchor="middle">F</text>
+            <text x="62" y="82" class="fig-sub" text-anchor="middle">1</text>
+            <path d="M 130 110 L 130 54" class="fig-flow" marker-end="url(#ck-ah)"/>
+            <circle cx="130" cy="110" r="4" class="fig-arrow"/>
+            <text x="250" y="40" class="fig-label">Evicting</text>
+            <text x="250" y="62" class="fig-sub">hand at A: bit 1, clear it, move</text>
+            <text x="250" y="82" class="fig-sub">B: bit 1, clear it, move</text>
+            <text x="250" y="102" class="fig-sub">C: bit 0, the victim</text>
+            <text x="250" y="130" class="fig-sub">Hardware sets a bit on</text>
+            <text x="250" y="148" class="fig-sub">every read or write; only</text>
+            <text x="250" y="166" class="fig-sub">the OS clears it.</text>
+          </svg>
+          <figcaption><b>Figure 2.</b> The clock algorithm, drawn for this page
+          with illustrative use bits. A page with its bit set gets a second chance:
+          its bit is cleared and the hand passes on. The first page found unused
+          since the hand last passed is evicted. If every bit is set, as in the
+          trace above, one full sweep clears them all and clock evicts in FIFO
+          order.</figcaption>
+        </figure>
+
+        <h3 id="h-other">Dirty pages, other policies, thrashing</h3>
+
+        <p><b>Dirty pages.</b> Corbató also suggested preferring <b>clean</b>
+        pages. A page modified in memory is <b>dirty</b> and must be written
+        back to disk before its frame can be reused; a clean one is free to
+        drop. With a hardware <b>modified</b> (dirty) bit, clock can look first
+        for pages that are unused and clean, then for unused and dirty ones,
+        and so on. <b>Other policies.</b> Denning called the choice of when to
+        bring a page in the <b>page selection</b> policy. Most systems use
+        <b>demand paging</b>, loading a page when it is touched, and some
+        <b>prefetch</b> when the guess is good, such as loading code page P + 1
+        along with P. Writes to swap are <b>clustered</b> into one large write.
+        <b>Thrashing</b> is what Denning named the state of a system whose
+        running processes' memory demands simply exceed physical memory, so
+        that it pages constantly. Older systems practised <b>admission
+        control</b>: run only a subset of processes, whose <b>working sets</b>
+        (the pages they actively use) fit, on the principle that it is better
+        to do less work well than everything badly. Some versions of Linux
+        take a more draconian line: an <b>out-of-memory killer</b> picks a
+        memory-hungry process and kills it. The book warns that this can kill
+        the X server and leave every graphical program unusable.</p>
+
+        <p>The summary looks forward and back. Modern replacement policies add
+        <b>scan resistance</b> to approximations of LRU, such as ARC (2003),
+        to escape the looping worst case. For years replacement mattered less,
+        because disks were so much slower than memory that any real paging
+        was unbearable whatever the policy, and the practical answer was to buy
+        more memory. Flash drives have narrowed the gap, the book says, and
+        brought a renaissance in replacement algorithms.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What going beyond memory costs</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Swap space and the present bit</th><td class="currency">disk space; a disk access per fault, 10,000–100,000× a memory access</td><td>When address spaces, or the sum of them, exceed memory; only while faults stay rare</td></tr>
+              <tr><th scope="row">Swap daemon with watermarks</th><td class="currency">a thread; memory kept idle</td><td>Always: it batches evictions and clusters writes</td></tr>
+              <tr><th scope="row">Optimal</th><td class="currency">knowledge of the future</td><td>Never in a real OS; always as the yardstick</td></tr>
+              <tr><th scope="row">FIFO</th><td class="currency">evicts hot pages; Belady's anomaly</td><td>Only when simplicity is everything</td></tr>
+              <tr><th scope="row">Random</th><td class="currency">luck</td><td>When workloads have loops or no locality; no pathological case</td></tr>
+              <tr><th scope="row">Perfect LRU</th><td class="currency">work on every memory reference, or a scan of every page</td><td>Too expensive for memory; fine for small caches</td></tr>
+              <tr><th scope="row">Clock</th><td class="currency">a use bit per page, set by hardware; a sweep at eviction</td><td>The standard approximation; add the dirty bit to prefer clean pages</td></tr>
+              <tr><th scope="row">Admission control or an OOM killer</th><td class="currency">work not done, or a process killed</td><td>When the working sets cannot all fit, and thrashing would stop everything</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>AMAT explains every row: with a disk access costing a hundred
+        thousand memory accesses, the policy that keeps the miss rate lowest
+        wins, even if it costs real work on the common path. That is why the
+        hardware supplies use bits and dirty bits, and the OS spends a thread
+        and a sweep to approximate a policy it cannot afford to run
+        exactly.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Chapter 21 is short and almost cheerful about its own machinery:
+        "You're welcome!" for the illusion of a large address space, "yuck" for
+        overlays, and a pair of asides arguing about whether a page fault
+        deserves the name. Chapter 22 is the book's most data-driven chapter so
+        far, with simulated workloads and plots. It is also openly playful
+        about its own evidence: the footnote admitting that the LRU example was
+        cooked, and the offer to get rich together if a reader can build
+        optimal, alongside the mocked cold-fusion scientists.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanism is established step by step, and the policy traces are
+        exact and reproducible. The workload comparisons are real experiments,
+        but on synthetic workloads, and the book says a better study would use
+        application traces. The 80-20 and looping results show the shape of
+        each policy's behaviour, not how it does on any real program. Several
+        claims are reported without support in the text: that loops are common
+        in databases (one 1985 citation), the factor of 10,000 to 100,000 for a
+        bad policy, and the renaissance brought by flash. Belady's anomaly is
+        left as an exercise, and the page's working of it confirms the book's
+        claim.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>Looping and scan resistance.</b> The looping worst case is the
+        reason the summary mentions ARC, and the reason real systems do not run
+        textbook LRU. The book gives the idea a single sentence and a
+        citation. A reader who meets "LRU" in a real kernel or database should
+        expect a scan-resistant variant of it.</p>
+        <p><b>What swap is today.</b> The book's numbers assume a hard disk
+        at about 10&nbsp;ms per access. On a solid-state drive a page fault is
+        far cheaper, though still many times slower than memory, so AMAT's
+        lesson stands: a small miss rate still dominates. The book's own
+        closing paragraph makes the same point when it credits flash with
+        reviving interest in replacement.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A PTE's present bit separates pages in memory from pages on disk. A
+        page fault is the OS fetching a valid page from swap while the process
+        blocks. A swap daemon keeps memory between two watermarks and clusters
+        its writes. Replacement is judged by AMAT against Belady's optimal. LRU
+        exploits locality but fails on loops and is too costly to run exactly,
+        so systems approximate it with clock, use bits and dirty bits. When
+        working sets exceed memory, the system thrashes. Part 8 puts all of
+        Part I's memory machinery together in two real systems, VAX/VMS and
+        Linux.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="06-paging.html"><span class="dir">Previous</span><span class="lbl">Part 6 · Paging</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
