@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~51 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~53 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -165,6 +165,13 @@
           before the critical section and post after. See <a
           href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-block-corruption">Block corruption</dt>
+          <dd>A block whose contents are wrong although the disk
+          reports no error, from buggy firmware or a faulty bus; seen
+          on 0.50% of cheap and 0.05% of costly drives in the cited
+          studies. See <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
+
           <dt id="g-hybrid-mapping">Block, hybrid and cached FTL mapping</dt>
           <dd>Ways to shrink a page map (1 GB per TB): map whole
           blocks (small writes then copy), keep page-mapped log blocks
@@ -225,6 +232,13 @@
           about every 30 seconds; after a crash, roll forward replays
           segments written since. See <a
           href="18-log-structured-storage.html#h-turn-4">Part&nbsp;18</a>.</dd>
+
+          <dt id="g-checksum">Checksum and collision</dt>
+          <dd>A small summary (4 or 8 bytes) of a block, stored with
+          it and recomputed on every read; a mismatch reveals
+          corruption. Different blocks can share a checksum, a
+          collision. See <a
+          href="19-data-integrity.html#h-item-2">Part&nbsp;19</a>.</dd>
 
           <dt id="g-circular-log">Circular log and journal superblock</dt>
           <dd>Reusing journal space once transactions are
@@ -389,6 +403,12 @@
           undefined, all common. See <a
           href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-data-integrity">Data integrity (data protection)</dt>
+          <dd>Making sure what a storage system returns is what was
+          stored, despite disks that fail partially or silently. See
+          <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
+
           <dt id="g-deadlock">Deadlock and its four conditions</dt>
           <dd>Threads each holding something the next one in a ring is
           waiting for, so none can proceed. It needs mutual exclusion,
@@ -457,6 +477,12 @@
           clean victims. See <a
           href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-scrubbing">Disk scrubbing</dt>
+          <dd>Periodically reading and checking every block, nightly
+          or weekly, so damage to rarely read data is found while a
+          good copy remains. See <a
+          href="19-data-integrity.html#h-item-5">Part&nbsp;19</a>.</dd>
+
           <dt id="g-dup"><code>dup</code> and shared entries</dt>
           <dd><code>dup</code> makes a second descriptor for the same
           open-file-table entry, as <code>fork</code> does for a
@@ -490,6 +516,13 @@
           variable-sized allocation; reduced, not cured, by
           policy. See <a
           href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-fail-partial">Fail-partial model; silent and non-silent faults</dt>
+          <dd>Prabhakaran and colleagues' view that a working disk can
+          still fail on single blocks: some failures the disk reports
+          (latent sector errors), others it does not (silent
+          corruption). See <a
+          href="19-data-integrity.html#h-faults">Part&nbsp;19</a>.</dd>
 
           <dt id="g-fail-stop">Fail-stop fault model</dt>
           <dd>The assumption that a disk is either fully working or
@@ -819,6 +852,13 @@
           See <a
           href="18-log-structured-storage.html#h-lfs">Part&nbsp;18</a>.</dd>
 
+          <dt id="g-lost-write">Lost write and write verify</dt>
+          <dd>A write reported complete that never reached the medium,
+          leaving a self-consistent old block; caught by reading back
+          each write, or by a checksum kept in the parent (ZFS). See
+          <a
+          href="19-data-integrity.html#h-item-4">Part&nbsp;19</a>.</dd>
+
           <dt id="g-lottery">Lottery scheduling</dt>
           <dd>Proportional share by random draw: each process holds
           tickets, and the holder of the winning ticket runs.
@@ -905,6 +945,12 @@
           RAID-10 stripes across mirrored pairs; RAID-01 mirrors two
           striped arrays, and survives fewer double failures. See <a
           href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-misdirected-write">Misdirected write and physical ID</dt>
+          <dd>Correct data written to the wrong block or disk; caught
+          by storing each block's disk and block number with its
+          checksum. See <a
+          href="19-data-integrity.html#h-item-3">Part&nbsp;19</a>.</dd>
 
           <dt id="g-mount"><code>mkfs</code> and <code>mount</code></dt>
           <dd><code>mkfs</code> writes an empty file system onto a
@@ -1150,6 +1196,12 @@
           the I/Os of small writes spread across all disks; small
           random writes reach (<i>N</i>/4)·<i>R</i>. See <a
           href="14-raid.html#h-item-5">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-raid-dp">RAID-DP (double parity)</dt>
+          <dd>NetApp's arrangement with the equivalent of two parity
+          disks, so a latent sector error found while rebuilding a
+          failed disk can still be repaired. See <a
+          href="19-data-integrity.html#h-item-1">Part&nbsp;19</a>.</dd>
 
           <dt id="g-rwlock">Reader-writer lock</dt>
           <dd>A lock that admits many readers or one writer. In the
@@ -1649,6 +1701,13 @@
           they can be batched, scheduled or avoided, at the risk of
           losing them in a crash. See <a
           href="16-vsfs-and-ffs.html#h-turn-1">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-checksum-functions">XOR, addition, Fletcher and CRC</dt>
+          <dd>Checksum functions from cheapest to strongest: XOR and
+          addition ignore order and miss some multi-bit changes;
+          Fletcher's two running sums and the CRC's polynomial
+          remainder catch far more. See <a
+          href="19-data-integrity.html#h-item-2">Part&nbsp;19</a>.</dd>
 
           <dt id="g-yield">Yield</dt>
           <dd>A system call by which a thread gives up the processor,
