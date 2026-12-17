@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~45 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~48 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -207,6 +207,17 @@
           snooping. See <a
           href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-checkpoint">Checkpoint</dt>
+          <dd>Writing a committed transaction's blocks to their final
+          locations in the file system. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-circular-log">Circular log and journal superblock</dt>
+          <dd>Reusing journal space once transactions are
+          checkpointed; a journal superblock records which
+          transactions are still live. See <a
+          href="17-crash-consistency.html#h-turn-4">Part&nbsp;17</a>.</dd>
+
           <dt id="g-clock">Clock algorithm and use bit</dt>
           <dd>Corbató's approximation of LRU: pages in a circle, a
           hand that clears set use bits and evicts the first page
@@ -305,6 +316,13 @@
           <code>fork</code> cheap. See <a
           href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-cow-fs">Copy-on-write file system; backpointer-based consistency</dt>
+          <dd>Never overwriting in place: updates go to free space and
+          the root is switched to point at them (ZFS, LFS).
+          Backpointer-based consistency instead lets each block name
+          its owner, so mismatches reveal inconsistency. See <a
+          href="17-crash-consistency.html#h-other">Part&nbsp;17</a>.</dd>
+
           <dt id="g-covering">Covering condition and broadcast</dt>
           <dd><code>pthread_cond_broadcast</code> wakes every waiter;
           each rechecks its own condition and most sleep again.
@@ -312,6 +330,13 @@
           when the signaller cannot know which waiter can proceed. See
           <a
           href="11-condition-variables-and-semaphores.html#h-turn-4">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-crash-consistency">Crash-consistency problem</dt>
+          <dd>A crash between the several writes of one update can
+          leave the disk half-updated: metadata that disagree, leaked
+          blocks, or an inode pointing at garbage. Also called the
+          consistent-update problem. See <a
+          href="17-crash-consistency.html#h-example">Part&nbsp;17</a>.</dd>
 
           <dt id="g-critical-section">Critical section</dt>
           <dd>Code that accesses a shared resource and must not be run
@@ -505,6 +530,13 @@
           equal-sized slots. See <a
           href="04-address-spaces.html#h-os">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-fsck">fsck</dt>
+          <dd>The file system checker: run before mounting after a
+          crash, it scans every inode, bitmap and directory to make
+          metadata consistent again, putting orphaned inodes in
+          lost+found. Correct but slow on large disks. See <a
+          href="17-crash-consistency.html#h-turn-1">Part&nbsp;17</a>.</dd>
+
           <dt id="g-fsync"><code>fsync</code></dt>
           <dd>Forces a file's buffered writes to disk and returns when
           they are done. A new file's directory may need an
@@ -645,6 +677,20 @@
           protection. See <a
           href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-redo-logging">Journal commit and redo logging</dt>
+          <dd>Write the transaction's contents, wait, then write the
+          end block as one atomic 512-byte sector. After a crash,
+          uncommitted transactions are ignored and committed ones are
+          replayed in order. See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-journaling">Journaling (write-ahead logging)</dt>
+          <dd>Writing a description of an update to a journal before
+          applying it in place, so a crash can be repaired by
+          replaying the journal instead of scanning the disk. First
+          used for a file system in Cedar (1987). See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
           <dt id="g-kernel-logical">Kernel logical and kernel virtual addresses</dt>
           <dd>Linux's two kinds of kernel memory: directly mapped onto
           the start of physical memory (<code>kmalloc</code>,
@@ -782,6 +828,13 @@
           thread runs at once and finds the state as the signaller
           left it. See <a
           href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-ordered-journaling">Metadata (ordered) journaling</dt>
+          <dd>Journaling only metadata and writing data to its final
+          place before the commit, so no committed inode points at
+          unwritten data. ext3's ordered mode; also data and unordered
+          modes. See <a
+          href="17-crash-consistency.html#h-turn-5">Part&nbsp;17</a>.</dd>
 
           <dt id="g-ms-queue">Michael and Scott queue</dt>
           <dd>A concurrent queue with a head lock for dequeue and a
@@ -944,6 +997,12 @@
           atomic with respect to crashes. See <a
           href="15-files-and-directories.html#h-code">Part&nbsp;15</a>.</dd>
 
+          <dt id="g-physical-logging">Physical and logical logging</dt>
+          <dd>Logging the exact new contents of each block, as ext3
+          does, or a compact description of the operation, which saves
+          space but is more complex. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
           <dt id="g-polling">Polling and programmed I/O (PIO)</dt>
           <dd>Polling is reading a device's status register in a loop
           until it is ready or done. Programmed I/O is the CPU itself
@@ -1060,6 +1119,12 @@
           optimises. See <a
           href="03-scheduling.html#h-turn-3">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-revoke">Revoke record</dt>
+          <dd>A journal record marking a block freed, so recovery does
+          not replay an older logged copy over data that has since
+          reused the block. See <a
+          href="17-crash-consistency.html#h-turn-6">Part&nbsp;17</a>.</dd>
+
           <dt id="g-round-robin">Round robin (time slicing)</dt>
           <dd>Running each job for a time slice, a multiple of the
           timer period, then moving to the next. Good for response
@@ -1162,6 +1227,12 @@
           disk, so small random writes run at half one disk's random
           rate however many disks there are. See <a
           href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-soft-updates">Soft Updates</dt>
+          <dd>Ganger and Patt's method of ordering every write so the
+          disk is never inconsistent, without a journal, at the cost
+          of intricate per-structure rules. See <a
+          href="17-crash-consistency.html#h-other">Part&nbsp;17</a>.</dd>
 
           <dt id="g-spin-lock">Spin lock</dt>
           <dd>A lock whose waiters loop, testing it, until it is free.
@@ -1355,6 +1426,19 @@
           longer, more sectors. See <a
           href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
 
+          <dt id="g-txb-txe">Transaction begin and end (TxB, TxE)</dt>
+          <dd>A journal transaction opens with a block giving the
+          update's final addresses and an ID, and closes with an end
+          block carrying the same ID; it counts as committed only once
+          the end block is on disk. See <a
+          href="17-crash-consistency.html#h-turn-2">Part&nbsp;17</a>.</dd>
+
+          <dt id="g-tx-checksum">Transaction checksum</dt>
+          <dd>A checksum of a journal transaction stored in its begin
+          and end blocks, so the whole transaction can be written at
+          once and a torn one detected; adopted in ext4. See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
+
           <dt id="g-tlb">Translation-lookaside buffer (TLB)</dt>
           <dd>A small, fully associative hardware cache of recent
           translations in the MMU. A hit translates at once; a
@@ -1460,6 +1544,13 @@
           <dd>The set of jobs a system runs, and the assumptions a
           policy makes about them. See <a
           href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-barrier">Write barrier</dt>
+          <dd>A request that guarantees every write issued before it
+          reaches the disk before any issued after it, needed because
+          drives with write caches may report writes complete early.
+          See <a
+          href="17-crash-consistency.html#h-turn-3">Part&nbsp;17</a>.</dd>
 
           <dt id="g-write-buffering">Write buffering and the durability/performance trade-off</dt>
           <dd>Holding writes in memory for five to thirty seconds so
