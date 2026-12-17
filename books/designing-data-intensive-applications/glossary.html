@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~36 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~39 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -90,6 +90,12 @@
 
           <dt id="g-byzantine">Byzantine fault</dt>
           <dd>A node that behaves arbitrarily, sending contradictory or malicious messages. Tolerating them typically needs more than two-thirds of nodes correct. The book assumes nodes are unreliable but honest. In the book's glossary. See <a href="10-the-trouble-with-distributed-systems.html#h-byz">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-cap">CAP theorem</dt>
+          <dd>A linearizable system cut off by a network fault must choose between staying consistent and staying available. Named by Eric Brewer in 2000 and formalized by Gilbert and Lynch in 2002; the book finds it narrow, often misstated as "pick two", and best avoided. See <a href="11-linearizability-and-ordering.html#h-turn-3">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-causal-consistency">Causality, causal consistency</dt>
+          <dd>Causality orders cause before effect, question before answer, and leaves concurrent operations unordered: a partial order. A causally consistent system respects it, as snapshot isolation does. The book calls it the strongest model that network delays cannot slow down and that stays available under faults. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
 
           <dt id="g-cdc">Change data capture</dt>
           <dd>Reading a database's logical replication log so that outside systems, such as warehouses, caches and indexes, receive every change. Introduced here, developed in chapter 11. See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
@@ -276,6 +282,9 @@
           <dt id="g-key-range-partitioning">Key range partitioning</dt>
           <dd>Assigning each partition a continuous range of keys, like encyclopedia volumes. Range scans are easy; sequential keys such as timestamps make hot spots. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-lamport-timestamp">Lamport timestamp</dt>
+          <dd>A (counter, node ID) pair; every node and client carries the largest counter seen and a node jumps its counter to any larger value it receives, giving a total order consistent with causality. More compact than version vectors, but cannot tell concurrent from ordered operations. From Lamport's 1978 paper. See <a href="11-linearizability-and-ordering.html#h-turn-5">Part&nbsp;11</a>.</dd>
+
           <dt id="g-lww">Last write wins (LWW)</dt>
           <dd>Resolving concurrent writes by keeping the one with the highest timestamp and silently discarding the rest. Converges cheaply; loses acknowledged writes. Cassandra's only method. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
 
@@ -294,6 +303,9 @@
 
           <dt id="g-lease">Lease</dt>
           <dd>A lock with a timeout: one holder at a time, valid until expiry unless renewed. A holder paused past expiry may act on a lease it no longer has. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-linearizability">Linearizability</dt>
+          <dd>The system behaves as if there were one copy of the data with atomic operations: once a write completes, or any read has seen the new value, every later read sees it. A recency guarantee on a single register; also called atomic, strong, immediate or external consistency. Not the same as serializability. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
           <dt id="g-load-parameters">Load parameters</dt>
           <dd>The few numbers that describe a system's current load, such as
@@ -435,6 +447,9 @@
           <dt id="g-rebalancing">Rebalancing</dt>
           <dd>Moving partitions between nodes as load grows or machines fail, fairly and without stopping. By a fixed number of partitions, by splitting dynamically, or by a fixed number per node; never by hash mod N. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-5">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-register">Register</dt>
+          <dd>In the literature, a single readable and writable object, such as one key, row or document. A regular register may return the old or new value during a write; a linearizable one may not flip back once the new value has been read. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
           <dt id="g-reliability">Reliability</dt>
           <dd>The first of the book's three concerns: continuing to work
           correctly, including performing well enough under the expected
@@ -493,6 +508,9 @@
           <dt id="g-secondary-index">Secondary index</dt>
           <dd>An index on a field other than the primary key, whose keys need not be unique; each entry holds a list of row IDs or a key made unique with one. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-sequential-consistency">Sequential consistency</dt>
+          <dd>All nodes see operations in one agreed order, but reads may lag behind it; slightly weaker than linearizability. Also called timeline consistency. What a log gives when reads come from asynchronously updated replicas. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
+
           <dt id="g-serializable">Serializable</dt>
           <dd>The strongest isolation level: concurrent transactions behave as if they had run one at a time, in some serial order. The book names three routes to it: actual serial execution, two-phase locking and serializable snapshot isolation. In the book's glossary. See <a href="09-serializability.html#h-ratchet">Part&nbsp;9</a>.</dd>
 
@@ -545,11 +563,17 @@
           <dt id="g-star-schema">Star schema</dt>
           <dd>The usual warehouse layout: a fact table of events in the middle, with foreign keys to dimension tables for who, what, where, when, how and why. A snowflake schema splits dimensions further. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-smr">State machine replication</dt>
+          <dd>Keeping replicas consistent by having each apply the same deterministic operations in the same order, delivered by total order broadcast. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
+
           <dt id="g-replication-log-formats">Statement-based, WAL shipping, logical log</dt>
           <dd>Three forms of the replication log: the SQL statements (fragile under nondeterminism), the storage engine's write-ahead log (exact but tied to one software version), or row-level change records (decoupled, and readable by other systems). See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
 
           <dt id="g-stored-procedure">Stored procedure</dt>
           <dd>Transaction logic submitted to the database whole, so it runs on the server without round trips to the client in the middle. Required by serial execution; VoltDB uses Java or Groovy, Datomic Java or Clojure, Redis Lua. In the book's glossary. See <a href="09-serializability.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-strict-serializability">Strict serializability</dt>
+          <dd>Serializability and linearizability together, also called strong one-copy serializability (strong-1SR). Two-phase locking and actual serial execution usually provide it; serializable snapshot isolation does not. See <a href="11-linearizability-and-ordering.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
           <dt id="g-unbounded-delay">Synchronous and asynchronous networks</dt>
           <dd>A synchronous network, like a telephone circuit, reserves bandwidth along the route and so has bounded delay; ISDN gives a call 16 bits every 250 microseconds. Asynchronous packet networks such as Ethernet and IP queue packets and have unbounded delay, the price of using links fully. See <a href="10-the-trouble-with-distributed-systems.html#h-net">Part&nbsp;10</a>.</dd>
@@ -581,6 +605,12 @@
 
           <dt id="g-tombstone">Tombstone</dt>
           <dd>A special record appended to mark a key as deleted, telling compaction to discard its earlier values. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-total-partial-order">Total and partial order</dt>
+          <dd>In a total order any two elements compare, like numbers; in a partial order some are incomparable, like the sets {a, b} and {b, c}. Linearizability gives a total order of operations, causality a partial one. See <a href="11-linearizability-and-ordering.html#h-turn-4">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-tob">Total order broadcast</dt>
+          <dd>Also atomic broadcast: messages delivered reliably to every node, in the same order everywhere, with the order fixed on delivery. Equivalent to a log, the basis of state machine replication, and equivalent to consensus and to linearizable compare-and-set. See <a href="11-linearizability-and-ordering.html#h-turn-6">Part&nbsp;11</a>.</dd>
 
           <dt id="g-transaction">Transaction</dt>
           <dd>A group of reads and writes that commits or aborts as a unit, so the application need not handle partial failure. Not a law of nature but a programming model, with costs. In the book's glossary. See <a href="08-acid-and-weak-isolation.html#h-why">Part&nbsp;8</a>.</dd>
