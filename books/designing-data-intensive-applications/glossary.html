@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~23 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~26 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -99,6 +99,9 @@
 
           <dt id="g-conflict-avoidance">Conflict avoidance</dt>
           <dd>Routing every write to a given record through the same leader, for instance a user's home datacentre, so that conflicts cannot arise, until the routing has to change. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-consistent-hashing">Consistent hashing</dt>
+          <dd>In Karger and colleagues' sense, spreading load over an internet-wide system of caches with randomly chosen boundaries. The book advises against the term for databases, where it is confusing and often misused, and says hash partitioning instead. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
           <dt id="g-consistent-prefix">Consistent prefix reads</dt>
           <dd>The guarantee that writes are seen in the order they happened, so no one sees an answer before its question. Mostly a problem of partitioned databases. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
@@ -195,8 +198,14 @@
           <dt id="g-field-tag">Field tag</dt>
           <dd>The number that stands for a field in a Thrift or Protocol Buffers encoding, instead of its name. A field may be renamed, but its tag can never change or be reused. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-gossip">Gossip protocol</dt>
+          <dd>Spreading changes in cluster state from node to node, as Cassandra and Riak do, so that any node can forward a request without an external coordination service. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
+
           <dt id="g-graph">Graph</dt>
           <dd>Data made of vertices (nodes or entities) and edges (relationships or arcs) between them. The most natural model when anything may be related to anything. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-hash-partitioning">Hash partitioning</dt>
+          <dd>Assigning each partition a range of key hashes, which spreads even sequential keys evenly at the cost of range queries on the key. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
           <dt id="g-hol-blocking">Head-of-line blocking</dt>
           <dd>Fast requests made slow by waiting in a queue behind slow
@@ -225,6 +234,9 @@
           <dt id="g-join">Join</dt>
           <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-key-range-partitioning">Key range partitioning</dt>
+          <dd>Assigning each partition a continuous range of keys, like encyclopedia volumes. Range scans are easy; sequential keys such as timestamps make hot spots. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
           <dt id="g-lww">Last write wins (LWW)</dt>
           <dd>Resolving concurrent writes by keeping the one with the highest timestamp and silently discarding the rest. Converges cheaply; loses acknowledged writes. Cassandra's only method. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
 
@@ -244,6 +256,9 @@
           cache hit rate. Which ones matter depends on the architecture.
           Scalability can only be discussed once they are fixed. See
           <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-local-global-index">Local and global secondary index</dt>
+          <dd>A local (document-partitioned) index covers only its own partition's documents: one-partition writes, scatter/gather reads. A global (term-partitioned) index is partitioned by term: one-partition reads, multi-partition writes, usually updated asynchronously. See <a href="07-partitioning-and-sharding.html#h-turn-4">Part&nbsp;7</a>.</dd>
 
           <dt id="g-locality">Locality</dt>
           <dd>Storing together data that is often needed together, as a document stores a whole tree. It makes whole reads fast and partial updates costly, and relational systems can buy it too (Spanner's interleaved tables, Bigtable's column families). In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
@@ -265,6 +280,9 @@
 
           <dt id="g-mapreduce">MapReduce</dt>
           <dd>A programming model, popularized by Google, in which a query is two pure functions: <code>map</code> emits key–value pairs and <code>reduce</code> combines the values for each key. Neither declarative nor fully imperative. Treated in full in chapter 10. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-mpp">Massively parallel processing (MPP)</dt>
+          <dd>Analytic databases whose optimizers split a complex query into stages and partitions that run in parallel across a cluster. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
 
           <dt id="g-materialize">Materialize, materialized view</dt>
           <dd>To compute a result eagerly and store it, rather than on demand. A materialized view is a stored copy of a query's results that must be updated when the data changes. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
@@ -299,6 +317,9 @@
           <dt id="g-ot">Operational transformation</dt>
           <dd>The conflict-resolution algorithm behind collaborative editors such as Etherpad and Google Docs, designed for concurrent edits to an ordered list such as a document's characters. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-partitioning">Partitioning, sharding</dt>
+          <dd>Splitting a large dataset into pieces, each record in exactly one, placed on different nodes. Also called a shard, region, tablet, vnode or vBucket, depending on the system. Unrelated to network partitions. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-what">Part&nbsp;7</a>.</dd>
+
           <dt id="g-percentile">Percentile</dt>
           <dd>A threshold below which a given share of values falls. The 95th
           percentile response time (p95) is the time that 95% of requests
@@ -320,6 +341,9 @@
 
           <dt id="g-read-your-writes">Read-after-write consistency</dt>
           <dd>Also read-your-writes: a user always sees the updates they made themselves, with no promise about other users'. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-rebalancing">Rebalancing</dt>
+          <dd>Moving partitions between nodes as load grows or machines fail, fairly and without stopping. By a fixed number of partitions, by splitting dynamically, or by a fixed number per node; never by hash mod N. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-5">Part&nbsp;7</a>.</dd>
 
           <dt id="g-reliability">Reliability</dt>
           <dd>The first of the book's three concerns: continuing to work
@@ -361,6 +385,9 @@
           architectures usually mix the two. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-scatter-gather">Scatter/gather</dt>
+          <dd>Querying every partition in parallel and combining the results, as a local secondary index requires. Prone to tail latency amplification. See <a href="07-partitioning-and-sharding.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
           <dt id="g-schema-evolution">Schema evolution</dt>
           <dd>Changing a schema while keeping old and new code able to read each other's data, by rules such as new fields being optional or having defaults. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
 
@@ -369,6 +396,9 @@
 
           <dt id="g-secondary-index">Secondary index</dt>
           <dd>An index on a field other than the primary key, whose keys need not be unique; each entry holds a list of row IDs or a key made unique with one. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-service-discovery">Service discovery, routing tier</dt>
+          <dd>Finding which node serves a request. Requests can go to any node, which forwards them; through a partition-aware routing tier; or straight from partition-aware clients. Often backed by ZooKeeper. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
 
           <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
           <dd>Statements of expected performance and availability, often in
@@ -391,6 +421,9 @@
 
           <dt id="g-siblings">Siblings</dt>
           <dd>Riak's name for concurrently written values that the database keeps side by side for the application to merge. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-skew">Skew, hot spot</dt>
+          <dd>Unequal load across partitions; a hot spot is a partition with disproportionate load. The book also uses skew for timing anomalies in chapter 7. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
 
           <dt id="g-hinted-handoff">Sloppy quorum and hinted handoff</dt>
           <dd>Accepting writes on reachable nodes outside a value's home nodes when the home nodes cannot be reached, then handing them home when the network heals. It assures durability, not a quorum. See <a href="06-multi-leader-and-leaderless.html#h-sloppy">Part&nbsp;6</a>.</dd>

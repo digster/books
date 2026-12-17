@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 7 · Partitioning — Designing Data-Intensive Applications</title>
+  <meta name="description" content="Chapter 6 of Designing Data-Intensive Applications: partitioning (sharding) by key range and by hash, hot spots, local and global secondary indexes, rebalancing, and request routing, run on the book's own examples.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 7 of 17</span><span>mechanism</span><span>covers chapter 6</span><span>~17 min</span>
+      </p>
+
+      <h1 id="h-title">Partitioning: splitting the data, and moving it</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="05-leaders-and-followers.html">Part 5</a> and
+        <a href="06-multi-leader-and-leaderless.html">Part 6</a> copied the
+        whole dataset to every node. This part covers chapter 6, the
+        counterpart: splitting a dataset too big or too busy for one node into
+        pieces, each on its own node. It leans on the SSTables and indexes of
+        <a href="03-storage-and-retrieval.html">Part 3</a> and on tail latency
+        from <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part 1</a>.
+        Replication is set aside here, as the book sets it aside, because the
+        two choices are mostly independent.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-what">What a partition is</a></li>
+            <li><a href="#h-ratchet">The ratchet: from one node to a rebalancing cluster</a></li>
+            <li><a href="#h-figure">Figure: adding an eleventh node</a></li>
+            <li><a href="#h-trace">The trace: the book's cars and keys, run</a></li>
+            <li><a href="#h-routing">Request routing, and parallel queries</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-what">What a partition is</h3>
+
+        <p>The epigraph is Grace Murray Hopper in 1962, urging that we break away
+        from the sequential and state relationships, not procedures. For very
+        large datasets or very high query throughput, replication is not
+        enough, and the data must be broken into <b>partitions</b>. The book
+        opens with its terminological confusion. A partition is a shard in
+        MongoDB, Elasticsearch and SolrCloud, a region in HBase, a tablet in
+        Bigtable, a vnode in Cassandra and Riak, and a vBucket in Couchbase.
+        The book sticks with partition as the most established term. A footnote
+        adds that this has nothing to do with network partitions, a fault that
+        chapter 8 covers.</p>
+
+        <p>Each record belongs to exactly one partition, which is in effect a
+        small database of its own. The point is scalability. Partitions go to
+        different nodes of a shared-nothing cluster, so data spreads over many
+        disks and queries over many processors. A query on one partition runs
+        on one node, so throughput grows with nodes. Large queries can be
+        parallelized across nodes, though that is much harder. Teradata and
+        Tandem NonStop SQL pioneered partitioned databases in the 1980s, and
+        NoSQL databases and Hadoop warehouses rediscovered them. Partitioning
+        usually combines with replication. In the book's Figure 6-1, each node
+        leads some partitions and follows for others, and everything of
+        chapter 5 applies to each partition.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one node to a rebalancing cluster</h3>
+
+        <p>The order is the book's: key-value partitioning by range and by hash,
+        skew, secondary indexes, rebalancing. Laying it out as a ratchet of
+        designs, each pushed to the next by a specific failure, is this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Partition by key range</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>More data, or more queries, than one node can take, and the goal
+              of an even share per node. Ten nodes should handle ten times the
+              data and throughput of one. Unfair shares are <b>skew</b>. A
+              partition with disproportionate load is a <b>hot spot</b>, and in
+              the extreme nine of ten nodes sit idle. Assigning records at
+              random would be even, but then every read must ask every node.</dd>
+              <dt>What breaks</dt>
+              <dd>Finding a record without asking everyone.</dd>
+              <dt>The fix</dt>
+              <dd>Give each partition a continuous range of keys, like the
+              volumes of a paper encyclopedia. Knowing the boundaries tells you
+              the partition, and knowing the assignment tells you the node. In
+              the book's encyclopedia, volume 1 holds A and B, while volume 12
+              holds T, U, V, X, Y and Z: boundaries adapt to the data, set by an
+              administrator or by the database. Bigtable, HBase, RethinkDB and
+              MongoDB before version 2.4 work this way. Within a partition keys
+              stay sorted, as in an SSTable, so range scans are easy and a key can
+              act as a concatenated index. A sensor network keyed by timestamp can
+              fetch a month's readings in one scan.</dd>
+              <dt>What it costs</dt>
+              <dd>Hot spots under sequential keys. With timestamps as keys,
+              partitions are ranges of time, and every new reading goes to today's
+              partition while the rest sit idle. Prefixing the timestamp with the
+              sensor name spreads the writes across partitions, at the price of
+              one range query per sensor when reading several.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Partition by hash of key</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Key ranges that follow the data's skew.</dd>
+              <dt>What breaks</dt>
+              <dd>Any key that arrives in order piles onto one partition.</dd>
+              <dt>The fix</dt>
+              <dd>Hash the key first. A good 32-bit hash turns even very similar
+              strings into numbers spread evenly between 0 and
+              2<sup>32</sup> − 1. It need not be cryptographic: Cassandra and
+              MongoDB use MD5, and Voldemort uses the Fowler–Noll–Vo function. But
+              it must give the same value in every process, which Java's
+              <code>Object.hashCode()</code> and Ruby's <code>Object#hash</code>
+              do not. Each partition then owns a range of hashes. Evenly spaced
+              or pseudorandom boundaries both work, the second sometimes called
+              <b>consistent hashing</b>. The book warns against that term. In
+              Karger and colleagues' original sense it is a way of spreading load
+              over an internet-wide system of caches, a CDN, with random
+              boundaries to avoid central control. It works poorly for databases,
+              and "consistent" there has nothing to do with replica or ACID
+              consistency. So the book's advice is to say <b>hash partitioning</b>.</dd>
+              <dt>What it costs</dt>
+              <dd>Range queries. Adjacent keys scatter across every partition.
+              With MongoDB's hashed sharding a range query goes to all
+              partitions, and Riak, Couchbase and Voldemort do not support range
+              queries on the primary key. Cassandra compromises with a
+              <b>compound primary key</b>. Only its first column is hashed to pick
+              the partition, and the remaining columns sort the data within it.
+              With key (<code>user_id</code>, <code>update_timestamp</code>), a
+              social site can fetch one user's updates for a time interval, in
+              order, from one partition.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Splitting a hot key</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Hashing that spreads keys evenly.</dd>
+              <dt>What breaks</dt>
+              <dd>A single hot key. When a celebrity with millions of followers
+              does something, a storm of writes hits one key, such as their user
+              ID or the ID of the action. A key always hashes to the same
+              partition.</dd>
+              <dt>The fix</dt>
+              <dd>Most systems cannot compensate automatically, the book says, so
+              the application must. Append a random two-digit number to the hot
+              key, and its writes spread across 100 keys and so across
+              partitions.</dd>
+              <dt>What it costs</dt>
+              <dd>Every read now fetches all 100 keys and combines them, and the
+              application must remember which few keys are split, since
+              splitting every key would waste work. The book hopes future
+              systems will detect and handle skew themselves.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Partitioning secondary indexes</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Records found by primary key, which tells you the partition.</dd>
+              <dt>What breaks</dt>
+              <dd>Secondary indexes, the bread and butter of relational databases
+              and the raison d'être of search servers such as Solr and
+              Elasticsearch. They find occurrences of a value: all actions by user
+              123, all articles containing "hogwash", all red cars. Some key-value
+              stores such as HBase and Voldemort avoid them as too complex,
+              while Riak has started adding them. They do not map neatly onto
+              partitions.</dd>
+              <dt>The fix</dt>
+              <dd>There are two ways, shown on the book's site for used cars, whose
+              listings are partitioned by ID (0–499 in partition 0, 500–999 in
+              partition 1). A <b>document-partitioned</b> index, also called a
+              <b>local index</b>, lives in each partition and covers only that
+              partition's documents. A write touches one partition. But a search
+              for red cars must ask every partition and combine the answers, which
+              is <b>scatter/gather</b>, prone to tail latency amplification.
+              MongoDB, Riak, Cassandra, Elasticsearch, SolrCloud and VoltDB do
+              this. A <b>term-partitioned</b> index, a <b>global index</b>, covers
+              all partitions but is itself partitioned by term. In the book's
+              example, colors a to r go to index partition 0 and s to z to
+              partition 1, with makes split between f and h. Partitioning by the
+              term itself allows range scans, such as on asking price, and
+              partitioning by a hash of the term spreads load. A read asks one
+              partition.</dd>
+              <dt>What it costs</dt>
+              <dd>The local index makes reads expensive. The global index makes
+              writes slower and more complex, since one document's terms may sit
+              on several partitions. Keeping it exactly current would take a
+              distributed transaction, so in practice updates are often
+              asynchronous. DynamoDB says its global secondary indexes update
+              within a fraction of a second normally, and longer when
+              infrastructure fails. Riak's search and Oracle's warehouse also use
+              global indexes. Vendors recommend schemes that let index queries
+              hit one partition, which is impossible when filtering on several
+              indexes at once, such as color and make.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Rebalancing: never hash mod N</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Partitions on nodes. Throughput grows, needing more processors;
+              data grows, needing more disk and RAM; machines fail. Each means
+              moving load between nodes, which is <b>rebalancing</b>. It should
+              leave load fair, keep the database serving during the move, and
+              move no more data than necessary.</dd>
+              <dt>What breaks</dt>
+              <dd>The obvious assignment, a key's hash mod the number of nodes,
+              moves almost everything whenever that number changes. The book's
+              example key hashes to 123456: node 6 of 10, node 3 of 11, node 0 of
+              12.</dd>
+              <dt>The fix</dt>
+              <dd>There are three strategies. With a <b>fixed number of
+              partitions</b>, there are many more partitions than nodes, say
+              1,000 for 10 nodes, about 100 each. A new node steals a few
+              partitions from every node, and keys never change partition; only
+              partitions move, while the old assignment serves requests in the
+              meantime. Stronger machines can take more partitions. Riak,
+              Elasticsearch, Couchbase and Voldemort do this. With <b>dynamic
+              partitioning</b>, used for key ranges in HBase and RethinkDB, a
+              partition that grows past a size (10&nbsp;GB by default in HBase)
+              splits in two, like a B-tree page, and one half may move. A
+              shrinking one merges with a neighbour. MongoDB since 2.4 does this
+              for both range and hash partitioning. The third is
+              <b>partitioning proportionally to nodes</b>, a fixed number of
+              partitions per node, as in Cassandra and Ketama. A new node
+              randomly picks that many existing partitions, splits each and takes
+              half. Cassandra's default is 256 per node, enough for the random
+              splits to average out to a fair share, and Cassandra 3.0 added an
+              algorithm that avoids unfair splits. This is closest to Karger's
+              consistent hashing, and it needs hash partitioning so that
+              boundaries can be chosen at random.</dd>
+              <dt>What it costs</dt>
+              <dd>Fixed counts must be chosen at the start, high enough for
+              future nodes but not so high that per-partition overhead dominates.
+              Since each partition holds a fixed fraction, a growing dataset
+              makes partitions too big to move or recover cheaply, while a small
+              one leaves them too small; the best size is "just right".
+              Dynamic partitioning starts an empty database with one partition
+              and so one busy node, unless it is <b>pre-split</b>, which needs the
+              key distribution known in advance.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">Automatic or manual</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Strategies that say how to move partitions, not who decides
+              when.</dd>
+              <dt>What breaks</dt>
+              <dd>Rebalancing is expensive: rerouting requests and moving a lot of
+              data can overload the network and nodes. Combined with automatic
+              failure detection it can be dangerous. A node slowed by overload is
+              declared dead, its load is moved to others, which adds load
+              everywhere, and a cascade follows.</dd>
+              <dt>The fix</dt>
+              <dd>A human in the loop. Couchbase, Riak and Voldemort compute a
+              suggested assignment automatically but wait for an administrator to
+              commit it.</dd>
+              <dt>What it costs</dt>
+              <dd>Speed of response, in exchange for fewer operational
+              surprises.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 200" role="img" aria-labelledby="rb-title rb-desc">
+            <title id="rb-title">Adding an eleventh node</title>
+            <desc id="rb-desc">Two bars for 100,000 keys hashed with MD5. With the
+            key's hash mod the number of nodes, growing from 10 to 11 nodes moves
+            90.8% of keys. With 1,000 fixed partitions, the new node takes 90
+            partitions and 9.0% of keys move. Beneath, the book's example key
+            whose hash is 123456 goes to node 6, then 3, then 0 as the cluster
+            grows from 10 to 11 to 12 nodes under mod N.</desc>
+            <text x="0" y="16" class="fig-sub">share of 100,000 keys that move when node 11 joins</text>
+            <text x="0" y="48" class="fig-label">hash mod N</text>
+            <rect x="130" y="34" width="232" height="20" rx="2" class="fig-box"/>
+            <text x="368" y="49" class="fig-val">90.8%</text>
+            <text x="0" y="84" class="fig-label">1,000 fixed</text>
+            <text x="0" y="98" class="fig-label">partitions</text>
+            <rect x="130" y="76" width="23" height="20" rx="2" class="fig-box-hi"/>
+            <text x="160" y="91" class="fig-val">9.0%</text>
+            <path d="M 0 118 L 420 118" class="fig-line"/>
+            <text x="0" y="140" class="fig-sub">the book's key, hash 123456, under mod N</text>
+            <rect x="0" y="150" width="120" height="30" rx="3" class="fig-box"/>
+            <text x="60" y="170" class="fig-val" text-anchor="middle">10 nodes: 6</text>
+            <rect x="150" y="150" width="120" height="30" rx="3" class="fig-box"/>
+            <text x="210" y="170" class="fig-val" text-anchor="middle">11 nodes: 3</text>
+            <rect x="300" y="150" width="120" height="30" rx="3" class="fig-box"/>
+            <text x="360" y="170" class="fig-val" text-anchor="middle">12 nodes: 0</text>
+            <path d="M 122 165 L 148 165" class="fig-flow"/>
+            <path d="M 272 165 L 298 165" class="fig-flow"/>
+            <text x="0" y="196" class="fig-sub">every growth step moves this key again</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run.
+          Under mod N a key's home depends on the cluster size, so almost every
+          key moves at every step. With a fixed number of partitions, a key's
+          partition never changes, and only the new node's fair share moves.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">The book's cars and keys, run</h3>
+          <p>The six listings are the book's (its Figures 6-4 and 6-5), and so are
+          the key 123456 and the partition counts. The page's run adds 100,000
+          generated keys, one new listing and the random-split trials.</p>
+          <ol>
+            <li><b>Scatter/gather.</b> The cars are 191 (red Honda, Palo Alto),
+            214 (black Dodge, San Jose) and 306 (red Ford, Sunnyvale) in partition
+            0, and 515 (silver Ford, Milpitas), 768 (red Volvo, Cupertino) and 893
+            (silver Audi, Santa Clara) in partition 1. With local indexes,
+            <code>color:red</code> is [191, 306] in partition 0 and [768] in
+            partition 1. The search reads <span class="val">2 partitions</span>
+            and merges them.</li>
+            <li><b>Global index read.</b> With the book's term boundaries,
+            <code>color:red</code> falls in index partition 0 and holds
+            <span class="val">[191, 306, 768]</span>: one partition read.
+            <code>make:Ford</code> is [306, 515], also in partition 0.</li>
+            <li><b>Global index write.</b> This page adds listing 999, a red Volvo.
+            The document goes to partition 1. With local indexes, only partition 1
+            changes. With the global index, <code>color:red</code> lives in index
+            partition 0 and <code>make:Volvo</code> (h to z) in index partition 1,
+            so one write touches <span class="val">both</span>. That is why such
+            indexes are updated asynchronously.</li>
+            <li><b>Hash mod N.</b> Key 123456 goes to node 6, then 3, then 0 as the
+            cluster grows from 10 to 11 to 12. Over 100,000 keys hashed with MD5,
+            growing from 10 to 11 nodes moves <span class="val">90.8%</span>
+            of them.</li>
+            <li><b>Fixed partitions.</b> With 1,000 partitions on 10 nodes, the
+            new node steals from the fullest until it holds 90. Nodes end with
+            90 or 91 partitions, and only <span class="val">9.0%</span> of keys
+            move, because no key changes partition.</li>
+            <li><b>Hot key.</b> A celebrity key with suffixes 00 to 99 spreads over
+            10 hash partitions as 4 to 16 subkeys per partition. Every read now
+            fetches 100 keys.</li>
+            <li><b>Random splits.</b> In the book's Cassandra scheme of 256
+            partitions per node, a new eleventh node took between
+            <span class="val">8.3% and 9.6%</span> of the data in 20 trials,
+            around the fair 9.1%. With one partition per node it took anywhere
+            from 1.0% to 36.6%. That is why the default is large.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-routing">Request routing, and parallel queries</h3>
+
+        <p>Once partitions move, how does a client know where to send a request
+        for key "foo"? It is an instance of <b>service discovery</b>, which any
+        highly available networked software faces. The book gives three
+        approaches. A client may contact any node, perhaps through a round-robin
+        load balancer, which serves the request or forwards it. All requests
+        may go through a partition-aware <b>routing tier</b>. Or clients may know
+        the partitioning and connect directly. In each case, whoever routes must
+        learn of changes, and all must agree, or requests go astray. That
+        agreement is consensus, hard to implement correctly (chapter 9). So many
+        systems rely on a coordination service such as <b>ZooKeeper</b>. Nodes
+        register in it, it holds the authoritative mapping of partitions to
+        nodes, and routers subscribe to changes. LinkedIn's Espresso does this
+        through Helix, as do HBase, SolrCloud and Kafka. MongoDB has its own
+        config servers, with mongos daemons as the routing tier. Cassandra and
+        Riak instead spread cluster state among nodes by a <b>gossip
+        protocol</b> and let any node forward requests, which puts complexity
+        in the nodes and avoids an external dependency. Couchbase does not
+        rebalance automatically and routes through moxi. For finding the
+        nodes' IP addresses, which change slowly, DNS usually suffices.</p>
+
+        <p>Most NoSQL stores answer only single-key queries plus scatter/gather.
+        <b>Massively parallel processing</b> (MPP) relational databases, used
+        for analytics, go further. Their optimizers break a warehouse query of
+        joins, filters, groupings and aggregations into stages and partitions
+        that run in parallel across the cluster. The book defers the techniques
+        to chapter 10.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each partitioning choice, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Choice</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Key range</th><td class="currency">hot spots on sequential keys</td><td>Range scans matter</td></tr>
+              <tr><th scope="row">Hash of key</th><td class="currency">range queries on the key</td><td>Even load matters more</td></tr>
+              <tr><th scope="row">Compound key (Cassandra)</th><td class="currency">ranges only within the first column's value</td><td>One-to-many data read in order</td></tr>
+              <tr><th scope="row">Split hot key</th><td class="currency">100 reads per read; bookkeeping</td><td>A known, very hot key</td></tr>
+              <tr><th scope="row">Local index</th><td class="currency">scatter/gather reads; tail latency</td><td>Writes dominate, or queries name the partition</td></tr>
+              <tr><th scope="row">Global index</th><td class="currency">multi-partition writes; asynchronous staleness</td><td>Reads dominate</td></tr>
+              <tr><th scope="row">Fixed partitions</th><td class="currency">a count chosen in advance</td><td>Data size roughly predictable</td></tr>
+              <tr><th scope="row">Dynamic partitions</th><td class="currency">one hot node when empty; pre-splitting</td><td>Data size varies widely</td></tr>
+              <tr><th scope="row">Automatic rebalancing</th><td class="currency">cascading failures</td><td>With careful limits, or a human to commit</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Brisk and taxonomic. This is the book's shortest chapter, and it reads
+        like a well-organized survey: each scheme, its users, its catch. It
+        enjoys correcting names. It lists a partition's aliases from shard to
+        vBucket, and asks that "consistent hashing" be retired because it is
+        confusing. Its examples are homely, from the encyclopedia volumes to
+        the used-car site. Its warnings are operational: never hash mod N, and
+        keep a human in the loop.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanics are established and checkable: this page reproduced
+        the mod-N arithmetic and both index layouts, and ran the rebalancing
+        strategies. The claims about which product does what come from each
+        product's documentation and date quickly. The advice to keep humans in
+        the loop rests on reasoning about cascading failure, not on data. The
+        hope that systems will learn to handle skew automatically is a
+        forecast.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's insistence that partitioning and replication are separate
+        choices is a teaching simplification it states openly. In running
+        systems the two interact, since each partition has its own replicas
+        and leaders, and the routing metadata of this chapter must also track
+        who leads each partition. The book returns to the interaction when
+        transactions and consensus span partitions, in chapters 7 and 9.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Key-range against hash partitioning, and the trade between range
+        scans and even load. Skew and hot spots. Local indexes with
+        scatter/gather against global indexes with asynchronous, multi-partition
+        writes. Rebalancing by fixed, dynamic or per-node partitions, and never
+        by mod N. Request routing through ZooKeeper or gossip. Chapter 6 ends by
+        asking what happens when a write to one partition succeeds and another
+        fails. That question, about operations spanning several objects,
+        opens chapter 7.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="06-multi-leader-and-leaderless.html"><span class="dir">Previous</span><span class="lbl">Part 6 · Many leaders, and none</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
