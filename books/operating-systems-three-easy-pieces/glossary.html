@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~42 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~45 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -330,6 +330,13 @@
           Linux from phones to datacenters. See <a
           href="08-complete-vm-systems.html#h-vms">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-cylinder-group">Cylinder group and block group</dt>
+          <dd>FFS divides the disk into groups of consecutive
+          cylinders, each with its own superblock copy, bitmaps,
+          inodes and data; ext2 to ext4 use groups of consecutive
+          block addresses instead. See <a
+          href="16-vsfs-and-ffs.html#h-turn-2">Part&nbsp;16</a>.</dd>
+
           <dt id="g-dangling">Dangling pointer, double free, invalid free</dt>
           <dd>Using memory after freeing it; freeing it twice; freeing
           a pointer <code>malloc</code> never returned. All
@@ -425,6 +432,12 @@
           returns. See <a
           href="02-the-process.html#h-api">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-extent">Extent</dt>
+          <dd>A disk pointer plus a length, describing a contiguous
+          run of blocks in one entry; more compact than per-block
+          pointers, used by XFS and ext4. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
           <dt id="g-external-frag">External fragmentation</dt>
           <dd>Free memory broken into holes too small to use, though
           their total would suffice. Inevitable with
@@ -438,6 +451,13 @@
           It excludes silent corruption and single unreadable blocks.
           See <a href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
 
+          <dt id="g-ffs">Fast File System (FFS)</dt>
+          <dd>Berkeley's 1984 redesign of the UNIX file system
+          (McKusick, Joy, Leffler, Fabry): the same interface, a
+          disk-aware layout. The old system had delivered 2% of disk
+          bandwidth. See <a
+          href="16-vsfs-and-ffs.html#h-turn-2">Part&nbsp;16</a>.</dd>
+
           <dt id="g-ticket-lock">Fetch-and-add and the ticket lock</dt>
           <dd>Fetch-and-add atomically increments a value and returns
           the old one. The ticket lock (Mellor-Crummey and Scott,
@@ -445,6 +465,12 @@
           admits threads when <code>turn</code> reaches theirs, so
           every waiter gets in, in order. See <a
           href="10-locks.html#h-turn-5">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-fat">File allocation table (FAT)</dt>
+          <dd>Linked allocation with the next-block links kept in a
+          table, the classic Windows file system before NTFS. It has
+          no inodes, so no hard links. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
 
           <dt id="g-file">File and inode number</dt>
           <dd>A linear array of bytes the OS stores without
@@ -571,11 +597,22 @@
           the hardware routes to the device. See <a
           href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
 
+          <dt id="g-bitmap">Inode and data bitmaps</dt>
+          <dd>One bit per inode or data block, 0 free and 1 allocated,
+          read and written only when allocating. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
           <dt id="g-inode">Inode and <code>stat</code></dt>
           <dd>The persistent per-file structure holding its metadata:
           size, owner, permissions, link count, times and where its
           blocks are. <code>stat</code> reports it. See <a
           href="15-files-and-directories.html#h-dirs">Part&nbsp;15</a>.</dd>
+
+          <dt id="g-inode-table">Inode table</dt>
+          <dd>The on-disk array of inodes; an inode's number locates
+          it by arithmetic. In vsfs, five 4 KB blocks of 256-byte
+          inodes, 80 in all. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
 
           <dt id="g-internal-frag">Internal fragmentation</dt>
           <dd>Space wasted inside an allocated unit, such as the
@@ -628,6 +665,13 @@
           trap or interrupt, and from which return-from-trap
           restores them. See <a
           href="02-the-process.html#h-figure">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-large-file-exception">Large-file exception and amortization</dt>
+          <dd>FFS spreads a large file's chunks across groups so it
+          does not fill one; chunks must be big enough to amortize the
+          seek between them (4 MB at 40 MB/s and 10 ms gives about 91%
+          of peak). See <a
+          href="16-vsfs-and-ffs.html#h-turn-4">Part&nbsp;16</a>.</dd>
 
           <dt id="g-latent-sector-error">Latent sector error</dt>
           <dd>A single block that cannot be read on an otherwise
@@ -770,6 +814,13 @@
           top, demotion by allotment, and a periodic boost. See <a
           href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-multilevel-index">Multi-level index</dt>
+          <dd>An inode's block pointers: direct pointers, then an
+          indirect block of 1,024 pointers, a double indirect block,
+          perhaps a triple. With 12 direct pointers and 4 KB blocks:
+          48 KB, 4,144 KB, just over 4 GB, about 4 TB. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
           <dt id="g-multilevel">Multi-level page table and page directory</dt>
           <dd>A page table chopped into page-sized pieces, with only
           the non-empty pieces allocated and a page directory (of
@@ -907,6 +958,11 @@
           <code>pthread_cond_wait</code>/<code>signal</code>;
           compiled with <code>-pthread</code>. See <a
           href="09-threads-and-races.html#h-api">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-preallocation">Pre-allocation</dt>
+          <dd>Reserving a run of free blocks (say 8) for a new file so
+          part of it is contiguous, as ext2 and ext3 do. See <a
+          href="16-vsfs-and-ffs.html#h-dirs">Part&nbsp;16</a>.</dd>
 
           <dt id="g-preemption">Preemption</dt>
           <dd>Stopping a running job to run another, which the timer
@@ -1159,6 +1215,20 @@
           go on one disk before moving to the next. No redundancy. See
           <a href="14-raid.html#h-item-0">Part&nbsp;14</a>.</dd>
 
+          <dt id="g-sub-block">Sub-blocks and parameterization</dt>
+          <dd>FFS's 512-byte sub-blocks for small files, copied into a
+          full block as a file grows; and parameterized layout,
+          skipping sectors so a sequential read does not miss the next
+          block. See <a
+          href="16-vsfs-and-ffs.html#h-turn-5">Part&nbsp;16</a>.</dd>
+
+          <dt id="g-superblock">Superblock</dt>
+          <dd>The block describing a whole file system: how many
+          inodes and data blocks, where the inode table starts, and a
+          magic number naming the type. Read first at mount; FFS keeps
+          a copy in every group. See <a
+          href="16-vsfs-and-ffs.html#h-layout">Part&nbsp;16</a>.</dd>
+
           <dt id="g-superuser">Superuser (root)</dt>
           <dd>The one user who can control every process and run
           commands such as <code>shutdown</code>; the book advises
@@ -1322,6 +1392,13 @@
           of the early 1960s; Linux's futex-based mutex spins once.
           See <a href="10-locks.html#h-turn-8">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-unified-page-cache">Unified page cache; static and dynamic partitioning</dt>
+          <dd>One pool of memory pages shared between virtual memory
+          and the file system, in place of a fixed file cache of about
+          10% of memory: dynamic partitioning rather than static. See
+          <a
+          href="16-vsfs-and-ffs.html#h-turn-1">Part&nbsp;16</a>.</dd>
+
           <dt id="g-unwritten-contract">Unwritten contract</dt>
           <dd>Schlosser and Ganger's name for what clients assume of
           disks but no interface states: nearby blocks are faster to
@@ -1361,6 +1438,12 @@
           frame number and leaves the offset alone. See <a
           href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-vsfs">vsfs</dt>
+          <dd>The book's Very Simple File System: a superblock, an
+          inode bitmap, a data bitmap, an inode table and a data
+          region, on a 64-block disk. See <a
+          href="16-vsfs-and-ffs.html#h-think">Part&nbsp;16</a>.</dd>
+
           <dt id="g-wired">Wired TLB entries</dt>
           <dd>TLB slots reserved for the OS so that, for instance, the
           TLB-miss handler can never miss. See <a
@@ -1377,6 +1460,12 @@
           <dd>The set of jobs a system runs, and the assumptions a
           policy makes about them. See <a
           href="03-scheduling.html#h-assumptions">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-buffering">Write buffering and the durability/performance trade-off</dt>
+          <dd>Holding writes in memory for five to thirty seconds so
+          they can be batched, scheduled or avoided, at the risk of
+          losing them in a crash. See <a
+          href="16-vsfs-and-ffs.html#h-turn-1">Part&nbsp;16</a>.</dd>
 
           <dt id="g-yield">Yield</dt>
           <dd>A system call by which a thread gives up the processor,
