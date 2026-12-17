@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~15 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~17 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -53,6 +53,12 @@
           own value, because the OS maps each address space
           separately onto physical memory. First met in <a
           href="01-three-easy-pieces.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-asid">Address-space identifier (ASID)</dt>
+          <dd>A short tag on each TLB entry naming its process, so
+          entries survive a context switch instead of being
+          flushed. x86's version is the PCID. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
 
           <dt id="g-allotment">Allotment</dt>
           <dd>How long a job may run at one MLFQ priority level before
@@ -217,6 +223,12 @@
           See <a
           href="03-scheduling.html#h-trace">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-soft-tlb">Hardware- and software-managed TLB</dt>
+          <dd>Whether the hardware walks the page table on a miss
+          (x86, through CR3) or traps to an OS handler that loads
+          the TLB with privileged instructions (MIPS, SPARC). See
+          <a href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
           <dt id="g-header">Header and magic number</dt>
           <dd>The few bytes an allocator keeps just before each block
           it hands out, holding the block's size and, in the
@@ -241,6 +253,12 @@
           feature without the client noticing, as the MMU does on
           every memory reference. See <a
           href="04-address-spaces.html#h-translation">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-inverted">Inverted page table</dt>
+          <dd>One system-wide table with an entry per physical frame,
+          saying which process and virtual page use it; searched
+          through a hash table. The PowerPC used one. See <a
+          href="06-paging.html#h-more">Part&nbsp;6</a>.</dd>
 
           <dt id="g-isolation">Isolation</dt>
           <dd>Keeping processes from affecting one another or the OS.
@@ -316,6 +334,13 @@
           top, demotion by allotment, and a periodic boost. See <a
           href="03-scheduling.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-multilevel">Multi-level page table and page directory</dt>
+          <dd>A page table chopped into page-sized pieces, with only
+          the non-empty pieces allocated and a page directory (of
+          PDEs) recording where they are. One extra memory access
+          per level on a TLB miss. See <a
+          href="06-paging.html#h-turn-5">Part&nbsp;6</a>.</dd>
+
           <dt id="g-multiprogramming">Multiprogramming</dt>
           <dd>Loading several jobs into memory and switching among
           them, so that the processor is not idle while one waits
@@ -326,6 +351,24 @@
           <dd>A Unix priority hint from −20 to +19; CFS turns it into
           a weight. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-page">Page and page frame</dt>
+          <dd>A fixed-size unit of virtual memory, and the same-sized
+          slot of physical memory that holds one. Any page can go
+          in any frame. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-page-table">Page table</dt>
+          <dd>The per-process structure mapping virtual page numbers
+          to frame numbers. Linear (an array), segmented,
+          multi-level or inverted. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-pte">Page-table entry (PTE)</dt>
+          <dd>One translation, with its valid, protection, present,
+          dirty and reference (accessed) bits. x86's has no
+          separate valid bit: P=0 just traps. See <a
+          href="06-paging.html#h-memtrace">Part&nbsp;6</a>.</dd>
 
           <dt id="g-persistence">Persistence</dt>
           <dd>The third piece: keeping data safe on devices that
@@ -469,6 +512,12 @@
           the Atlas. See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-locality">Temporal and spatial locality</dt>
+          <dd>The tendency of programs to reuse what they used
+          recently, and to use what is near what they just used.
+          What every cache, including the TLB, depends on. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
           <dt id="g-time-sharing">Time sharing and space sharing</dt>
           <dd>Sharing a resource by turns (the processor) or by
           division (disk blocks). Time sharing is how the OS gives
@@ -481,6 +530,19 @@
           handler the OS registered at boot, so the OS regains
           control without the process's cooperation. See <a
           href="02-the-process.html#h-turn-2">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-tlb-coverage">TLB coverage (Culler's law)</dt>
+          <dd>The memory a TLB can map at once: entries times page
+          size. A program that touches more pages than that runs
+          far slower than its reference count suggests: RAM isn't
+          always RAM. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-tlb">Translation-lookaside buffer (TLB)</dt>
+          <dd>A small, fully associative hardware cache of recent
+          translations in the MMU. A hit translates at once; a
+          miss walks the page table. See <a
+          href="06-paging.html#h-turn-2">Part&nbsp;6</a>.</dd>
 
           <dt id="g-transparency">Transparency</dt>
           <dd>In the book's sense, the property of an illusion the
@@ -532,6 +594,17 @@
           seems to need black magic. The book's law: avoid them
           where possible. See <a
           href="03-scheduling.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-vpn">VPN, PFN and offset</dt>
+          <dd>A virtual address is a virtual page number and an
+          offset; translation replaces the VPN with a physical
+          frame number and leaves the offset alone. See <a
+          href="06-paging.html#h-turn-1">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-wired">Wired TLB entries</dt>
+          <dd>TLB slots reserved for the OS so that, for instance, the
+          TLB-miss handler can never miss. See <a
+          href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
 
           <dt id="g-workload">Workload</dt>
           <dd>The set of jobs a system runs, and the assumptions a

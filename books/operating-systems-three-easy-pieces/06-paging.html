@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 6 · Paging — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 18–20 of Operating Systems: Three Easy Pieces: pages and page tables, why paging is too slow and too big, the TLB, bigger pages, the Multics hybrid and multi-level page tables — with the book's two-level example walked through a TLB miss and its hits.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 6 of 22</span><span>mechanism</span><span>covers chapters 18–20</span><span>~26 min</span>
+      </p>
+
+      <h1 id="h-title">Paging: fixed-size pieces, and the two bills they run up</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 5 ended with the book's advice to stop allocating memory in
+        variable-sized pieces. This part takes it: memory is cut into pages of
+        one size. That cures external fragmentation and creates two new
+        problems, which the next two chapters solve. Translation is too slow,
+        which the TLB fixes, and page tables are too big, which bigger pages,
+        hybrids and multi-level tables fix. <em>Assumes Parts 4 and 5</em>:
+        translation, the MMU, segments and fragmentation.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-ratchet">The ratchet, across three chapters</a></li>
+            <li><a href="#h-memtrace">Chapter 18's memory trace</a></li>
+            <li><a href="#h-tlb">Chapter 19: the TLB in detail</a></li>
+            <li><a href="#h-smaller">Chapter 20: the two-level example</a></li>
+            <li><a href="#h-figure">The shape of it</a></li>
+            <li><a href="#h-trace">The trace: a TLB miss, then hits</a></li>
+            <li><a href="#h-code">The smallest version that shows it</a></li>
+            <li><a href="#h-more">Deeper trees, inverted tables, swapped tables</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <p>Chapter 18 opens with a saying about operating systems: faced with
+        almost any space-management problem, they either chop the space into
+        variable-sized pieces or into fixed-sized ones. Segmentation took the
+        first road and ran into fragmentation. <b>Paging</b> takes the second.
+        It is an old idea too, going back to the Atlas, the machine Part 1
+        credited with the system call.</p>
+
+        <h3 id="h-ratchet">The ratchet, across three chapters</h3>
+
+        <p>The three chapters are one escalation, and the book says so as
+        it goes. Chapter 18 ends by naming the two problems paging creates, and
+        chapters 19 and 20 open by taking one each. The turns follow the
+        book's order. The layout, and the cross-chapter numbering, are this
+        page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Pages and a page table</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Segments of every size, and memory full of holes between
+              them.</dd>
+              <dt>What breaks</dt>
+              <dd>Allocation, over time, as the holes multiply.</dd>
+              <dt>The fix</dt>
+              <dd>Divide the address space into fixed-size <b>pages</b> and
+              physical memory into <b>page frames</b> of the same size. Any page
+              can go in any frame, so placing an address space means finding
+              enough free frames, from a free list, in any order. The book's
+              example is a 64-byte address space with four 16-byte pages, in a
+              128-byte memory of eight frames. Virtual page 0 sits in frame 3,
+              page 1 in frame 7, page 2 in frame 5 and page 3 in frame 2; frames
+              1, 4 and 6 are free, and frame 0 is the OS's. The OS records this in
+              a per-process <b>page table</b>. An address splits into a
+              <b>virtual page number</b> (VPN) and an <b>offset</b> within the
+              page. Address 21 is binary 010101: VPN 01, offset 0101. Page 1
+              is in frame 7, binary 111, so the physical address is 111 0101,
+              which is 117. The offset is never translated. A footnote gives the
+              scale of the real thing: if a 32-bit address space were a tennis
+              court, a 64-bit one would be about the size of Europe. The book
+              names the main gain as flexibility, since paging makes no
+              assumption about how the heap and stack grow.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Two bills. <b>Size</b>: a 32-bit address space
+              with 4&nbsp;KB pages has a 20-bit VPN, so about a million
+              translations. At 4 bytes per <b>page-table entry</b> (PTE) that is
+              <span class="val">4&nbsp;MB per process</span>, and with 100
+              processes, 400&nbsp;MB of memory spent on translations. Far too
+              big for the MMU, the tables live in memory. <b>Speed</b>: every
+              memory reference now needs a second one first, to fetch the PTE.
+              The hardware finds it from a <b>page-table base register</b>: the
+              PTE's address is the base plus the VPN times the size of an entry.
+              The chapter estimates this slows a process by a factor of two or
+              more.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Too slow: a cache of translations</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A page table in memory, consulted before every fetch, load
+              and store.</dd>
+              <dt>What breaks</dt>
+              <dd>Speed: two memory accesses for every one the program
+              asked for.</dd>
+              <dt>The fix</dt>
+              <dd>A <b>translation-lookaside buffer</b> (TLB), a name kept for
+              historical reasons; the book says <i>address-translation cache</i>
+              would describe it better. It is a small hardware cache in the MMU
+              holding recent translations. On each reference the hardware
+              checks the TLB first. A <b>hit</b> gives the frame at once; a
+              <b>miss</b> means walking the page table, inserting the
+              translation in the TLB and retrying the instruction. The book
+              quotes the claim that TLBs, in a real sense, make virtual memory
+              possible.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Hardware, kept small because a fast cache must be
+              small: physics, the speed of light. A miss still pays the full
+              walk. The TLB also brings three problems of its own, which make up
+              the rest of chapter 19: what to do with it at a context switch, what
+              to evict, and programs that touch more pages than it holds.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Too big: bigger pages</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A fast common case, but linear page tables of 4&nbsp;MB per
+              process.</dd>
+              <dt>What breaks</dt>
+              <dd>Memory, spent on page tables full of invalid entries.</dd>
+              <dt>The fix</dt>
+              <dd>Bigger pages. With 16&nbsp;KB pages, a 32-bit address has an
+              18-bit VPN and a 14-bit offset: 2<sup>18</sup> entries, 1&nbsp;MB per
+              table, four times smaller, exactly mirroring the fourfold larger
+              page.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost"><b>Internal fragmentation</b>: big pages that are
+              partly used. Most systems therefore keep small pages: 4&nbsp;KB on
+              x86 and 8&nbsp;KB on SPARCv9. An aside adds that many architectures
+              now support several page sizes, for instance a single 4&nbsp;MB page
+              for a database's large structure. The aim is not smaller tables
+              but less pressure on the TLB, and research shows this makes the
+              OS's memory manager notably more complex.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Too big: a hybrid of paging and segments</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Small pages and a linear table that is mostly invalid. The
+              book's 16&nbsp;KB address space with 1&nbsp;KB pages maps one code
+              page (to frame 10), one heap page (frame 23) and two stack pages
+              (frames 28 and 4). The other twelve of its sixteen entries are
+              invalid.</dd>
+              <dt>What breaks</dt>
+              <dd>Nothing new. The waste is the old problem, seen at the scale
+              of a page table.</dd>
+              <dt>The fix</dt>
+              <dd>The book's tip is to combine two good ideas when you have them,
+              as in a Reese's Peanut Butter Cup. The creators of Multics, in
+              particular Jack Dennis, did so. Give each segment its own page
+              table. The segment's base register now holds the physical address
+              of that segment's page table, and its bounds register the number
+              of valid pages. On a 32-bit machine the top two bits pick the
+              segment (01 code, 10 heap, 11 stack, 00 unused). The pages between
+              heap and stack need no table entries at all.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Segmentation's two weaknesses, returned. It
+              assumes a usage pattern, so a large, sparsely used heap still wastes
+              table space. And page tables are now of arbitrary length, so
+              finding room for them brings back external fragmentation. Another
+              tip, on hybrids, points out that some work and some don't: hybrid
+              corn, yes; the zebra-donkey cross, perhaps not.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-5">Too big: page the page table</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A linear table, or a segmented one, still holding invalid
+              entries for unused regions.</dd>
+              <dt>What breaks</dt>
+              <dd>The same waste, which the hybrid only moved.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>multi-level page table</b>, which turns the linear table
+              into something like a tree and is used by x86, among many. Chop
+              the page table into page-sized pieces, and do not allocate any
+              piece whose entries are all invalid. A new structure, the <b>page
+              directory</b>, records which pieces exist and where. Each
+              <b>page-directory entry</b> (PDE) has a valid bit and a frame
+              number, and it is valid if at least one PTE in its piece is.
+              Table space is now proportional to the address space in use. And
+              because every piece is exactly one page, pieces can go in any free
+              frame, which ends the hunt for 4&nbsp;MB of contiguous memory.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Time on a miss: two memory loads, one for the PDE
+              and one for the PTE, where a linear table needed one. A TLB hit
+              costs exactly what it did. And complexity, in whichever of hardware
+              or OS does the walk. A tip calls this a time-space trade-off, and
+              another warns against complexity that is not needed, quoting
+              Saint-Exupéry on perfection being reached when nothing is left to
+              take away. The authors add that saying so is easier than doing
+              it.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <h3 id="h-memtrace">Chapter 18's memory trace</h3>
+
+        <p>Before chapter 18 closes it makes the cost of turn 1 concrete, and
+        the PTE's contents come first. A <b>valid bit</b> marks translations
+        that exist, which is what lets a sparse address space go unmapped.
+        <b>Protection bits</b> say read, write, execute. A <b>present bit</b>
+        says whether the page is in memory or swapped to disk (Part 7). A
+        <b>dirty bit</b> says whether it has been written since it was loaded,
+        and a <b>reference</b> (or accessed) bit says whether it has been
+        touched, which matters for replacement. The x86 PTE has a present bit
+        (P), read/write (R/W), user/supervisor (U/S), three cache-control bits
+        (PWT, PCD, PAT), a global bit (G), accessed (A), dirty (D) and the frame
+        number. An aside explains why there is no separate valid bit. P=0 means
+        "trap to the OS", and the OS's own structures decide whether the page is
+        merely absent or never existed, an instance of hardware providing the
+        minimum and leaving the rest to software.</p>
+
+        <p>The trace is a loop that sets a thousand integers to zero, compiled to
+        four x86 instructions at virtual addresses 1024, 1028, 1032 and 1036 (a
+        <code>movl</code> into the array, <code>incl</code>, <code>cmpl</code>
+        against 0x03e8, which is 1000, and <code>jne</code>; a footnote admits
+        x86 instructions are not really all four bytes). The assumptions: a
+        64&nbsp;KB address space, 1&nbsp;KB pages, a linear page table at
+        physical 1&nbsp;KB. The code page, VPN 1, is in frame 4, and the
+        4,000-byte array at virtual 40,000–44,000 spans VPNs 39–42, in frames
+        7–10. Every iteration makes <b>ten</b> memory accesses: four instruction
+        fetches and one store, each preceded by a page-table access. Half the
+        memory traffic is bookkeeping.</p>
+
+        <p>The chapter plots the first five iterations and asks what happens
+        after them. It leaves the answer to the reader; this page has worked it
+        out from the chapter's numbers. Each iteration reads the code page's PTE,
+        at physical 1,024 + 1 × 4 = 1,028, four times, and fetches the four
+        instructions from physical 4,096, 4,100, 4,104 and 4,108, which never
+        change. The store's PTE is at 1,024 + 39 × 4 = 1,180. The store itself
+        goes to physical 7,232 and climbs by 4 each time: virtual 40,000 is 64
+        bytes into page 39, in frame 7, and 7 × 1,024 + 64 = 7,232. At
+        iteration 240 the array crosses into page 40. The PTE read moves to
+        1,184 and the store jumps to frame 8, physical 8,192. The same happens
+        at iteration 496 (page 41, frame 9) and 752 (page 42, frame 10). Over
+        the whole loop, 10,000 accesses include 5,000 page-table reads. With
+        the TLB of the next chapter, the same loop would miss just five times:
+        once for the code page and once for each of the array's four pages. The
+        chapter's closing footnote apologises
+        that things are about to get more complicated, then says it is not
+        really sorry, but is sorry about not being sorry.</p>
+
+        <h3 id="h-tlb">Chapter 19: the TLB in detail</h3>
+
+        <p><b>An array, and locality.</b> The book's example has ten 4-byte
+        integers starting at virtual address 100, in an 8-bit address space with
+        16-byte pages (a 4-bit VPN and a 4-bit offset). <code>a[0]</code> to
+        <code>a[2]</code> are on page 6, <code>a[3]</code> to <code>a[6]</code>
+        on page 7, and <code>a[7]</code> to <code>a[9]</code> on page 8. Summing
+        the array gives miss, hit, hit, miss, hit, hit, hit, miss, hit, hit:
+        a <span class="val">70%</span> hit rate on the program's very first pass,
+        thanks to <b>spatial locality</b>. With 32-byte pages there would be
+        fewer misses still, and with real 4&nbsp;KB pages one miss per page. A
+        second pass soon after would hit all ten times, thanks to <b>temporal
+        locality</b>, if the TLB is big enough. A tip on caching explains why it
+        cannot simply be made bigger: a fast cache must be small.</p>
+
+        <p><b>Who handles a miss.</b> The book gives two answers. The older one,
+        from the complex-instruction-set (CISC) era, when hardware designers did
+        not trust "those sneaky OS people", is a <b>hardware-managed</b> TLB. The
+        hardware knows where the page table is and its exact format, and it
+        walks the table itself. Intel's x86 does this, with the current table
+        pointed to by its CR3 register. The newer, RISC answer (MIPS R10k, Sun's
+        SPARC v9) is a <b>software-managed</b> TLB. On a miss the hardware just
+        raises an exception, and an OS handler looks up the translation, loads
+        it with privileged instructions and returns. Two details matter. First,
+        this return-from-trap must resume at the faulting instruction, not the
+        one after it as a system call would, so the hardware must save a
+        different program counter depending on the cause. Second, the handler
+        must not itself miss forever. It can live in unmapped physical memory,
+        or in <b>wired</b> TLB entries reserved so that they always hit.
+        Software management buys flexibility, since the OS can use any
+        page-table structure it likes, and simplicity in the hardware. An aside
+        tells the RISC–CISC story of the 1980s. David Patterson at Berkeley and
+        John Hennessy at Stanford led the RISC side, and John Cocke later won a
+        Turing award for the earliest RISC work. Intel then folded RISC
+        techniques into its chips by translating complex instructions into
+        simple micro-instructions, and the debate died down.</p>
+
+        <p><b>What is in it.</b> A typical TLB has 32, 64 or 128 entries and is
+        <b>fully associative</b>: any translation can be in any slot, and all
+        slots are searched in parallel, so each entry holds both a VPN and a
+        PFN, plus a valid bit, protection bits, perhaps an address-space
+        identifier and a dirty bit. An aside warns against confusing the TLB's
+        valid bit (this slot holds a translation) with the page table's (this
+        page was allocated).</p>
+
+        <p><b>Context switches.</b> Suppose process 1's virtual page 10 is in
+        frame 100 and process 2's virtual page 10 is in frame 170. Both entries
+        can sit in the TLB with nothing to tell them apart. One answer is to
+        <b>flush</b> the TLB at every switch, by a privileged instruction or
+        automatically when the page-table base register changes, at the cost of
+        a run of misses each time a process starts again. The other is an
+        <b>address-space identifier</b> (ASID) in each entry, a short process
+        tag, 8 bits rather than a PID's 32, set by the OS in a privileged
+        register at each switch. With ASIDs, two processes can also share a
+        frame legitimately. The book's example maps process 1's page 10 and
+        process 2's page 50 both to frame 101, read-execute, as shared code
+        would be.</p>
+
+        <p><b>Replacement and coverage.</b> When a new entry arrives, which old
+        one goes? <b>LRU</b> exploits locality, but a program looping over
+        n + 1 pages with an n-entry TLB misses on every access under LRU.
+        <b>Random</b> does better there, and is simple. The real example is the
+        MIPS R4000, with 4&nbsp;KB pages and 32-bit addresses. Its TLB entries
+        need only a 19-bit VPN, because user addresses are half the space, and
+        hold a 24-bit PFN, so physical memory can reach 64&nbsp;GB. They also
+        have a global bit (ignore the ASID), an 8-bit ASID (and the book asks
+        what the OS should do with more than 256 processes), three coherence
+        bits, dirty and valid bits, and a page mask for several page sizes.
+        There are 32 or 64 entries, a few reserved for the OS by a wired
+        register, and four privileged instructions: TLBP probes, TLBR reads,
+        TLBWI writes a chosen entry and TLBWR a random one. A tip names
+        <b>Culler's law</b>, after the authors' adviser David Culler: RAM isn't
+        always RAM. A program that touches more pages than the TLB covers
+        (exceeding its <b>coverage</b>) runs far slower than its reference count
+        predicts, which is why databases map large structures with large pages.
+        A last note: a cache indexed by physical address must wait for
+        translation, so designers have built caches indexed by virtual
+        address, with problems of their own.</p>
+
+        <h3 id="h-smaller">Chapter 20: the two-level example</h3>
+
+        <p>Chapter 20 works turn 5 out in full on a small machine: a 16&nbsp;KB
+        address space with 64-byte pages, so a 14-bit address with an 8-bit VPN
+        and a 6-bit offset. Pages 0 and 1 are code, 4 and 5 are heap, and 254 and
+        255 are stack; the other 250 are unused. A linear table would have 256
+        four-byte entries, 1&nbsp;KB, which is sixteen 64-byte pages of sixteen
+        PTEs each. The page directory needs one entry per page of the table, so
+        sixteen, indexed by the VPN's top four bits; the bottom four index the
+        page of the table. Only two pieces of the table hold anything. The piece
+        in frame 100 covers VPNs 0–15, with code pages 0 and 1 in frames 10 and
+        23 (read-execute) and heap pages 4 and 5 in frames 80 and 59
+        (read-write). The piece in frame 101 covers VPNs 240–255, with stack
+        pages 254 and 255 in frames 55 and 45. So three pages (the directory and
+        two pieces) replace sixteen, and the saving grows enormously for 32- and
+        64-bit spaces. The book translates virtual 0x3F80, the first byte of
+        page 254, to physical 0x0DC0, which the trace below repeats and extends.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 300" role="img" aria-labelledby="ml-title ml-desc">
+            <title id="ml-title">A two-level page-table walk</title>
+            <desc id="ml-desc">Virtual address 0x3F80 splits into a 4-bit page
+            directory index 1111, a 4-bit page-table index 1110 and a 6-bit offset
+            000000. Directory entry 15 is valid and points to the page of the page
+            table in frame 101. Entry 14 of that page is valid, frame 55, read-write.
+            Frame 55 joined to the offset gives physical address 0x0DC0. Directory
+            entries 1 to 14 are invalid, so no page-table pages exist for them.</desc>
+            <defs>
+              <marker id="ml-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-label">Virtual 0x3F80</text>
+            <rect x="0" y="22" width="70" height="28" class="fig-box-hi"/>
+            <text x="35" y="41" class="fig-val" text-anchor="middle">1111</text>
+            <rect x="70" y="22" width="70" height="28" class="fig-box-hi"/>
+            <text x="105" y="41" class="fig-val" text-anchor="middle">1110</text>
+            <rect x="140" y="22" width="90" height="28" class="fig-box"/>
+            <text x="185" y="41" class="fig-val" text-anchor="middle">000000</text>
+            <text x="0" y="66" class="fig-sub">directory</text>
+            <text x="70" y="66" class="fig-sub">table index</text>
+            <text x="150" y="66" class="fig-sub">offset</text>
+
+            <text x="0" y="92" class="fig-label">Page directory</text>
+            <rect x="0" y="100" width="130" height="22" class="fig-box"/>
+            <text x="6" y="115" class="fig-val">0: valid → 100</text>
+            <rect x="0" y="122" width="130" height="40" class="fig-box"/>
+            <text x="6" y="146" class="fig-sub">1–14: invalid</text>
+            <rect x="0" y="162" width="130" height="22" class="fig-box-hi"/>
+            <text x="6" y="177" class="fig-val">15: valid → 101</text>
+
+            <text x="170" y="92" class="fig-label">PT page, frame 101</text>
+            <rect x="170" y="100" width="150" height="40" class="fig-box"/>
+            <text x="176" y="124" class="fig-sub">VPN 240–253: invalid</text>
+            <rect x="170" y="140" width="150" height="22" class="fig-box-hi"/>
+            <text x="176" y="155" class="fig-val">14: 55 rw-</text>
+            <rect x="170" y="162" width="150" height="22" class="fig-box"/>
+            <text x="176" y="177" class="fig-val">15: 45 rw-</text>
+            <path d="M 130 173 L 166 173" class="fig-flow" marker-end="url(#ml-ah)"/>
+
+            <text x="0" y="245" class="fig-label">Physical</text>
+            <rect x="80" y="226" width="110" height="28" class="fig-box-hi"/>
+            <text x="135" y="245" class="fig-val" text-anchor="middle">110111</text>
+            <rect x="190" y="226" width="90" height="28" class="fig-box"/>
+            <text x="235" y="245" class="fig-val" text-anchor="middle">000000</text>
+            <text x="290" y="245" class="fig-val">= 0x0DC0</text>
+            <path d="M 320 151 C 372 151, 372 210, 139 222" class="fig-flow" marker-end="url(#ml-ah)"/>
+            <text x="80" y="272" class="fig-sub">frame 55 joined to the unchanged offset</text>
+            <text x="0" y="292" class="fig-sub">Table pages for entries 1–14 never exist: 3 pages, not 16.</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The book's two-level example, drawn for
+          this page. The top four bits of the VPN pick a page-directory entry; a
+          valid one names the frame holding a page of the page table; the next four
+          bits pick the PTE within it; and its frame number joined to the
+          untranslated offset is the physical address. Directory entries 1–14 are
+          invalid, so the twelve pages of page table they would point to were never
+          allocated.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">A TLB miss, then hits, on the book's two-level table</h3>
+
+          <p>The page tables are the book's (its Figure 20.5), and so is the
+          first address. The page directory's location, frame 120, is this page's
+          assumption, since the book does not place it. The other five accesses
+          are this page's too. The TLB starts empty and the walk is done by
+          hardware, as in the book's Figure 20.6. Every value was produced by
+          running the walk.</p>
+
+          <ol>
+            <li><b>Read virtual 0x3F80</b> = 11&nbsp;1111&nbsp;1000&nbsp;0000. The VPN is
+            254, the offset 0. The TLB has nothing: <span class="val">miss</span>.</li>
+            <li><b>Fetch the PDE.</b> The directory index is the VPN's top four
+            bits, 1111 = 15. Its address is the directory's base, 120 × 64 =
+            7,680, plus 15 × 4: <span class="val">7740</span>. It is valid and
+            names frame 101. That is the first extra memory access.</li>
+            <li><b>Fetch the PTE.</b> The table index is the VPN's low four bits,
+            1110 = 14. Its address is 101 × 64 + 14 × 4 =
+            <span class="val">6520</span>. It is valid, frame 55, read-write.
+            That is the second extra access. The translation 254 → 55 goes into
+            the TLB, and the instruction is retried.</li>
+            <li><b>Retry: TLB hit.</b> Physical address = 55 × 64 + 0 =
+            <span class="val">3520</span> = <span class="val">0x0DC0</span>, the
+            book's answer. In all, three memory accesses for one load.</li>
+            <li><b>Write virtual 0x3F84</b>, four bytes later on the same page. It
+            hits, and read-write allows the write: 55 × 64 + 4 =
+            <span class="val">0x0DC4</span>. One memory access, as if there were no
+            virtual memory at all.</li>
+            <li><b>Read virtual 0x0045</b>: VPN 1, offset 5. Miss. The PDE at 7,680
+            (index 0) names frame 100. The PTE at 6,404 (index 1) gives frame 23,
+            read-execute. Physical 23 × 64 + 5 = <span class="val">1477</span>
+            (0x05C5).</li>
+            <li><b>Write virtual 0x0045.</b> The TLB hits, but the entry carries the
+            page's protection, read-execute: <span class="val">protection
+            fault</span>. The TLB caches the permission along with the frame.</li>
+            <li><b>Read virtual 0x1000</b>: VPN 64, directory index 0100 = 4. The
+            PDE at 7,696 is invalid, so the walk stops after one access:
+            <span class="val">segmentation fault</span>. No page of page table
+            exists to consult.</li>
+            <li><b>Read virtual 0x00C0</b>: VPN 3, directory index 0, table index
+            3. The PDE is valid (frame 100), but the PTE at 6,412 is invalid:
+            <span class="val">fault</span>, after two accesses. Page 3 lies in the
+            gap between code and heap.</li>
+          </ol>
+
+          <p>The same walk on chapter 18's flat 64-byte example is a single step:
+          virtual 21 → VPN 1 → frame 7 → physical 117. What the second level adds
+          is one access on every miss. In exchange, the twelve pages of page table
+          for VPNs 16–239 never exist.</p>
+        </div>
+
+        <h3 id="h-code">The smallest version that shows it</h3>
+
+        <p>The walk the trace ran, reduced to its logic and written for this page
+        in Python. The book gives it as pseudocode in Figure 20.6.</p>
+
+<pre><code class="language-python"><span class="c"># Two-level walk with a TLB in front. Pages of 2**SHIFT bytes, 4-byte entries.</span>
+<span class="k">def</span> translate(va, tlb, pdbr, mem, SHIFT=<span class="n">6</span>, PT_BITS=<span class="n">4</span>):
+    vpn, offset = va &gt;&gt; SHIFT, va &amp; ((<span class="n">1</span> &lt;&lt; SHIFT) - <span class="n">1</span>)
+    <span class="k">if</span> vpn <span class="k">not in</span> tlb:                                  <span class="c"># miss: walk the tree</span>
+        pd_index, pt_index = vpn &gt;&gt; PT_BITS, vpn &amp; ((<span class="n">1</span> &lt;&lt; PT_BITS) - <span class="n">1</span>)
+<span class="hl">        pde = mem[(pdbr &lt;&lt; SHIFT) + pd_index * <span class="n">4</span>]          <span class="c"># extra access 1</span></span>
+        <span class="k">if not</span> pde.valid: <span class="k">raise</span> MemoryError(<span class="s">"segmentation fault"</span>)
+<span class="hl">        pte = mem[(pde.pfn &lt;&lt; SHIFT) + pt_index * <span class="n">4</span>]      <span class="c"># extra access 2</span></span>
+        <span class="k">if not</span> pte.valid: <span class="k">raise</span> MemoryError(<span class="s">"segmentation fault"</span>)
+        tlb[vpn] = (pte.pfn, pte.prot)                    <span class="c"># then retry</span>
+    pfn, prot = tlb[vpn]
+    <span class="k">return</span> (pfn &lt;&lt; SHIFT) | offset, prot                <span class="c"># the offset is never translated</span>
+</code></pre>
+
+        <p>The highlighted lines are the whole cost of the smaller table. On a
+        hit neither runs. On a miss, a linear table would need only the second,
+        indexed directly by the VPN.</p>
+
+        <h3 id="h-more">Deeper trees, inverted tables, swapped tables</h3>
+
+        <p><b>More than two levels.</b> The point of the tree is that every
+        piece fits in one page, and the directory itself can outgrow a page.
+        The book's example has a 30-bit address space with 512-byte pages, so a
+        21-bit VPN and a 9-bit offset. A page holds 128 four-byte PTEs, so seven
+        bits index a page of the table, which leaves fourteen bits for the
+        directory. 2<sup>14</sup> four-byte PDEs fill 128 pages, not one. The
+        remedy is another level: split the directory into pages and put a
+        top-level directory over them, indexed by the highest bits. Each level
+        costs one more access on a miss. The full algorithm, the book stresses,
+        sits behind the TLB, so none of it runs on a hit.</p>
+
+        <p><b>Inverted page tables</b> go further: one table for the whole
+        system, with an entry per <em>physical</em> frame saying which process and
+        which virtual page are using it. Finding a translation now means
+        searching, so a hash table is built over it. The PowerPC is the book's
+        example. The chapter's broader lesson is that page tables are just data
+        structures, and can be made smaller or bigger, slower or faster.
+        <b>Swapping page tables to disk</b> relaxes the last assumption, that
+        tables live in kernel physical memory. Some systems put them in kernel
+        <em>virtual</em> memory, so that they can be paged out under pressure;
+        VAX/VMS does this (Part 8). The summary frames it all as time against
+        space. A bigger table services a miss faster and a smaller one saves
+        memory, and the right choice depends on the machine. With a
+        software-managed TLB, it says, the whole space of data structures is open
+        to the OS innovator: "hint: that's you".</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>What each design costs, on the book's numbers</caption>
+            <thead>
+              <tr><th scope="col">Design</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Linear page table, no TLB</th><td class="currency">4&nbsp;MB per process (32-bit, 4&nbsp;KB pages); one extra access per reference, a slowdown of 2× or more</td><td>Never, beyond a teaching example</td></tr>
+              <tr><th scope="row">TLB</th><td class="currency">chip area; misses after a flush; coverage limited to entries × page size</td><td>Always; with ASIDs, to keep entries across switches</td></tr>
+              <tr><th scope="row">Hardware-managed miss handling</th><td class="currency">fixed page-table format</td><td>When speed of the walk matters more than flexibility (x86)</td></tr>
+              <tr><th scope="row">Software-managed miss handling</th><td class="currency">a trap per miss; wired entries for the handler</td><td>When the OS wants any table structure it likes (MIPS, SPARC)</td></tr>
+              <tr><th scope="row">Bigger pages</th><td class="currency">internal fragmentation</td><td>For large, randomly accessed structures, to stretch TLB coverage</td></tr>
+              <tr><th scope="row">Paging-segment hybrid</th><td class="currency">segmentation's rigidity; external fragmentation of tables</td><td>Address spaces that really are three dense regions</td></tr>
+              <tr><th scope="row">Multi-level table</th><td class="currency">one extra access per level on a TLB miss; complexity</td><td>Sparse address spaces, which is to say nearly all of them</td></tr>
+              <tr><th scope="row">Inverted table</th><td class="currency">a hash search per miss</td><td>When physical memory is far smaller than the virtual spaces mapped into it</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two bills of turn 1 are paid by different mechanisms in
+        different currencies. Speed is bought with a small hardware cache that
+        works because programs have locality. Size is bought with time on the
+        rare path, the TLB miss, and that trade is only good while misses stay
+        rare, which is Culler's law.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The book's ratchet is most visible in these chapters. Each ends by
+        naming the problem the next solves, and the tone goes from cheerful to
+        rueful as the machinery piles up ("Whew! That's a lot of work").
+        Tiny machines with round numbers carry every argument: a 64-byte address
+        space, an 8-bit one, a 16&nbsp;KB one with 64-byte pages. The
+        peanut-butter cup, the zebra-donkey hybrid, the tennis court the size of
+        Europe and the not-sorry footnote keep it light. Two named laws join
+        Lampson's and Ousterhout's: Culler's, and the Saint-Exupéry quotation
+        against needless complexity.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Every translation is established and can be recomputed, from 21
+        → 117 to 0x3F80 → 0x0DC0, and so are the table sizes. The performance
+        claims are asserted. "A factor of two or more" for paging without a TLB
+        follows from counting accesses but is not measured, and the TLB's
+        importance rests on a quotation from a 1995 source and the array
+        example's 70%. The LRU pathology (n + 1 pages, an n-entry TLB) is
+        argued, not shown. The hardware descriptions (x86's PTE, the MIPS R4000)
+        are reported from manuals. The trade-offs are stated honestly as
+        trade-offs, with no claim that any page-table design wins.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>x86 went deeper.</b> The chapter cites x86 as a multi-level
+        design without saying how many levels. On 64-bit x86, the Linux
+        kernel's documentation
+        describes four levels of page table, giving 256&nbsp;TiB of virtual
+        address space, and an optional fifth level that raises it to
+        128&nbsp;PiB. That is exactly the book's argument about more than two
+        levels, at scale, and each level is one more access on a TLB miss.</p>
+        <p><b>ASIDs exist on x86 as PCIDs.</b> The book's ASID discussion uses
+        MIPS. On x86 the equivalent is the process-context identifier, which lets
+        the kernel switch page tables without flushing the TLB. It matters
+        more since Linux added page-table isolation, which switches between
+        separate user and kernel page tables on every system call, interrupt
+        and exception to keep kernel memory out of user programs' reach. The
+        kernel's documentation says that without PCIDs each of those switches
+        would flush the whole TLB.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>An address is a page number and an offset; the page table maps page
+        to frame, and its entries carry valid, protection, present, dirty and
+        reference bits. Paging ends external fragmentation and runs up two
+        bills. Speed is paid by the TLB, a small associative cache of
+        translations that works by locality, managed by hardware or software,
+        flushed or tagged with ASIDs at a switch. Size is paid by multi-level
+        tables, at one extra access per level on a miss. Part 7 uses the
+        present bit: when memory is full, pages go to disk, and the questions
+        become what a page fault does and which page to throw out.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="05-segmentation-and-free-space.html"><span class="dir">Previous</span><span class="lbl">Part 5 · Segmentation and free space</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
