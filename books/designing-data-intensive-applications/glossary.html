@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~21 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~23 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -61,6 +61,9 @@
           <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
           <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-anti-entropy">Anti-entropy and read repair</dt>
+          <dd>Two ways a leaderless store repairs stale replicas: a reader that sees an old version writes the newer one back (read repair), and a background process copies missing data between replicas in no particular order (anti-entropy). See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
+
           <dt id="g-b-tree">B-tree</dt>
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
@@ -91,8 +94,17 @@
           <dt id="g-compaction">Compaction and merging</dt>
           <dd>Rewriting log segments to keep only each key's latest value, and combining several segments into one new file, in the background. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-concurrent">Concurrent, happens-before</dt>
+          <dd>Operation A happens before B if B knows about, depends on or builds on A. Two operations are concurrent if neither happens before the other, whatever the clock says. Concurrent writes conflict; ordered ones simply overwrite. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-conflict-avoidance">Conflict avoidance</dt>
+          <dd>Routing every write to a given record through the same leader, for instance a user's home datacentre, so that conflicts cannot arise, until the routing has to change. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
+
           <dt id="g-consistent-prefix">Consistent prefix reads</dt>
           <dd>The guarantee that writes are seen in the order they happened, so no one sees an answer before its question. Mostly a problem of partitioned databases. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-crdt">CRDT</dt>
+          <dd>Conflict-free replicated datatype: sets, maps, ordered lists and counters that several replicas can edit concurrently and that merge automatically and sensibly, deletions included. Some are in Riak 2.0. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
 
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
@@ -127,6 +139,9 @@
 
           <dt id="g-document-model">Document model</dt>
           <dd>Data stored as self-contained documents, usually JSON, with one-to-many children nested inside their parent, as in MongoDB, RethinkDB, CouchDB and Espresso. Good for trees and locality, weak at joins. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-dynamo-style">Dynamo-style</dt>
+          <dd>Leaderless replication in the manner of Amazon's in-house Dynamo, as in Riak, Cassandra and Voldemort. Not to be confused with DynamoDB, which is single-leader. See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
 
           <dt id="g-elastic">Elastic</dt>
           <dd>Able to add computing resources automatically when load rises,
@@ -210,6 +225,9 @@
           <dt id="g-join">Join</dt>
           <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-lww">Last write wins (LWW)</dt>
+          <dd>Resolving concurrent writes by keeping the one with the highest timestamp and silently discarding the rest. Converges cheaply; loses acknowledged writes. Cassandra's only method. See <a href="06-multi-leader-and-leaderless.html#h-concurrent">Part&nbsp;6</a>.</dd>
+
           <dt id="g-latency">Latency and response time</dt>
           <dd>Response time is what the client sees: service time plus
           network and queueing delays. Latency, strictly, is only the time a
@@ -260,6 +278,9 @@
           <dt id="g-monotonic-reads">Monotonic reads</dt>
           <dd>The guarantee that a user who has seen newer data never then sees older data. Achieved by routing each user's reads to one replica, for example by a hash of the user ID. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-multi-leader">Multi-leader replication</dt>
+          <dd>Several nodes accept writes, each a follower of the others: a leader per datacentre, per offline device, or per editor. Also master–master or active/active. Conflicts must be resolved. See <a href="06-multi-leader-and-leaderless.html#h-multi">Part&nbsp;6</a>.</dd>
+
           <dt id="g-node">Node</dt>
           <dd>One instance of the database software on one machine, communicating with others over the network. In the book's glossary. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
 
@@ -274,6 +295,9 @@
           workings, support for automation, no dependence on any one machine,
           and predictable behaviour. See
           <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-ot">Operational transformation</dt>
+          <dd>The conflict-resolution algorithm behind collaborative editors such as Etherpad and Google Docs, designed for concurrent edits to an ordered list such as a document's characters. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
 
           <dt id="g-percentile">Percentile</dt>
           <dd>A threshold below which a given share of values falls. The 95th
@@ -290,6 +314,9 @@
 
           <dt id="g-query-optimizer">Query optimizer</dt>
           <dd>The part of a database that decides how to execute a declarative query: which indexes, which join methods, in what order. The book's key insight: built once, it serves every application. See <a href="02-data-models-and-query-languages.html#h-rel">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-quorum">Quorum</dt>
+          <dd>With n replicas, writes confirmed by w and reads from r: if w + r > n the sets overlap, so some reply is current. A probability dial, not a guarantee, because of edge cases. In the book's glossary. See <a href="06-multi-leader-and-leaderless.html#h-quorums">Part&nbsp;6</a>.</dd>
 
           <dt id="g-read-your-writes">Read-after-write consistency</dt>
           <dd>Also read-your-writes: a user always sees the updates they made themselves, with no promise about other users'. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
@@ -308,6 +335,9 @@
 
           <dt id="g-replication-lag">Replication lag</dt>
           <dd>How far a follower is behind the leader: usually a fraction of a second, unbounded under load or network trouble. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-topology">Replication topology</dt>
+          <dd>The paths along which writes travel between leaders: circular, star (or tree), or all-to-all. Sparse topologies have single points of failure; dense ones let writes overtake each other. See <a href="06-multi-leader-and-leaderless.html#h-topologies">Part&nbsp;6</a>.</dd>
 
           <dt id="g-rest">REST and SOAP</dt>
           <dd>Two philosophies of web service. REST is a design philosophy built on HTTP's own features, with URLs for resources. SOAP is an XML protocol with the WS-* standards and WSDL descriptions, dependent on tooling. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
@@ -359,6 +389,12 @@
           glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-siblings">Siblings</dt>
+          <dd>Riak's name for concurrently written values that the database keeps side by side for the application to merge. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-hinted-handoff">Sloppy quorum and hinted handoff</dt>
+          <dd>Accepting writes on reachable nodes outside a value's home nodes when the home nodes cannot be reached, then handing them home when the network heals. It assures durability, not a quorum. See <a href="06-multi-leader-and-leaderless.html#h-sloppy">Part&nbsp;6</a>.</dd>
+
           <dt id="g-sparql">SPARQL</dt>
           <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
@@ -401,6 +437,9 @@
 
           <dt id="g-vectorized">Vectorized processing</dt>
           <dd>Running operators in tight loops over chunks of compressed column data that fit in the processor's L1 cache, rather than record by record. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-version-vector">Version vector</dt>
+          <dd>One version counter per replica, per key, sent to clients on read and returned on write, so a database can tell overwrites from concurrent writes. Riak calls it the causal context. Not quite a vector clock. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
 
           <dt id="g-write-amplification">Write amplification</dt>
           <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>

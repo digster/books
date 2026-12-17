@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 6 · Many leaders, and none — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The second half of chapter 5 of Designing Data-Intensive Applications: multi-leader and leaderless replication, quorums, conflicts and their resolution, placed on three axes, with the book's shopping-cart algorithm run.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 6 of 17</span><span>terrain</span><span>covers chapter 5 from p. 168</span><span>~23 min</span>
+      </p>
+
+      <h1 id="h-title">Many leaders, and none: the price of letting anyone write</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="05-leaders-and-followers.html">Part 5</a> replicated through
+        a single leader that orders every write. This part takes the rest of
+        chapter 5, where the single leader is given up, first for several
+        leaders and then for none. It assumes Part 5's vocabulary of
+        replication log, lag and failover. Its subject is a space of designs,
+        so it is a terrain part.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-scheme">The book's own scheme</a></li>
+            <li><a href="#h-axes">The axes</a></li>
+            <li><a href="#h-placed">Every design on every axis</a></li>
+            <li><a href="#h-multi">Multi-leader: datacentres, devices, documents</a></li>
+            <li><a href="#h-conflicts">Conflicts, and how they are resolved</a></li>
+            <li><a href="#h-topologies">Topologies</a></li>
+            <li><a href="#h-leaderless">Leaderless: writing to everyone</a></li>
+            <li><a href="#h-quorums">Quorums, and why they are not guarantees</a></li>
+            <li><a href="#h-sloppy">Sloppy quorums and hinted handoff</a></li>
+            <li><a href="#h-concurrent">Detecting concurrent writes</a></li>
+            <li><a href="#h-cart">A run: the shopping cart</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-scheme">The book's own scheme</h3>
+
+        <p>The book divides replication into three approaches. Single-leader
+        replication sends every write to one node. <b>Multi-leader</b>
+        replication, also called master–master or active/active, lets several
+        nodes accept writes, each acting as a follower of the others.
+        <b>Leaderless</b> replication lets any replica accept writes directly.
+        Its summary of the trade is that single-leader is popular because it
+        is easy to understand and has no conflicts to resolve. The other two
+        survive faulty nodes, network interruptions and latency spikes better,
+        at the cost of being harder to reason about and giving only very weak
+        consistency guarantees. For multi-datacentre deployments it compares
+        single and multi-leader on three criteria of its own: performance,
+        tolerance of datacentre outages, and tolerance of network
+        problems.</p>
+
+        <h3 id="h-axes">The axes</h3>
+
+        <p>The axes below are this page's, built from the questions the book
+        asks of each design. Together they place every design in the chapter,
+        including Part 5's single leader as the reference point.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">Who may write an item</span>
+            <p>How many nodes may accept a write to the same record. From
+            <b>one</b> (a single leader, or a lock), through <b>one per site</b>
+            (a leader per datacentre, per device, per browser tab), to
+            <b>any replica</b>.</p>
+          </li>
+          <li>
+            <span class="axis-name">What happens to a conflict</span>
+            <p>From <b>prevented</b> (writes are ordered, or routed so they
+            cannot collide), through <b>resolved by discarding</b> (one write
+            wins, the rest are silently lost), to <b>resolved by keeping</b>
+            (all versions survive as siblings or are merged, by code or by a
+            data structure).</p>
+          </li>
+          <li>
+            <span class="axis-name">What a failure costs a writer</span>
+            <p>From <b>stop or fail over</b> (a writer cut off from the leader
+            cannot write until the leader is reached or replaced), through
+            <b>continue locally</b> (each site carries on, and replication
+            catches up later), to <b>continue anywhere</b> (any reachable
+            nodes will do).</p>
+          </li>
+        </ol>
+
+        <h3 id="h-placed">Every design on every axis</h3>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>The chapter's designs, placed (the placement is this page's)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Design and examples</th>
+                <th scope="col">Who may write</th>
+                <th scope="col">Conflicts</th>
+                <th scope="col">A failure costs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Single leader (Part 5)</th><td>One</td><td>Prevented: one order</td><td>Failover</td></tr>
+              <tr><th scope="row">Collaborative editing with a lock</th><td>One, the lock holder</td><td>Prevented</td><td>Others wait</td></tr>
+              <tr><th scope="row">Multi-leader, users routed to a home datacentre</th><td>One per user, in effect</td><td>Prevented, until rerouting</td><td>Continue locally</td></tr>
+              <tr><th scope="row">Multi-leader across datacentres (Tungsten, BDR, GoldenGate)</th><td>One per datacentre</td><td>Discarded (LWW, replica ID) or merged by code</td><td>Continue locally</td></tr>
+              <tr><th scope="row">Offline clients (calendars, CouchDB)</th><td>One per device</td><td>Kept and resolved on read</td><td>Continue on the device for days</td></tr>
+              <tr><th scope="row">Real-time collaborative editing (Etherpad, Google Docs)</th><td>One per editor</td><td>Merged automatically (operational transformation)</td><td>Continue locally</td></tr>
+              <tr><th scope="row">Leaderless with LWW (Cassandra)</th><td>Any replica</td><td>Discarded</td><td>Continue while <i>w</i> home nodes answer</td></tr>
+              <tr><th scope="row">Leaderless with siblings (Riak, version vectors)</th><td>Any replica</td><td>Kept; merged by the application or by CRDTs</td><td>Continue while <i>w</i> home nodes answer</td></tr>
+              <tr><th scope="row">Leaderless, sloppy quorum (Riak's default)</th><td>Any replica, even outside the home nodes</td><td>As the rows above</td><td>Continue anywhere <i>w</i> nodes answer</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-multi">Multi-leader: datacentres, devices, documents</h3>
+
+        <p>The single leader's downside is that every write must reach it, so a
+        client cut off from it cannot write. Letting more than one node accept
+        writes is the natural extension. Within one datacentre, the book says,
+        the benefits rarely outweigh the complexity. It names three situations
+        where they do.</p>
+
+        <p><b>Multi-datacentre operation.</b> With a leader in each
+        datacentre, ordinary leader–follower replication runs inside each, and
+        each leader replicates its changes to the others. The book compares
+        this with a single leader on its three criteria. For performance, a
+        single leader makes every write cross the internet to its
+        datacentre, adding latency that may defeat the point of having
+        several, while multiple leaders write locally and replicate
+        asynchronously, hiding the delay. For datacentre outages, a single
+        leader's datacentre failing means failover to another, while multiple
+        leaders let each datacentre carry on and catch up later. For network
+        problems, the public internet between datacentres is less reliable than
+        a local network, and a single leader, writing synchronously over that
+        link, is sensitive to it, while asynchronous multi-leader replication
+        rides out interruptions. Some databases do this natively. Others use
+        tools such as Tungsten Replicator for MySQL, BDR for PostgreSQL or
+        GoldenGate for Oracle. But the same data may be changed concurrently
+        in two datacentres, so conflicts must be resolved. And because the
+        feature is often retrofitted, it interacts badly with autoincrementing
+        keys, triggers and integrity constraints, so the book calls it
+        dangerous territory, best avoided if possible.</p>
+
+        <p><b>Clients with offline operation.</b> A calendar on a phone, a
+        laptop and other devices must let you read and add meetings with or
+        without a connection, and synchronize later. Each device's local
+        database is a leader, and synchronization is asynchronous multi-leader
+        replication with lag of hours or days. Architecturally this is the
+        datacentre case taken to the extreme: each device is a "datacenter", as the book puts it,
+        and the network between them is extremely unreliable. The book observes
+        that the rich history of broken calendar sync shows how hard it is to
+        get right. CouchDB is designed for this mode.</p>
+
+        <p><b>Collaborative editing.</b> Etherpad and Google Docs let several
+        people edit at once. Each edit applies instantly to the editor's local
+        copy, in the browser, and replicates asynchronously. To guarantee no
+        conflicts, a user would lock the document before editing, which is
+        single-leader replication with transactions on the leader. For faster
+        collaboration, the unit of change shrinks to a keystroke and locks
+        disappear, which brings back every problem of multi-leader
+        replication.</p>
+
+        <h3 id="h-conflicts">Conflicts, and how they are resolved</h3>
+
+        <p>The book's example is a wiki page whose title is A. User 1 changes it
+        to B on one leader while user 2 changes it to C on another. Both
+        writes succeed locally, and the conflict is found only when they
+        replicate. A single leader would have made the second writer wait or
+        abort. Detecting conflicts synchronously would mean waiting for every
+        replica before confirming, which, the book says, gives up the point of
+        multiple leaders: you might as well use one.</p>
+
+        <p>The simplest strategy is <b>conflict avoidance</b>: route all writes
+        to a given record through the same leader. If users edit only their own
+        data, each can have a home datacentre, near them, and from any one
+        user's point of view the system is single-leader. Because many
+        implementations handle conflicts poorly, this is frequently
+        recommended. It breaks down when the home must change, because a
+        datacentre failed or the user moved.</p>
+
+        <p>Otherwise the replicas must <b>converge</b>. Applying writes in
+        arrival order would leave the title C on one leader and B on the
+        other, and every replication scheme must end with the replicas equal.
+        The book lists four ways. Give each write a unique ID, such as a
+        timestamp, a random number, a UUID or a hash, and keep the highest.
+        With timestamps this is <b>last write wins</b> (LWW), popular and
+        dangerously prone to data loss. Let writes from a higher-numbered
+        replica win, which also loses data. Merge the values, for instance by
+        sorting and concatenating them into "B/C". Or record the conflict in a
+        structure that keeps everything, and resolve it later in application
+        code, perhaps by asking the user.</p>
+
+        <p>Custom resolution code can run <b>on write</b>, as the database meets
+        the conflict in its replication log; Bucardo lets you write a snippet
+        of Perl. Such a handler runs in the background, must be quick and
+        cannot ask a user. Or it can run <b>on read</b>: every conflicting
+        version is stored and returned with the next read, for the application
+        or the user to resolve and write back. CouchDB works this way. Either
+        way resolution applies to single rows or documents, not whole
+        transactions, so each write of a multi-write transaction is resolved
+        separately.</p>
+
+        <p>Custom code is error-prone, and the book's cautionary tale is Amazon.
+        For a time, its shopping cart's conflict handler preserved items added
+        but not items removed, so removed items sometimes reappeared. Research
+        on automatic resolution offers three lines. <b>Conflict-free replicated
+        datatypes</b> (CRDTs) are sets, maps, ordered lists and counters that
+        merge concurrent edits sensibly, some implemented in Riak 2.0.
+        <b>Mergeable persistent data structures</b> track history as Git does
+        and merge three ways, where CRDTs merge two ways. <b>Operational
+        transformation</b> is the algorithm behind Etherpad and Google Docs,
+        designed for concurrent edits to an ordered list such as a document's
+        characters. The book expects them in more databases.</p>
+
+        <p>Not every conflict is as obvious as two titles. In a meeting-room
+        booking system, two bookings of the same room at the same time on
+        different leaders conflict even if each checked availability first.
+        The book has no ready answer here, and points ahead to chapters 7 and
+        12.</p>
+
+        <h3 id="h-topologies">Topologies</h3>
+
+        <p>With more than two leaders, writes can travel by different
+        <b>replication topologies</b>. All-to-all sends every leader's writes
+        to every other. A circular topology, MySQL's only default, has each
+        node receive from one and forward to the next. A star has a root that
+        forwards to all, and generalizes to a tree. In a circle or star a write
+        passes through several nodes, so each write carries the IDs of the
+        nodes it has visited, and a node ignores writes already tagged with its
+        own. One failed node can break a circle or star until someone
+        reconfigures it, usually by hand. All-to-all is more fault-tolerant
+        but lets messages overtake each other on faster links. Client A inserts
+        a row on leader 1, and client B updates it on leader 3, but leader 2
+        may receive the update first, an update to a row it does not have.
+        That is a causality problem like Part 5's consistent prefix. Timestamps
+        cannot fix it, because clocks cannot be trusted, which is chapter 8.
+        <b>Version vectors</b> can. The book notes that at the time of writing
+        PostgreSQL BDR did not order writes causally, and Tungsten Replicator
+        did not even try to detect conflicts. Its advice is to read the
+        documentation and test what you rely on.</p>
+
+        <h3 id="h-leaderless">Leaderless: writing to everyone</h3>
+
+        <p>Some of the earliest replicated systems had no leader. The idea faded
+        while relational databases dominated, and returned when Amazon used it
+        in its in-house <b>Dynamo</b>. Riak, Cassandra and Voldemort are
+        open-source datastores modelled on it, hence <b>Dynamo-style</b>. A
+        footnote warns that Amazon's later DynamoDB is a different design,
+        based on single-leader replication. Either the client sends each write
+        to several replicas, or a coordinator node does it for the client
+        without imposing an order on writes. That difference, the book says,
+        has profound consequences.</p>
+
+        <p>Take three replicas, one of them rebooting for an update. There is no
+        failover. The client (user 1234) sends the write to all three in
+        parallel, two acknowledge, and two of three is deemed enough. When the
+        third returns it is stale, so reads also go to several replicas, and
+        version numbers decide which answer is newest. Two mechanisms repair
+        the stale node. <b>Read repair</b> works when a client reading from
+        several nodes sees a stale reply: in the book's figure, user 2345 gets
+        version 6 from replica 3 and version 7 from the others, and writes 7
+        back to replica 3. It works well for values read often. An
+        <b>anti-entropy</b> process runs in the background, copying missing
+        data between replicas, in no particular order and possibly with long
+        delay. Voldemort had no anti-entropy at the time, so rarely read values
+        could stay missing from some replicas, with reduced durability.</p>
+
+        <h3 id="h-quorums">Quorums, and why they are not guarantees</h3>
+
+        <p>Generalize. With <i>n</i> replicas, a write must be confirmed by
+        <i>w</i> nodes and a read must query <i>r</i>. If <i>w</i> + <i>r</i>
+        &gt; <i>n</i>, the nodes written and the nodes read overlap, so at
+        least one read reply is current. These are <b>quorum</b> reads and
+        writes, with <i>r</i> and <i>w</i> as the minimum votes for validity. A
+        common choice is an odd <i>n</i>, 3 or 5, with <i>w</i> = <i>r</i> =
+        (<i>n</i> + 1)/2 rounded up. A read-heavy workload might take <i>w</i> =
+        <i>n</i> and <i>r</i> = 1 for fast reads, at the price that one failed
+        node blocks all writes. Requests always go to all <i>n</i> replicas,
+        and <i>w</i> and <i>r</i> only set how many answers to wait for. With
+        3, 2, 2, one node may be down. With 5, 3, 3, two may be. A value
+        lives on only <i>n</i> nodes, even in a larger cluster, which is how
+        leaderless databases partition. Quorums need not be majorities, only
+        overlapping sets. Taking <i>w</i> + <i>r</i> ≤ <i>n</i> trades staleness
+        for lower latency and higher availability.</p>
+
+        <p>Even with <i>w</i> + <i>r</i> &gt; <i>n</i>, the book lists edge
+        cases that return stale values. Sloppy quorums break the overlap.
+        Concurrent writes have no defined order, and LWW loses writes to clock
+        skew. A write concurrent with a read may be seen by some replicas only.
+        A write that succeeded on fewer than <i>w</i> nodes is reported failed
+        but not rolled back, so later reads may or may not see it. A node with
+        the new value may fail and be restored from an old one, dropping below
+        <i>w</i>. And timing can defeat even correct operation, as chapter 9
+        shows. So the book's advice is to treat <i>w</i> and <i>r</i> as dials on
+        the probability of staleness, not absolute guarantees. Leaderless
+        databases do not usually give read-your-writes, monotonic reads or
+        consistent prefix reads either. Stronger guarantees take transactions
+        or consensus. Monitoring is harder too. A leader's lag is its log
+        position minus a follower's, but leaderless writes have no order. With
+        only read repair, a rarely read value can be ancient, and the book wants
+        staleness measured and "eventual" quantified.</p>
+
+        <h3 id="h-sloppy">Sloppy quorums and hinted handoff</h3>
+
+        <p>Quorums survive failed and slow nodes without failover, which suits
+        high availability and low latency. But a network cut can leave a client
+        unable to reach <i>w</i> of a value's <i>n</i> home nodes while it can
+        still reach others. The database designer must choose between
+        returning errors and accepting the write on reachable nodes outside the
+        home set. The second is a <b>sloppy quorum</b>. The book's analogy: locked
+        out of your house, you sleep on the neighbour's couch. When the network
+        heals, those nodes pass the writes home, which is <b>hinted handoff</b>:
+        having found your keys, the neighbour politely asks you to go home. A
+        sloppy quorum raises write availability, but it is not really a quorum.
+        It only assures durability, data stored on <i>w</i> nodes somewhere, and
+        a read of <i>r</i> nodes may miss it until handoff completes. It is on
+        by default in Riak and off by default in Cassandra and Voldemort.</p>
+
+        <p>Leaderless designs also span datacentres. Cassandra and Voldemort
+        count replicas in all datacentres within <i>n</i> and usually wait only
+        for a quorum in the local one, sending to remote datacentres
+        asynchronously. Riak keeps clients within one datacentre's cluster,
+        with <i>n</i> counted there, and replicates between clusters in the
+        background, in a multi-leader style.</p>
+
+        <h3 id="h-concurrent">Detecting concurrent writes</h3>
+
+        <p>Leaderless databases face conflicts even with strict quorums, and also
+        during read repair and hinted handoff. In the book's Figure 5-12, clients
+        A and B write key X at once. Node 1 never receives B, node 2 receives A
+        then B, and node 3 receives B then A. If each node overwrote in arrival
+        order, they would end permanently at A, B and A. Most implementations,
+        the book says, handle this poorly, so the application developer must
+        understand the internals to avoid losing data.</p>
+
+        <p><b>Last write wins</b> converges by keeping only the "most recent"
+        value, and the book's quotation marks are the point. Neither client knew
+        of the other, so neither write was first. They are <b>concurrent</b>,
+        and their order is undefined. LWW imposes an arbitrary order with
+        timestamps. It is the only resolution Cassandra supports and an option
+        in Riak. It converges at the cost of durability: of several concurrent
+        writes, all acknowledged, one survives and the rest are silently
+        discarded. It can even drop writes that were not concurrent, as chapter
+        8 shows. It suits caching. Otherwise the only safe use is to write each
+        key once, as with Cassandra's recommended UUID keys.</p>
+
+        <p>So what is concurrency? Operation A <b>happens before</b> B if B knows
+        about A, depends on it or builds upon it. Two operations are concurrent
+        if neither happens before the other. Exact time is irrelevant. People
+        compare this with relativity, where distant events cannot affect each
+        other faster than light allows. In computers, a slow or broken network
+        can make operations concurrent even when they are far apart in time.
+        Between any two operations there are three possibilities. If one
+        happened before the other, the later should overwrite the earlier. If
+        they are concurrent, there is a conflict to resolve.</p>
+
+        <div class="trace">
+          <h3 id="h-cart" data-label="A run">The shopping cart, version by version</h3>
+          <p>The algorithm and the five writes are the book's Figure 5-13: two
+          clients adding to one cart on a single replica. This page ran the
+          book's rules and reproduced its states exactly. If a cart seems too
+          trivial, the book suggests two air traffic controllers adding
+          aircraft to one sector instead.</p>
+          <ol>
+            <li><b>Client 1 adds milk.</b> It is the first write to the key, so it
+            gets <span class="val">version 1</span>. The server returns
+            [milk].</li>
+            <li><b>Client 2 adds eggs</b>, not knowing about the milk, so it sends
+            no version. That makes it concurrent with everything. It becomes
+            <span class="val">version 2</span>, and the server keeps both
+            [milk] and [eggs].</li>
+            <li><b>Client 1 adds flour</b>, sending [milk, flour] based on version
+            1. That supersedes version 1 but is concurrent with version 2, so
+            the result is <span class="val">version 3</span>. The server now
+            holds [eggs] (v2) and [milk, flour] (v3).</li>
+            <li><b>Client 2 adds ham.</b> It merges the [milk] and [eggs] it last
+            saw, sending [eggs, milk, ham] based on version 2. That overwrites v2
+            and keeps v3: <span class="val">version 4</span>, with siblings [milk,
+            flour] and [eggs, milk, ham].</li>
+            <li><b>Client 1 adds bacon.</b> It merges [milk, flour] and [eggs],
+            based on version 3, and sends [milk, flour, eggs, bacon]. That
+            overwrites v3 and keeps v4. Final state: <span class="val">[eggs,
+            milk, ham] (v4) and [milk, flour, eggs, bacon] (v5)</span>.</li>
+          </ol>
+          <p>The rules, in the book's terms: the server keeps a version number per
+          key, incremented on each write. A read returns every value not yet
+          overwritten, with the latest version. A client must read before writing,
+          send back that version, and merge what it read. The server then
+          discards everything at or below that version and keeps everything
+          above it, which is concurrent. No write is lost. Merging the final
+          siblings by union gives milk, flour, eggs, bacon and ham, with milk and
+          eggs once each.</p>
+        </div>
+
+        <p>That merge is the application's work. Riak calls concurrent values
+        <b>siblings</b>, and merging them is the multi-leader conflict problem
+        again. Taking the union suits a cart until removal is allowed. Then an
+        item removed in one sibling reappears through the other, which is
+        Amazon's bug. The fix is to leave a <b>tombstone</b> marking the removal,
+        not delete the item. CRDTs, which Riak 2.0 supports, do such merges
+        automatically, deletions included. With several replicas, one version
+        number is not enough. Each replica keeps its own counter and tracks the
+        counters it has seen from the others. The set of them is a <b>version
+        vector</b>, sent to clients on read and returned on write; Riak encodes it
+        as a string it calls the causal context. It tells overwrites from
+        concurrent writes, and it makes it safe to read from one replica and
+        write to another. The most interesting variant, the book says, is the
+        dotted version vector used in Riak 2.0. A version vector is sometimes
+        called a vector clock, which is not quite the same; for comparing
+        replica states, version vectors are the right structure.</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Moving along the first axis, from one writer to many, buys the
+          third: each step lets a writer keep going through more kinds of
+          failure, from a lost datacentre to a lost phone signal to unreachable
+          home nodes. The price is paid on the second axis. Once two nodes can
+          accept writes to the same item without talking to each other,
+          conflicts can no longer be prevented, only resolved. Resolution
+          itself is a choice. Discarding (LWW, replica precedence) converges
+          cheaply and silently loses acknowledged writes. Keeping (siblings,
+          on-read resolution, CRDTs) loses nothing and pushes merge logic onto
+          the application or into special data structures.</p>
+
+          <p>Hence the empty corner: <b>many writers, conflicts prevented, and
+          writing through any partition</b>. It is empty because preventing a
+          conflict between two writers requires that they communicate before
+          both succeed, and a partition is the absence of communication. Every
+          design in the table gives up one of the three. Conflict avoidance
+          comes closest by making each item single-writer through routing, and
+          fails exactly when routing must change. This corner is the shape of
+          the impossibility results the book reaches in chapter 9.</p>
+
+          <p>What the axes reveal that the book's ordering obscures is that
+          "multi-leader" and "leaderless" differ mainly on the third axis, local
+          against anywhere, and hardly at all on the second. Both need the same
+          conflict machinery of version vectors, siblings and CRDTs. The
+          offline calendar, the collaborative editor and the Dynamo cluster are
+          one design at different latencies. The axes also place what the book
+          does not cover. Git, on this page's placement, has one writer per
+          clone, keeps conflicts for a human to merge three ways, and lets every
+          clone carry on offline. It sits with the offline clients, using a
+          mergeable persistent data structure of the kind the book mentions.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Cautionary and homely. The analogies are domestic: a calendar on
+        three devices, a wiki title, a shopping cart, the neighbour's couch and
+        the polite request to go home. The warnings are plain. Multi-leader
+        replication is "dangerous territory", LWW is dangerously prone to data
+        loss, most implementations handle conflicts poorly, and you should test
+        what you think your database guarantees. The scare quotes around
+        "recent" carry an argument by themselves. The chapter does the hard
+        conceptual work, defining concurrency without clocks, through a cart
+        of groceries.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The quorum condition and the version-number algorithm are
+        established: the first by a counting argument, which this page checked
+        exhaustively for <i>n</i> = 3 and 5, the second by a worked run that
+        reproduces exactly. The catalogue of stale-read edge cases is reasoned,
+        not measured. The judgments about implementations, that most handle
+        conflicts poorly, and that BDR did not order causally and Tungsten did
+        not detect conflicts, are reports at the time of writing, from
+        documentation and the systems' own sources. They date fastest.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The chapter's forecast that automatic conflict resolution would
+        spread comes from inside the field it forecasts. Kleppmann's own work
+        since the book, as his public page describes it, has been on
+        local-first software: collaborative applications that keep working
+        offline and synchronize later. That is this chapter's offline calendar
+        and collaborative editor, pursued for their own sake. The forecast is
+        an interested one, honestly stated, and the reader can weigh it
+        accordingly.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Three schemes: single-leader, multi-leader and leaderless. Quorums,
+        where <i>w</i> + <i>r</i> &gt; <i>n</i> gives overlap but not a
+        guarantee, and sloppy quorums, which give only durability. Conflict
+        resolution by discarding (LWW) or by keeping (siblings, CRDTs, operational
+        transformation). The happens-before relation, concurrency defined as
+        neither knowing of the other, and version vectors to detect it. Chapter
+        7 returns to concurrent writes on one machine, under the name of race
+        conditions. Chapter 8 explains why timestamps cannot order events, and
+        chapter 9 why the empty corner stays empty. Next, chapter 6 splits the
+        data.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="05-leaders-and-followers.html"><span class="dir">Previous</span><span class="lbl">Part 5 · Leaders and followers</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
