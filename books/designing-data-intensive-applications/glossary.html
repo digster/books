@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~39 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~41 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -69,6 +69,9 @@
 
           <dt id="g-anti-entropy">Anti-entropy and read repair</dt>
           <dd>Two ways a leaderless store repairs stale replicas: a reader that sees an old version writes the newer one back (read repair), and a background process copies missing data between replicas in no particular order (anti-entropy). See <a href="06-multi-leader-and-leaderless.html#h-leaderless">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-atomic-commit">Atomic commit</dt>
+          <dd>Making a transaction that spans several nodes commit on all of them or abort on all of them. On one node the commit record on one disk decides; across nodes it needs a protocol, and it is equivalent to consensus. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
 
           <dt id="g-atomicity">Atomicity</dt>
           <dd>In ACID, not about concurrency: if a transaction cannot complete, all its writes are discarded, so it can safely be retried. The book suggests abortability would be the better word. In the book's glossary, as atomic. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
@@ -124,6 +127,9 @@
           <dt id="g-conflict-avoidance">Conflict avoidance</dt>
           <dd>Routing every write to a given record through the same leader, for instance a user's home datacentre, so that conflicts cannot arise, until the routing has to change. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-consensus">Consensus</dt>
+          <dd>Nodes propose values and decide one, with uniform agreement, integrity, validity and termination. Needs a working majority. Implemented by Paxos, Raft, Zab and Viewstamped Replication as total order broadcast. Possible in practice despite the FLP result, which assumes no timeouts. In the book's glossary. See <a href="12-distributed-transactions-and-consensus.html#h-turn-4">Part&nbsp;12</a>.</dd>
+
           <dt id="g-consistency-acid">Consistency (ACID)</dt>
           <dd>The application's invariants holding, such as credits and debits balancing. A property of the application, not the database, which is why the book says the C does not really belong in ACID. One of at least four meanings of consistency in the book. See <a href="08-acid-and-weak-isolation.html#h-acid">Part&nbsp;8</a>.</dd>
 
@@ -132,6 +138,12 @@
 
           <dt id="g-consistent-prefix">Consistent prefix reads</dt>
           <dd>The guarantee that writes are seen in the order they happened, so no one sees an answer before its question. Mostly a problem of partitioned databases. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-coordination-service">Coordination service, ephemeral node</dt>
+          <dd>ZooKeeper, etcd and similar: a small replicated store run by consensus, offering linearizable compare-and-set, totally ordered operations (zxid), session-based failure detection and change notifications. An ephemeral node is released automatically when its session times out. See <a href="12-distributed-transactions-and-consensus.html#h-turn-6">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-coordinator">Coordinator and participant</dt>
+          <dd>In 2PC the coordinator, or transaction manager, runs the protocol and logs the outcome; often a library in the application process (Narayana, JOTM, BTM, MSDTC). The participants are the databases or brokers in the transaction. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
 
           <dt id="g-crdt">CRDT</dt>
           <dd>Conflict-free replicated datatype: sets, maps, ordered lists and counters that several replicas can edit concurrently and that merge automatically and sensibly, deletions included. Some are in Riak 2.0. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
@@ -191,6 +203,9 @@
           <dt id="g-encoding">Encoding and decoding</dt>
           <dd>Turning in-memory structures into a self-contained byte sequence for a file or the network, and back. Also called serialization or marshalling, words the book avoids because chapter 7 uses serialization for something else. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-epoch">Epoch number</dt>
+          <dd>A number that rises with each leader election (ballot in Paxos, view in Viewstamped Replication, term in Raft). One leader per epoch; a leader decides only after a quorum that overlaps the electing quorum reports no higher epoch. See <a href="12-distributed-transactions-and-consensus.html#h-turn-5">Part&nbsp;12</a>.</dd>
+
           <dt id="g-eventual-consistency">Eventual consistency</dt>
           <dd>The property that followers catch up if writes stop. The word eventually is deliberately vague: there is no bound on the lag. Coined by Douglas Terry and colleagues, popularized by Werner Vogels. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
 
@@ -200,6 +215,9 @@
           a few source files, and the third of the book's principles of
           maintainability. See
           <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-exactly-once">Exactly-once processing</dt>
+          <dd>Making a message's processing take effect once despite retries, here by committing the message acknowledgement and the database writes atomically, so a failure aborts both and the message is redelivered. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
 
           <dt id="g-etl">Extract–transform–load (ETL)</dt>
           <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
@@ -266,6 +284,9 @@
 
           <dt id="g-impedance-mismatch">Impedance mismatch</dt>
           <dd>The awkward translation between objects in application code and the tables, rows and columns of a relational database. The term is borrowed from electronics. Object-relational mappers narrow it without closing it. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-in-doubt">In doubt</dt>
+          <dd>A 2PC participant that has voted yes and not yet heard the decision: it may neither commit nor abort, and keeps its locks, across restarts, until the coordinator recovers. An orphaned in-doubt transaction needs an administrator. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
 
           <dt id="g-in-memory-db">In-memory database</dt>
           <dd>A database that serves all reads from memory, keeping durability through logs, snapshots, special hardware or replicas. Its speed comes less from avoiding disk reads than from not encoding structures for disk. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
@@ -352,6 +373,9 @@
 
           <dt id="g-materializing-conflicts">Materializing conflicts</dt>
           <dd>Creating rows purely to be locked, such as one per room per 15-minute slot, so that a phantom becomes a lock conflict. A last resort: hard, error-prone, and it leaks concurrency control into the data model. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-service-discovery-membership">Membership service</dt>
+          <dd>A service through which nodes agree which members of a cluster are alive, coupling failure detection with consensus. Research on such services goes back to the 1980s. See <a href="12-distributed-transactions-and-consensus.html#h-turn-6">Part&nbsp;12</a>.</dd>
 
           <dt id="g-memtable">Memtable</dt>
           <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
@@ -591,6 +615,9 @@
           tail latency amplification. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-3pc">Three-phase commit (3PC)</dt>
+          <dd>A nonblocking alternative to 2PC that assumes bounded delay and response times, so it cannot guarantee atomicity on real networks. Nonblocking atomic commit needs a perfect failure detector. See <a href="12-distributed-transactions-and-consensus.html#h-turn-2">Part&nbsp;12</a>.</dd>
+
           <dt id="g-throughput">Throughput</dt>
           <dd>Work done per unit time, such as records per second. It is the
           usual measure for batch systems, where online systems are measured
@@ -618,6 +645,9 @@
           <dt id="g-triple-store">Triple-store</dt>
           <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-2pc">Two-phase commit (2PC)</dt>
+          <dd>Atomic commit across nodes: a coordinator asks every participant to prepare, each that votes yes promises it can commit, the coordinator logs its decision (the commit point) and sends it, retrying forever. Blocks if the coordinator fails. Not two-phase locking. In the book's glossary. See <a href="12-distributed-transactions-and-consensus.html#h-turn-1">Part&nbsp;12</a>.</dd>
+
           <dt id="g-2pl">Two-phase locking (2PL)</dt>
           <dd>Serializability by locks held to the end: reads take a lock in shared mode, writes in exclusive mode, and nothing is released until commit or abort. Writers block readers as well as writers. The serializable level of MySQL's InnoDB and SQL Server. Not two-phase commit. In the book's glossary (with <em>lock</em>). See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
@@ -641,6 +671,9 @@
 
           <dt id="g-writers-schema">Writer's schema and reader's schema</dt>
           <dd>In Avro, the schema data was encoded with and the schema the reading code expects. They need only be compatible: the library resolves them field by field, by name, filling defaults and ignoring extras. See <a href="04-encoding-and-evolution.html#h-turn-4">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-xa">XA transactions</dt>
+          <dd>X/Open XA (1991), the standard C API for heterogeneous 2PC across databases and message brokers, used from Java through JTA. Its coordinator usually lives in the application server, making that server stateful. Heuristic decisions let a participant settle an in-doubt transaction alone, probably breaking atomicity. See <a href="12-distributed-transactions-and-consensus.html#h-turn-3">Part&nbsp;12</a>.</dd>
         </dl>
       </section>
     </article>

@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 12 · Distributed transactions and consensus — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The second half of chapter 9 of Designing Data-Intensive Applications: atomic commit and two-phase commit, XA and its in-doubt locks, fault-tolerant consensus with epochs and quorums, and ZooKeeper as outsourced consensus.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 12 of 17</span><span>mechanism</span><span>covers chapter 9 from p. 352</span><span>~30 min</span>
+      </p>
+
+      <h1 id="h-title">Agreeing for real: two-phase commit, consensus, and ZooKeeper</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="11-linearizability-and-ordering.html">Part 11</a> ended on
+        an equivalence: linearizable compare-and-set, total order broadcast
+        and consensus are one problem. This part, the rest of chapter 9,
+        solves it, first badly with two-phase commit, then properly with
+        fault-tolerant consensus, and closes the book's Part II. It assumes
+        the system models and quorums of
+        <a href="10-the-trouble-with-distributed-systems.html">Part 10</a>
+        and the transactions of <a href="08-acid-and-weak-isolation.html">Parts
+        8</a> and <a href="09-serializability.html">9</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-why">Why consensus comes so late</a></li>
+            <li><a href="#h-ratchet">The ratchet: from one disk to an elected majority</a></li>
+            <li><a href="#h-figure">Figure: two votes that must overlap</a></li>
+            <li><a href="#h-trace">The trace: one transaction, four endings, and a stale leader</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+            <li><a href="#h-close">How the chapter, and Part II, close</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-why">Why consensus comes so late</h3>
+
+        <p>Consensus is the problem of making several nodes settle on one thing. That sounds easy, and the book warns that many broken systems were built on
+        the belief that it is. It has saved the subject for late in the book
+        because the subtleties need replication, transactions, system models,
+        linearizability and total order broadcast first, and because even
+        researchers took decades of misunderstanding to get it straight. Two
+        situations make the need concrete. <b>Leader election</b>: every node
+        of a single-leader database must agree on the leader, or a network
+        fault can yield two leaders accepting writes, divergence and lost
+        data. <b>Atomic commit</b>: a transaction spanning several nodes or
+        partitions must commit on all of them or abort on all of them, even
+        though it may succeed on some and fail on others. (A footnote notes
+        that atomic commit is formalized a little differently from consensus,
+        since it must abort if any participant votes to, but the two reduce to
+        each other.)</p>
+
+        <p>A sidebar disposes of an apparent paradox. The <b>FLP result</b>,
+        named for Fischer, Lynch and Paterson, proves that no algorithm can
+        always reach consensus if a node may crash, and nodes always may.
+        But the proof holds in the asynchronous model, for a deterministic
+        algorithm with no clock and no timeouts. Allow timeouts, or any other
+        way of suspecting crashed nodes, even one that is sometimes wrong, and
+        consensus becomes solvable; allowing random numbers is enough on its
+        own. FLP matters to theory, and in practice consensus is usually
+        reachable.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one disk to an elected majority</h3>
+
+        <p>The order is the book's: atomic commit and two-phase commit, how
+        distributed transactions behave in practice, then fault-tolerant
+        consensus and the coordination services built on it. Numbering it as
+        six turns of a ratchet is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">One disk decides, then several nodes: two-phase commit</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Atomicity on one node, from Part 8: a transaction either
+              commits, all its writes durable, or aborts, all of them undone,
+              so no half-finished state is left behind, which matters most for
+              multi-object transactions and for secondary indexes that must
+              match their data. A single node gets it from the storage engine
+              and the order of writes to disk. It writes the transaction's data
+              durably, usually to the write-ahead log, then appends a commit
+              record. After a crash, a transaction with a commit record on
+              disk is committed and one without is rolled back. The deciding
+              instant is when the disk finishes writing that record, so the
+              controller of one disk on one node makes the commit atomic.</dd>
+              <dt>What breaks</dt>
+              <dd>Several nodes, as in a transaction touching objects in several partitions, or a secondary index partitioned by term, whose entry may sit on a different node from its row. Most NoSQL stores do
+              not offer this; various clustered relational systems do. Sending
+              a commit request to every node and letting each commit alone can
+              leave some committed and some not, three ways: one node finds a
+              constraint violation or conflict and must abort; some requests are
+              lost and time out while others arrive; some nodes crash before
+              their commit record is on disk and roll back on recovery. And a
+              commit cannot be withdrawn, because committed data is visible and
+              others act on it, which is the premise of read committed; undoing
+              it would mean undoing everything that read it. (A later
+              compensating transaction can reverse a commit's effects, but to
+              the database that is a separate transaction.) So a node may commit
+              only when sure every other will.</dd>
+              <dt>The fix</dt>
+              <dd><b>Two-phase commit</b> (2PC), a classic of distributed
+              databases, used inside some databases and offered to applications
+              as XA transactions, supported for example by the Java Transaction
+              API, and as WS-AtomicTransaction for SOAP web services. A sidebar
+              insists it has nothing to do with two-phase locking: 2PC gives
+              atomic commit across nodes, 2PL gives serializable isolation. It
+              adds a <b>coordinator</b>, or transaction manager, often a library
+              inside the application's own process (in a Java EE container,
+              say), sometimes a separate service; the book names Narayana,
+              JOTM, BTM and MSDTC. The application reads and writes on several
+              database nodes, the <b>participants</b>. To commit, the
+              coordinator sends each a <b>prepare</b> request in phase 1. If all
+              answer yes, it sends <b>commit</b> in phase 2; if any answers no,
+              it sends abort to all. The book's analogy is a Western wedding:
+              the minister asks each partner separately, hears "I do" from both,
+              and only then pronounces them married.</dd>
+              <dt>What it costs</dt>
+              <dd>Why should two phases succeed where one fails, when prepare
+              and commit messages can be lost just as easily? Because of the
+              promises inside. The application first gets a globally unique
+              transaction ID from the coordinator and runs an ordinary
+              single-node transaction on each participant, tagged with it; up
+              to this point anyone may abort. A participant receiving prepare
+              must make sure it can commit under all circumstances: write the
+              transaction's data to disk, since a crash, a power failure or a
+              full disk will be no excuse later, and check for conflicts and
+              constraint violations. Answering yes, it gives up the right to
+              abort without committing. With every answer in, the coordinator
+              decides, commit only if all said yes, and writes its decision to
+              its own log on disk: the <b>commit point</b>. Then it sends the
+              decision, and if a request fails it retries forever; a participant
+              that crashed meanwhile commits on recovery, having already
+              promised to. There are two points of no return, a participant's
+              yes and the coordinator's decision, which one node's commit
+              record fuses into one. In the wedding, a partner who faints after
+              saying "I do" is married all the same, and on waking can ask the
+              minister about the transaction ID, or wait for the minister's
+              retries. The price of those promises is what happens if the
+              coordinator, not a participant, fails. Before sending prepare, a
+              participant may safely abort. After voting yes, it may not, and
+              must wait for the coordinator's word; its transaction is <b>in
+              doubt</b>, or uncertain. In Figure 9-10, the coordinator decided
+              to commit and told database 2, then crashed before telling
+              database 1. A timeout does not help database 1: aborting would
+              contradict database 2's commit, and committing might contradict
+              another participant's abort. Participants could in principle
+              compare notes, but 2PC does not do that. The only way to finish
+              is for the coordinator to recover, read its log, and resolve
+              every in-doubt transaction, aborting any without a commit record.
+              The commit point of 2PC is, in the end, an ordinary single-node
+              commit on the coordinator.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-2">Try not to block: three-phase commit</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Two-phase commit, a <b>blocking</b> atomic commit protocol,
+              which can stall indefinitely waiting for its coordinator.</dd>
+              <dt>What breaks</dt>
+              <dd>In theory a protocol could avoid blocking when a node fails.
+              In practice that is hard.</dd>
+              <dt>The fix</dt>
+              <dd><b>Three-phase commit</b> (3PC) was proposed for this,
+              notably in Dale Skeen's 1981 paper on nonblocking commit
+              protocols.</dd>
+              <dt>What it costs</dt>
+              <dd>Its assumptions: bounded network delay and bounded response
+              times. With unbounded delays and process pauses, Part 10's world,
+              it cannot guarantee atomicity. Nonblocking atomic commit needs a
+              <b>perfect failure detector</b>, one that reliably tells whether
+              a node has crashed, and a timeout is not one, since a request can
+              time out on a network problem with nothing crashed. So 2PC stays
+              in use, blocking and all.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-3">Use it anyway: XA, and the locks of the in-doubt</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>2PC in real systems, which have a mixed reputation: an
+              important safety guarantee to some, a source of operational
+              trouble, poor performance and overpromising to others. Many cloud
+              services decline to offer distributed transactions at all. The
+              book cites reports that distributed transactions in MySQL run
+              more than ten times slower than single-node ones; much of 2PC's
+              inherent cost is the extra disk forcing (<code>fsync</code>)
+              needed for crash recovery, and the extra round trips. It
+              separates two kinds that are often confused.
+              <b>Database-internal</b> distributed transactions run among nodes
+              of one database, as in VoltDB or MySQL Cluster's NDB engine; all
+              participants run the same software, so any protocol and any
+              optimization will do, and they often work well.
+              <b>Heterogeneous</b> transactions span different technologies,
+              databases from different vendors or a database and a message
+              broker, and are much harder. Their selling point is
+              <b>exactly-once message processing</b>: acknowledge a message from a queue exactly when the database transaction that processed it commits, both in one atomic commit. If either fails,
+              both abort, the broker redelivers, and the message is effectively
+              processed once after any number of retries. That works only if
+              every side effect takes part in the same protocol; an email sent
+              by a server that does not do 2PC may go out twice.</dd>
+              <dt>What breaks</dt>
+              <dd>The standard is <b>X/Open XA</b>, for eXtended Architecture,
+              introduced in 1991 and widely implemented: by Oracle, SQL Server, DB2, MySQL and PostgreSQL among databases, and IBM MQ, MSMQ, HornetQ and ActiveMQ among brokers. XA is no wire protocol, only a C API for talking to a coordinator, bound in Java EE as the
+              Java Transaction API (JTA), which many JDBC database drivers and
+              JMS broker drivers support. The driver tells the coordinator which
+              operations belong to a distributed transaction and exposes
+              callbacks for prepare, commit and abort. The coordinator is
+              usually a library loaded into the application's process, keeping
+              its log on that machine's disk. So if the application process or
+              its machine dies, the coordinator dies with it, and every
+              prepared participant is in doubt until that server is restarted
+              and the library reads its log; the databases cannot contact the
+              coordinator themselves, since everything goes through the client
+              library. Being in doubt is not just untidy, because of locks.
+              Transactions hold exclusive row locks on rows they change, against dirty writes, and under two-phase locking shared locks
+              on rows they read, and none can be released until the
+              transaction commits or aborts. If the coordinator takes 20
+              minutes to restart, the locks are held for 20 minutes; if its log
+              is lost, until an administrator intervenes. Other transactions
+              cannot modify those rows, and in some databases cannot read them,
+              so large parts of an application can stall. Worse, orphaned
+              in-doubt transactions do happen, ones whose outcome the
+              coordinator cannot determine, say because a software bug
+              corrupted its log. They hold their locks forever; rebooting the
+              database does not help, since correct 2PC must keep an in-doubt
+              transaction's locks across restarts. An administrator must
+              inspect every participant, find whether any committed or aborted,
+              and apply the same outcome to the rest, probably during a serious
+              outage. Many XA implementations offer an escape hatch,
+              <b>heuristic decisions</b>, letting a participant commit or abort
+              an in-doubt transaction on its own. Heuristic, the book says, is "a euphemism for probably breaking atomicity", and is meant for
+              catastrophes only.</dd>
+              <dt>The fix</dt>
+              <dd>Recognize what the coordinator is: a database, storing
+              transaction outcomes, which deserves the same care as any other.
+              Run on one machine, it can stall the whole system on its own, and many coordinators ship without high availability, or with only rudimentary replication. Embedded in an application
+              server, it makes that server stateful: its log becomes as precious
+              as the databases, and servers can no longer be added and removed
+              at will.</dd>
+              <dt>What it costs</dt>
+              <dd>XA must suit every kind of system, so it is a lowest common
+              denominator. It cannot detect deadlocks across systems, which would
+              need a standard way of exchanging lock information, and it cannot
+              work with serializable snapshot isolation, which would need a
+              standard way of identifying conflicts across systems.
+              Database-internal transactions escape those limits, and a
+              distributed SSI is possible, but one remains: 2PC commits only if
+              every participant answers, so any broken part fails the
+              transaction. Distributed transactions amplify failures, against
+              the whole aim of fault tolerance. The book promises other ways of
+              keeping systems consistent in chapters 11 and 12.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-4">State the problem properly: fault-tolerant consensus</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A protocol that agrees but cannot survive the loss of its
+              coordinator.</dd>
+              <dt>What breaks</dt>
+              <dd>The requirement has to be stated before it can be met. The
+              usual formalization: one or more nodes propose values, and the
+              algorithm decides one. If several customers try to buy the last
+              seat on a plane, each node serving one proposes that customer's ID,
+              and the decision says who got the seat. Four properties are
+              required. <b>Uniform agreement</b>: every node that decides, decides the
+              same. <b>Integrity</b>: a node decides at most once.
+              <b>Validity</b>: the decision is a value someone proposed, which
+              rules out trivial answers such as always deciding null.
+              <b>Termination</b>: any node that stays up reaches a decision
+              eventually. The first three are easy without fault tolerance: make
+              one node a dictator. But if the dictator fails, no one decides,
+              which is exactly 2PC with a dead coordinator. Termination is the
+              fault-tolerance property, and the only liveness property among
+              the four. Its model of a crash is total: imagine, the book says,
+              your data centre destroyed by an earthquake-triggered landslide
+              and your node under 30 feet of mud. An algorithm that must wait
+              for a node to recover cannot terminate, so 2PC does not meet the
+              requirement.</dd>
+              <dt>The fix</dt>
+              <dd>A consensus algorithm, which can terminate only if a majority
+              of nodes work, a proven limit, and that majority can serve as a
+              quorum. Most implementations keep the three safety properties even when a majority fails or
+              the network is badly broken: an outage can stop the system
+              deciding, never make it decide wrongly. Most also assume no
+              Byzantine faults; tolerating those is possible if fewer than a
+              third of nodes are faulty, which the book leaves aside. The
+              best-known algorithms are Viewstamped Replication, Paxos, Raft
+              and Zab, similar but not the same, and the book declines to
+              detail them, advising against implementing one yourself since it
+              is hard. Most do not decide a single value. They decide a sequence: they are <b>total order broadcast</b> algorithms, and total order broadcast is repeated consensus: each
+              round decides the next message to deliver. Agreement means every node delivers identical messages in identical order; integrity, no
+              duplicates; validity, nothing corrupted or invented; termination,
+              nothing lost. Raft, Zab and Viewstamped Replication build the sequence in directly, for efficiency; for Paxos the optimization is
+              called Multi-Paxos.</dd>
+              <dt>What it costs</dt>
+              <dd>A puzzle, which the next turn resolves. Single-leader
+              replication, Part 5's workhorse, already sends every write
+              through one leader and applies them in the same order everywhere,
+              which sounds like total order broadcast. Why did Part 5 never need
+              consensus? Because of how the leader is chosen. Chosen by
+              operators, it is consensus of the dictatorial kind, and when it
+              fails writes stop until humans configure another, which fails
+              termination. Choose it automatically and you need agreement on
+              who leads, which is consensus, whose algorithms are total order
+              broadcast, which looks like single-leader replication, which
+              needs a leader. To elect a leader you need a leader.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-5">Break the circle: epochs and overlapping quorums</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Algorithms that use a leader and so seem to presuppose
+              one.</dd>
+              <dt>What breaks</dt>
+              <dd>A unique leader cannot be guaranteed, because, as Part 10
+              showed, a node cannot trust its own belief that it leads.</dd>
+              <dt>The fix</dt>
+              <dd>Guarantee something weaker. Each protocol numbers its leaders
+              by <b>epoch</b>, called the ballot number in Paxos, the view
+              number in Viewstamped Replication and the term number in Raft,
+              and guarantees one leader per epoch. Whenever the leader is
+              thought dead, the nodes vote on a new one with the next epoch
+              number, so epochs are totally ordered and only increase; if two
+              leaders from different epochs collide, perhaps because the old
+              one was not dead after all, the higher epoch wins. Before deciding
+              anything, a leader must check that no higher epoch exists, and it
+              cannot do that by asking itself. It must put each proposal to the other nodes and collect acceptances from a quorum, usually but not always a majority, and a node accepts only if it knows of no
+              higher epoch. That makes two votes, one electing the leader and
+              one on each proposal, and the key is that their quorums must
+              overlap: at least one node that accepted a proposal also took part
+              in the latest election. So if a proposal's vote reveals no higher
+              epoch, no newer election has happened, and the leader can safely
+              decide. The book cites Flexible Paxos (2016) for quorums that are
+              not majorities. It also points out how this differs from 2PC,
+              which it superficially resembles: the 2PC coordinator is not
+              elected, 2PC needs a yes from every participant where consensus
+              needs a majority, and consensus defines a recovery process that
+              brings nodes to a consistent state under a new leader, so safety
+              always holds.</dd>
+              <dt>What it costs</dt>
+              <dd>The book calls consensus a huge breakthrough, safety
+              properties in a world of uncertainty while still making progress
+              with a majority, and through total order broadcast a way to build
+              fault-tolerant linearizable operations. It lists why it is still
+              not used everywhere. Voting on every proposal is synchronous
+              replication, and many databases choose asynchronous replication,
+              risking lost commits on failover, for speed. It needs a strict
+              majority: three nodes to survive one failure, five to survive two,
+              and when the network splits only the majority side carries on.
+              Most algorithms assume a fixed set of voters; dynamic membership
+              extensions exist but are much less well understood. Failure
+              detection rests on timeouts, so under variable delay, above all
+              across regions, nodes often falsely suspect the leader, and
+              frequent elections can leave the system spending more time
+              electing than working. And some algorithms are fragile on
+              particular networks: Raft, in a 2015 study by Howard and
+              Crowcroft, could keep bouncing leadership between two nodes, or
+              keep forcing the leader to resign, when a single link was
+              consistently unreliable and the rest of the network fine, so that
+              it never made progress. Robustness to unreliable networks, the
+              book says, is still an open research problem.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-6">Outsource it: ZooKeeper, etcd and their kind</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Proven consensus algorithms that no application developer
+              should write.</dd>
+              <dt>What breaks</dt>
+              <dd>ZooKeeper and etcd look like key-value stores, with reads,
+              writes and key iteration, so why do they run consensus? Because of
+              what they are for. Few developers use ZooKeeper directly; it is
+              poorly suited as a general database. Instead it runs behind
+              other systems, the book naming Kafka, HBase, OpenStack Nova and Hadoop YARN.</dd>
+              <dt>The fix</dt>
+              <dd>A small service, holding data that fits in memory (still
+              written to disk), replicated to all its nodes by fault-tolerant
+              total order broadcast. ZooKeeper is modelled on Google's Chubby
+              lock service and adds features that turn out to be exactly what
+              distributed systems need. <b>Linearizable atomic operations</b>:
+              a compare-and-set lets only one of several nodes succeed, which is
+              a lock, usually a lease that expires if its holder fails.
+              <b>Total ordering of operations</b>: every operation gets an ever-increasing transaction ID (<code>zxid</code>) and version number (<code>cversion</code>), which serve as Part 10's
+              fencing tokens. <b>Failure detection</b>: clients hold long-lived
+              sessions kept alive by heartbeats, surviving brief disconnections
+              and the failure of a ZooKeeper node; if heartbeats stop for longer
+              than the session timeout, the session is declared dead, and locks
+              it held can be released automatically (ZooKeeper calls them
+              <b>ephemeral nodes</b>). <b>Change notifications</b>: a client can
+              watch keys, learning when another client joins, by what it writes,
+              or fails, when its ephemeral nodes vanish, without polling. Only
+              the first needs consensus; the combination is what makes such
+              services useful. Typical uses: choosing a leader or primary among
+              instances of a service and replacing it on failure, for databases,
+              job schedulers and similar stateful systems; and assigning
+              partitions of a database, stream, file store or actor system to
+              nodes, moving them as nodes join and fail. Atomic operations,
+              ephemeral nodes and notifications can do this with no human
+              involved. It is not easy even with libraries such as Apache
+              Curator, but it beats implementing consensus yourself, which has a
+              poor record. ZooKeeper runs on a fixed set of three or five nodes, and voting among them serves any number of clients,
+              so coordination, consensus, ordering and failure detection are, in
+              the book's word, outsourced. The data should change slowly, on a
+              scale of minutes or hours, information like "the node running on
+              10.1.1.23 is the leader for partition 7", not runtime state
+              changing thousands or millions of times a second, for which tools
+              such as Apache BookKeeper exist. ZooKeeper, etcd and Consul also
+              serve for <b>service discovery</b>, letting services that start on
+              ever-changing virtual machines register their addresses for others
+              to find. Whether that needs consensus is doubtful: DNS, the
+              traditional lookup, is layered with caches, not linearizable at
+              all, and usually fine a little stale; availability matters more.
+              But leader election does need consensus, so a consensus system
+              that knows the leader can usefully tell others, and some offer
+              read-only caching replicas that receive the decision log
+              asynchronously, without voting, to serve reads that need not be
+              linearizable. Finally, such services continue a line of research
+              on <b>membership services</b> going back to the 1980s, important
+              for highly reliable systems such as air traffic control. Failure
+              cannot be detected reliably, but coupled with consensus, nodes can
+              at least agree on who is alive. A node may still be wrongly voted
+              dead, but agreement itself is valuable: picking the lowest-numbered
+              member as leader works only if everyone agrees who the members
+              are.</dd>
+              <dt>What it costs</dt>
+              <dd>Another system to run and to understand, and an API the book
+              calls not easy to use. It is still, the book concludes, much
+              better than developing your own algorithms against everything
+              Part 10 described.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Kafka no longer needs ZooKeeper. Its own Raft-based metadata
+          quorum, KRaft, replaced it, and Kafka 4.0.0, released in March
+          2025, is the first major release to run entirely without ZooKeeper
+          (<a href="https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/">Kafka
+          4.0.0 announcement</a>). The book's point survives the change:
+          Kafka still relies on consensus, now built in rather than
+          outsourced.</p>
+        </aside>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 214" role="img" aria-labelledby="eq-title eq-desc">
+            <title id="eq-title">Two votes that must overlap</title>
+            <desc id="eq-desc">Five nodes, A to E. In epoch 2, nodes C, D
+            and E elect C as leader. A, still believing it leads epoch 1,
+            proposes a value to A, B and C. Node C belongs to both quorums and
+            knows of epoch 2, so it rejects A's proposal. A has only two of the
+            three votes it needs, learns of epoch 2, and steps down. Any two
+            quorums of three among five nodes share at least one node.</desc>
+            <text x="0" y="14" class="fig-sub">five nodes; a quorum is any three</text>
+            <text x="0" y="54" class="fig-label">election</text>
+            <text x="0" y="68" class="fig-sub">epoch 2</text>
+            <rect x="96" y="40" width="54" height="24" rx="3" class="fig-box"/><text x="123" y="56" class="fig-val" text-anchor="middle">A</text>
+            <rect x="160" y="40" width="54" height="24" rx="3" class="fig-box"/><text x="187" y="56" class="fig-val" text-anchor="middle">B</text>
+            <rect x="224" y="40" width="54" height="24" rx="3" class="fig-box-hi"/><text x="251" y="56" class="fig-val" text-anchor="middle">C ✓</text>
+            <rect x="288" y="40" width="54" height="24" rx="3" class="fig-box-hi"/><text x="315" y="56" class="fig-val" text-anchor="middle">D ✓</text>
+            <rect x="352" y="40" width="54" height="24" rx="3" class="fig-box-hi"/><text x="379" y="56" class="fig-val" text-anchor="middle">E ✓</text>
+            <text x="259" y="84" class="fig-sub">C, D, E elect C in epoch 2</text>
+            <text x="0" y="134" class="fig-label">proposal</text>
+            <text x="0" y="148" class="fig-sub">A, epoch 1</text>
+            <rect x="96" y="120" width="54" height="24" rx="3" class="fig-box-hi"/><text x="123" y="136" class="fig-val" text-anchor="middle">A ✓</text>
+            <rect x="160" y="120" width="54" height="24" rx="3" class="fig-box-hi"/><text x="187" y="136" class="fig-val" text-anchor="middle">B ✓</text>
+            <rect x="224" y="120" width="54" height="24" rx="3" class="fig-box"/><text x="251" y="136" class="fig-val" text-anchor="middle">C ✗</text>
+            <rect x="288" y="120" width="54" height="24" rx="3" class="fig-box"/><text x="315" y="136" class="fig-val" text-anchor="middle">D</text>
+            <rect x="352" y="120" width="54" height="24" rx="3" class="fig-box"/><text x="379" y="136" class="fig-val" text-anchor="middle">E</text>
+            <path d="M 251 66 L 251 118" class="fig-flow"/>
+            <text x="259" y="102" class="fig-sub">C is in both quorums</text>
+            <text x="0" y="178" class="fig-sub">C knows epoch 2 and rejects; A has 2 of the 3 votes it needs</text>
+            <text x="0" y="198" class="fig-sub">so A learns it was replaced, and steps down</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run.
+          The rule is the book's: proposals and elections need quorums that
+          overlap, so a proposal cannot pass without someone who knows of the
+          newer epoch. The five nodes and the votes are this page's.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One transaction, four endings, and a stale leader</h3>
+          <p>The coordinator, databases 1 and 2, and the crash of Figure 9-10
+          are the book's; the transaction ID, the no vote and the five-node
+          election are this page's. This page simulated a coordinator with a
+          log, two participants, and an epoch-numbered quorum, and ran
+          each.</p>
+          <ol>
+            <li><b>The normal run (Figure 9-9).</b> Transaction T-1 has written
+            on db1 and db2, which hold row locks. Phase 1: both vote
+            <span class="val">yes</span>, each having written the data to disk.
+            The coordinator writes <code>T-1: commit</code> to its log, the
+            commit point, and sends commit; both commit and release their
+            locks.</li>
+            <li><b>One no.</b> db2 finds a constraint violation and votes no,
+            aborting locally. The coordinator logs <code>T-1: abort</code> and
+            sends abort; db1, prepared, aborts. Nobody committed.</li>
+            <li><b>The crash of Figure 9-10.</b> Both vote yes, the coordinator
+            logs commit, tells db2, which commits, and crashes before telling
+            db1. db1 is <span class="val">prepared, holding its locks</span>: it
+            cannot abort, since db2 may have committed, nor commit, since
+            someone may have voted no. It waits. When the coordinator restarts,
+            its log says commit, and db1 commits.</li>
+            <li><b>A crash before the commit point.</b> Both vote yes, and the
+            coordinator crashes before writing its decision. Both participants
+            sit prepared with their locks. On recovery the log holds no decision
+            for T-1, so the coordinator <span class="val">aborts</span> it on
+            both. Had the log been lost entirely, this would be an orphan, and an
+            administrator's problem.</li>
+            <li><b>A stale leader, five nodes.</b> A leads epoch 1. Cut off from
+            C, D and E, it is presumed dead; C, D and E elect C in
+            <span class="val">epoch 2</span>, three of five, a majority. The
+            network partly heals and A, unaware, proposes a value to A, B and C.
+            A and B accept; C knows of epoch 2 and rejects. Two votes are not a
+            majority, and the rejection tells A of epoch 2: it
+            <span class="val">steps down</span>. C's own proposal to C, D and E
+            passes. The simulation also checks every pair of three-node quorums
+            among five: all overlap.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each way of agreeing, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Single-node commit</th><td class="currency">one ordered disk write</td><td>Always, on one node</td></tr>
+              <tr><th scope="row">Two-phase commit</th><td class="currency">extra fsyncs and round trips; blocking and held locks if the coordinator fails</td><td>Database-internal transactions; when atomicity across nodes is essential</td></tr>
+              <tr><th scope="row">XA (heterogeneous 2PC)</th><td class="currency">stateful application servers; no cross-system deadlock detection or SSI; orphans and heuristic decisions</td><td>Exactly-once processing across a broker and a database, if nothing else will do</td></tr>
+              <tr><th scope="row">Three-phase commit</th><td class="currency">assumes bounded delay and response time</td><td>Networks that actually provide them</td></tr>
+              <tr><th scope="row">Consensus (Raft, Paxos, Zab, VSR)</th><td class="currency">synchronous replication; a majority of nodes; fixed membership; elections under flaky networks</td><td>Leader election, locks, uniqueness, any decision that must survive failures</td></tr>
+              <tr><th scope="row">Coordination service</th><td class="currency">another service to operate; a hard API; slow-changing data only</td><td>Almost always, instead of writing consensus yourself</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-close">How the chapter, and Part II, close</h3>
+
+        <p>The summary gathers the chapter's two halves. Linearizability makes
+        replicated data look like one copy, which is as simple to think about as one variable in a program with one thread, and slow, especially over
+        long network delays. Causality orders events by cause and effect and
+        lets concurrent ones branch and merge, with far less coordination and
+        far less sensitivity to the network. But even captured with Lamport
+        timestamps, causality cannot make a node accept a username while sure
+        no other node is accepting the same one, and that led to consensus:
+        deciding so that every node agrees and the decision is irrevocable.</p>
+
+        <p>The book then lists problems that turn out to be equivalent to
+        consensus, each convertible into the others. A linearizable
+        compare-and-set register must decide whether to set its value. Atomic
+        commit must decide whether a transaction commits. Total order broadcast
+        must decide the order of messages. A lock or lease must decide which
+        racing client got it. A membership or coordination service must decide,
+        from a failure detector, which nodes are alive. A uniqueness constraint
+        must decide which of several conflicting writes succeeds. All are easy
+        on one node, or if one node is given the power to decide, which is what
+        a single-leader database does, and why it can offer linearizable
+        operations, uniqueness constraints and an ordered log. When that leader
+        fails or is cut off, there are three ways out. Wait for it to recover,
+        as many XA/JTA coordinators do, which fails termination if it never
+        does. Fail over by hand, as many relational databases do, consensus by
+        what the book calls an act of God, a human outside the system deciding,
+        at human speed. Or elect a new leader automatically, which needs a
+        consensus algorithm, preferably a proven one. A leader therefore only
+        moves the need for consensus elsewhere and makes it rarer, which the
+        book describes as kicking the can down the road. Tools such as ZooKeeper
+        supply it, along with failure detection and membership, and the book
+        advises using one for anything reducible to consensus that must be
+        fault-tolerant.</p>
+
+        <p>Not every system needs it. Leaderless and multi-leader systems
+        usually run without global consensus, and their conflicts are the
+        result, which may be acceptable: perhaps the answer is to live without
+        linearizability and get better at data whose histories branch and
+        merge. The book commends the theoretical literature it has drawn on,
+        difficult and sometimes unrealistic as it is, for marking the limits of the possible. And it closes Part II, which covered replication,
+        partitioning, transactions, failure models, and consistency and
+        consensus, by announcing that Part III returns to practical systems
+        built from heterogeneous parts.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Didactic and dryly funny. Two-phase commit is taught as a
+        wedding, complete with a fainting partner who can ask the minister for
+        the transaction ID, and a crashed node is imagined under thirty feet of
+        mud. The book's sharpest phrases go to practice, not theory: heuristic
+        decisions as a euphemism, manual failover as an act of God, leaders as
+        a can kicked down the road. It is unusually direct in its advice,
+        telling the reader not to implement consensus, to treat a coordinator
+        as a database, and to reach for ZooKeeper, while staying modest about
+        the algorithms themselves, which it names and declines to explain.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The theory is cited, not proved: FLP and its escapes, the majority
+        requirement, the equivalences, the need for a perfect failure detector
+        for nonblocking commit. 2PC's mechanics and its blocking are
+        established by the walk-through itself and check out when simulated.
+        The practical claims rest on thinner ground: the tenfold MySQL slowdown
+        is one conference talk, orphaned in-doubt transactions are two
+        practitioner posts, and the Raft edge case is one study. The book's
+        recommendations, avoid heterogeneous transactions, use a coordination
+        service, do not write consensus yourself, are judgments, well argued
+        and widely shared, rather than findings. Consensus internals are
+        deliberately left out, so the reader learns what the algorithms
+        guarantee and how epochs and quorums make it possible, not how any one
+        of them works.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's hostility to heterogeneous transactions has a long
+        pedigree, and it cites some of it: Gregor Hohpe's 2005 column "Your
+        Coffee Shop Doesn't Use Two-Phase Commit" and Pat Helland's 2007
+        "Life Beyond Distributed Transactions". The fairest statement of the
+        other side is the one the book itself gives, that 2PC provides a
+        safety guarantee hard to get otherwise; its own answer, the
+        log-based alternatives of its chapters 11 and 12, is covered in Parts
+        14 to 16.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Atomic commit by two-phase commit: prepare, the participant's
+        promise, the coordinator's logged decision as the commit point, and the
+        in-doubt participant holding locks when the coordinator dies. Why
+        three-phase commit does not rescue it: no perfect failure detector.
+        XA's practical sins: a coordinator that is secretly a database,
+        orphaned transactions, heuristic decisions, failure amplification.
+        Consensus defined by agreement, integrity, validity and termination;
+        realized by Raft, Paxos, Zab and Viewstamped Replication as total order
+        broadcast; made safe by epochs and overlapping quorums; limited by
+        majorities, fixed membership and timeouts. ZooKeeper and etcd as
+        outsourced consensus with locks, fencing tokens, sessions, ephemeral
+        nodes and watches. Part III starts with batch processing, and returns
+        to exactly-once processing and to keeping systems consistent without
+        distributed transactions.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="11-linearizability-and-ordering.html"><span class="dir">Previous</span><span class="lbl">Part 11 · Linearizability and ordering</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
