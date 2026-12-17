@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 12 · Concurrency bugs and events — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 32–34 of Operating Systems: Three Easy Pieces: Lu et al.'s study of real concurrency bugs, atomicity and order violations, deadlock and its four conditions, every remedy placed on when it acts, what it must know and what concurrency it gives up; event-based concurrency with select, asynchronous I/O and continuations; and the summary dialogue.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 12 of 22</span><span>terrain</span><span>covers chapters 32–34</span><span>~27 min</span>
+      </p>
+
+      <h1 id="h-title">Concurrency bugs, deadlock, and the event loop: a map of what goes wrong and what to do</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 9 to 11 built the tools: threads, locks, condition variables
+        and semaphores, along with two deadlocks met on the way. This part
+        closes the concurrency piece by surveying what goes wrong with those
+        tools in real programs, and the range of remedies, then the one way of
+        avoiding them altogether, events instead of threads. It is the book's
+        first landscape, so it is mapped rather than ratcheted. <em>Assumes
+        Parts 9 to 11.</em></p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-study">Chapter 32: what a study of real bugs found</a></li>
+            <li><a href="#h-axes">The axes</a></li>
+            <li><a href="#h-items">The remedies, placed</a></li>
+            <li><a href="#h-nondeadlock">Atomicity and order violations</a></li>
+            <li><a href="#h-deadlock">Deadlock, and why it happens</a></li>
+            <li><a href="#h-prevention">Prevention, one condition at a time</a></li>
+            <li><a href="#h-avoidance">Avoidance, and detection</a></li>
+            <li><a href="#h-events">Chapter 33: events instead of threads</a></li>
+            <li><a href="#h-trace">The trace: one request through an event loop</a></li>
+            <li><a href="#h-dialogue">Chapter 34: the summary dialogue</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-study">Chapter 32: what a study of real bugs found</h3>
+
+        <p>The chapter does not theorise about concurrency bugs. It reports a
+        study of real ones: Shan Lu, Soyeon Park, Eunsoo Seo and Yuanyuan
+        Zhou's 2008 paper "Learning from Mistakes", which the book calls the
+        first in-depth study of concurrency bugs in real software and the basis
+        of the chapter. Lu and colleagues took four large open-source
+        programs and examined the concurrency bugs their developers had found
+        and fixed: MySQL, the database server; Apache, the web server; Mozilla,
+        the browser; and OpenOffice, which the book introduces as a free office
+        suite "which some people actually use". The count, in the book's
+        Figure 32.1:</p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Concurrency bugs studied by Lu et al., as the book tabulates them</caption>
+            <thead>
+              <tr><th scope="col">Application</th><th scope="col">Non-deadlock</th><th scope="col">Deadlock</th><th scope="col">Total</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">MySQL</th><td>14</td><td>9</td><td>23</td></tr>
+              <tr><th scope="row">Apache</th><td>13</td><td>4</td><td>17</td></tr>
+              <tr><th scope="row">Mozilla</th><td>41</td><td>16</td><td>57</td></tr>
+              <tr><th scope="row">OpenOffice</th><td>6</td><td>2</td><td>8</td></tr>
+              <tr><th scope="row">All four</th><td>74</td><td>31</td><td>105</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>So of 105 bugs, 74 were not deadlocks at all, and Mozilla alone
+        supplied 57, more than half (the row totals are this page's sums). The
+        chapter then follows the study's division. Non-deadlock bugs come in
+        two kinds, atomicity violations and order violations, and the study
+        found that these two account for 97% of them. Deadlock gets the long
+        tradition of work on preventing, avoiding or recovering from it, going
+        back to Coffman, Elphick and Shoshani's 1971 survey and, before that, to
+        Dijkstra.</p>
+
+        <p>That is the book's organising scheme for the space, and the page
+        keeps it. Two bug classes for non-deadlock bugs. For deadlock, four
+        conditions with one prevention technique aimed at each, then
+        avoidance by scheduling, then detection and recovery. Chapter 33 then
+        adds an approach that sidesteps most of this by not using threads.
+        What the scheme does not show is how those remedies differ from one
+        another in the respects that decide which one a programmer can use.
+        That is what the axes below are for.</p>
+
+        <h3 id="h-axes">The axes</h3>
+
+        <p>The book does not arrange its remedies on axes; these three are this
+        page's. Each is built from a cost the book itself names, more than once,
+        when it explains why a remedy is hard to use.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">When it acts</span>
+            <p>From <b>by construction</b>, a discipline written into the code
+            so the bug can never occur, through <b>at run time</b>, where a
+            scheduler or a retry loop steers around it as it happens, to
+            <b>after the fact</b>, where the bug is allowed to happen and is
+            then repaired. The axis matters because it decides who pays: every
+            programmer on every line, the system on every decision, or the
+            user on the rare occasion something freezes.</p>
+          </li>
+          <li>
+            <span class="axis-name">What must be known</span>
+            <p>From <b>local</b>, the locks and data in the routine at hand, to
+            <b>global</b>, every lock every thread will ever take, and in what
+            order. This is the book's recurring complaint. Large systems have
+            circular dependencies between components, encapsulation hides which
+            locks a call takes, and lock ordering "requires a deep
+            understanding of the code base". A remedy that needs global
+            knowledge breaks modularity, and one mistake anywhere undoes it.</p>
+          </li>
+          <li>
+            <span class="axis-name">What concurrency it gives up</span>
+            <p>From <b>none</b>, where threads overlap exactly as freely as
+            before, to <b>all</b>, where the work is effectively serialised. The
+            book charges this cost to several remedies by name. Taking all locks
+            at once "is likely to decrease concurrency". Static scheduling puts
+            three threads on one processor. A plain event loop uses one
+            processor.</p>
+          </li>
+        </ol>
+
+        <h3 id="h-items">The remedies, placed</h3>
+
+        <p>Each remedy the book describes, under the book's own heading, on
+        every axis. The placements are this page's reading of what the book
+        says each remedy needs and costs.</p>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>Every remedy in chapters 32–33 on every axis</caption>
+            <thead>
+              <tr>
+                <th scope="col">Remedy</th>
+                <th scope="col">Book's heading</th>
+                <th scope="col">When it acts</th>
+                <th scope="col">Must know</th>
+                <th scope="col">Gives up</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Lock the assumed-atomic region</th><td>atomicity violation</td><td><span class="placement">construction</span></td><td><span class="placement">local+</span> every access to the shared field</td><td><span class="placement">little</span> one critical section</td></tr>
+              <tr><th scope="row">Condition variable for order</th><td>order violation</td><td><span class="placement">construction</span></td><td><span class="placement">local</span> the two threads</td><td><span class="placement">little</span> one wait</td></tr>
+              <tr><th scope="row">Total or partial lock order</th><td>prevention: circular wait</td><td><span class="placement">construction</span></td><td><span class="placement">global</span> an order over all locks</td><td><span class="placement">none</span></td></tr>
+              <tr><th scope="row">Order by lock address</th><td>prevention: circular wait (tip)</td><td><span class="placement">construction</span></td><td><span class="placement">local</span> the locks in hand</td><td><span class="placement">none</span></td></tr>
+              <tr><th scope="row">All locks at once</th><td>prevention: hold-and-wait</td><td><span class="placement">construction</span></td><td><span class="placement">global</span> every lock a call will need, in advance</td><td><span class="placement">much</span> locks taken early; acquisition serialised</td></tr>
+              <tr><th scope="row">Trylock and back off</th><td>prevention: no preemption</td><td><span class="placement">run time</span> retry on failure</td><td><span class="placement">local+</span> the locks and anything to undo</td><td><span class="placement">some</span> retries; livelock</td></tr>
+              <tr><th scope="row">Lock-free (compare-and-swap)</th><td>prevention: mutual exclusion</td><td><span class="placement">construction</span></td><td><span class="placement">local</span> one word</td><td><span class="placement">none</span> retries only</td></tr>
+              <tr><th scope="row">Schedule around it</th><td>avoidance</td><td><span class="placement">run time</span> the scheduler</td><td><span class="placement">global</span> every thread's locks, beforehand</td><td><span class="placement">up to all</span></td></tr>
+              <tr><th scope="row">Detect and recover</th><td>detect and recover</td><td><span class="placement">after</span></td><td><span class="placement">global, late</span> built by the detector</td><td><span class="placement">none</span> until a restart</td></tr>
+              <tr><th scope="row">Event loop</th><td>chapter 33</td><td><span class="placement">construction</span> architecture</td><td><span class="placement">global</span> whether any call can block</td><td><span class="placement">all</span> on one processor</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-nondeadlock">Atomicity and order violations</h3>
+
+        <h4 id="h-item-1">Lock the region that was assumed atomic</h4>
+
+        <p>The book's atomicity violation comes from MySQL. One thread tests
+        whether <code>thd-&gt;proc_info</code> is non-NULL and, if so, passes it
+        to <code>fputs</code>. Another thread sets the same field to NULL. If the
+        first thread is interrupted between its test and its call, the second
+        runs in between, and the first resumes and hands <code>fputs</code> a
+        NULL pointer, which crashes. Lu and colleagues define the class as
+        code that is intended to be atomic, a region whose memory accesses the
+        programmer assumed would run together, without that atomicity being
+        enforced. They call the programmer's expectation an <i>atomicity
+        assumption</i>. The fix is usually straightforward, though the book
+        says not always. Add a lock, <code>proc_info_lock</code>, around both
+        threads' accesses. Any other code that touches the structure must take
+        it too, which is why this item sits a little way along the knowledge
+        axis: every access to the field must be found. It acts by
+        construction and gives up only the overlap of one short critical
+        section.</p>
+
+        <h4 id="h-item-2">A condition variable to enforce order</h4>
+
+        <p>The order violation is from code using <code>PR_CreateThread</code>.
+        Thread 1's <code>init</code> creates a thread and stores its handle in
+        <code>mThread</code>. The new thread's <code>mMain</code> immediately
+        reads <code>mThread-&gt;State</code>. If the new thread runs before
+        <code>init</code> has stored the handle, it dereferences NULL, assuming
+        <code>mThread</code> starts as NULL; if it starts as anything else,
+        stranger things can happen. Lu's definition: the desired order between
+        two memory accesses, or groups of them, is flipped, so that A should
+        always run before B but nothing enforces it. The fix is Part 11's
+        pattern: a lock <code>mtLock</code>, a condition variable
+        <code>mtCond</code> and a state variable <code>mtInit</code>. Init sets
+        <code>mtInit</code> to 1 and signals. <code>mMain</code> waits while it is
+        0. Either order now works. The book notes that <code>mThread</code>
+        itself could serve as the state variable. Local, by construction, and
+        it costs only the wait the order requires anyway.</p>
+
+        <p>The book observes that, with 97% of non-deadlock bugs in these two
+        patterns, programmers can watch for them and checking tools should
+        target them. It also warns that not every case is this tidy. Some fixes
+        need a deeper understanding of the program or larger
+        reorganisations.</p>
+
+        <h3 id="h-deadlock">Deadlock, and why it happens</h3>
+
+        <p>The classic form: Thread 1 holds lock L1 and waits for L2, while
+        Thread 2 holds L2 and waits for L1. The code that does it is two lines
+        per thread, the same two locks taken in opposite orders, and it
+        deadlocks only on some schedules: Thread 1 takes L1, a context switch
+        lets Thread 2 take L2, and now each waits for the other. The book draws
+        the dependency graph, threads holding locks and locks wanted by
+        threads, and the deadlock is the cycle in it. This page enumerated the
+        orders in which the two threads' lock calls can run. Of six, two
+        deadlock, both by the route just described, and with both threads
+        taking L1 first, none can.</p>
+
+        <p>Why do deadlocks occur, if the remedy for that one is to agree on an
+        order? The book's two reasons are what make deadlock a problem of large
+        systems. First, real components depend on each other in circles. The
+        virtual memory system may need the file system to page in a block, and
+        the file system may need a page of memory from the virtual memory
+        system to read it into. Second, encapsulation hides locks. Jula and
+        colleagues (2008) point out interfaces that almost invite deadlock, such
+        as Java's <code>Vector.AddAll</code>. <code>v1.AddAll(v2)</code> must lock
+        both vectors and does so in some fixed order, v1 then v2. Another
+        thread's <code>v2.AddAll(v1)</code> takes them in the other order, and
+        neither caller can see that it has written the two-lock deadlock.</p>
+
+        <p>The four <b>conditions for deadlock</b>, from Coffman and colleagues,
+        must all hold for one to occur. <b>Mutual exclusion</b>: threads claim
+        exclusive control of what they need, such as a lock. <b>Hold-and-wait</b>:
+        threads hold what they have while waiting for more. <b>No
+        preemption</b>: what a thread holds cannot be forcibly taken from it.
+        <b>Circular wait</b>: there is a ring of threads, each holding
+        something the next one wants. Remove any one and deadlock cannot
+        occur, so the book takes each condition in turn as a target. A
+        reference adds the history. Dijkstra was the first to note deadlock in
+        writing, in 1964, and offered solutions, but called it the "deadly
+        embrace", a name that, the book says thankfully, did not catch on.</p>
+
+        <h3 id="h-prevention">Prevention, one condition at a time</h3>
+
+        <h4 id="h-item-3">A total or partial order on locks</h4>
+
+        <p>Against circular wait: always acquire locks in one agreed order. With
+        two locks, always L1 before L2, and no cycle can form. The book calls
+        this probably the most practical technique and certainly a common one.
+        With many locks a total order is hard and may be unnecessary, so real
+        systems use partial orders. The book's example is the comment at the top
+        of Linux's memory-mapping code, <code>mm/filemap.c</code>, cited at
+        version 5.2 and credited to a pointer from Michael Walfish of NYU. It
+        lists ten groups of acquisition orders, from simple ones such as
+        "i_mutex before i_mmap_rwsem" to chains of four locks. Placed: by
+        construction, no concurrency given up, but at the global end of the
+        knowledge axis. The order is a convention that a careless programmer
+        can ignore, and one mistake anywhere brings back what a footnote calls
+        the "D" word.</p>
+
+        <h4 id="h-item-4">Order by lock address</h4>
+
+        <p>A tip handles a common special case. A function
+        <code>do_something(m1, m2)</code> that always takes its first argument
+        first deadlocks if one caller passes (L1, L2) and another (L2, L1). So
+        compare the two pointers and always take the higher address first (or
+        always the lower), which yields the same order whatever order the
+        arguments arrive in. The code assumes <code>m1</code> and
+        <code>m2</code> are different locks. This is the only deadlock remedy
+        in the chapter at the local end of the knowledge axis that also gives up
+        nothing, and the reason is worth noticing. On this page's reading,
+        memory addresses are a total order that every routine already shares,
+        so the global agreement comes for free.</p>
+
+        <h4 id="h-item-5">Take every lock at once</h4>
+
+        <p>Against hold-and-wait: acquire all the locks needed atomically, by
+        first taking a global <code>prevention</code> lock, then L1, L2 and the
+        rest, then releasing <code>prevention</code>. No switch can catch a
+        thread halfway through acquiring, so even threads taking locks in
+        different orders cannot deadlock. (This page's enumeration of the
+        opposite-order pair wrapped this way found no deadlocking schedule.) The
+        book lists the problems. Every acquisition of any lock must go through
+        <code>prevention</code>. Encapsulation works against it, because a
+        caller must know in advance every lock a routine will take. And locks
+        are held from the start rather than when needed, which reduces
+        concurrency. Placed: global knowledge, much concurrency given up.</p>
+
+        <h4 id="h-item-6">Trylock, and back off</h4>
+
+        <p>Against no preemption, loosely: <code>pthread_mutex_trylock</code>
+        takes a lock if it is free and otherwise returns an error at once. A
+        thread takes L1, tries L2, and if that fails releases L1 and starts
+        again from the top. Another thread may follow the same protocol in the
+        opposite order and the program is still deadlock-free. The new problem
+        is <b>livelock</b>: two threads repeatedly taking their first lock,
+        failing on the second, releasing and retrying, all running and none
+        progressing. The book's suggested cure is a random delay before retrying.
+        This page modelled the two threads stepping in perfect lockstep. They
+        were still retrying after 200 failed trylocks, and a single step of skew
+        let both finish. The book is candid about what this skirts. If the
+        second lock is buried in a called routine, jumping back is hard. Anything
+        acquired along the way, memory included, must be released before the
+        retry. And this does not truly add preemption, since a thread gives up
+        its own lock rather than having one taken. In limited cases, the Java
+        vector among them, it works well. Placed: it resolves the conflict at run
+        time, needs mostly local knowledge, and gives up some concurrency to
+        retries.</p>
+
+        <h4 id="h-item-7">No locks at all: compare-and-swap</h4>
+
+        <p>Against mutual exclusion itself, following Maurice Herlihy's work on
+        lock-free and wait-free data structures (1991, 1993): use a powerful
+        atomic instruction instead of a lock. With compare-and-swap (Part 10),
+        an atomic increment is a loop. Read the old value, then try to swap in
+        old plus amount, and retry if another thread changed it in between.
+        Inserting at the head of a list is the same idea. Set the new node's
+        <code>next</code> to the current head, then compare-and-swap the head
+        from that value to the new node, retrying if it changed. This page
+        replayed two inserts that both read the head before either writes it.
+        The plain code lost the first node. With compare-and-swap, the second
+        thread's swap failed once, it retried, and the list kept both. No lock means no deadlock,
+        though livelock remains possible. A full lock-free list, with deletes
+        and lookups as well, is non-trivial, and the book points to Tim
+        Harris's 2001 paper. Placed: by construction, local, no concurrency
+        lost, but paid for in difficulty and generality.</p>
+
+        <h3 id="h-avoidance">Avoidance, and detection</h3>
+
+        <h4 id="h-item-8">Schedule around it</h4>
+
+        <p>Avoidance needs global knowledge of which locks each thread might
+        take, and a scheduler that never runs together threads that could
+        deadlock. The book's first example has two processors and four
+        threads. T1 and T2 both take L1 and L2, T3 takes only L2, and T4 takes
+        none. The scheduler need only keep T1 and T2 apart, so T3 may overlap
+        either of them, since one lock alone cannot close a cycle. In the
+        second example T1, T2 and T3 all take both locks, and the safe
+        schedule runs all three on one processor while T4 has the other. The
+        fear of deadlock costs the overlap. Dijkstra's Banker's Algorithm is the
+        famous version. The book judges such schemes useful only where the
+        whole task set and its locks are known in advance, as in some embedded
+        systems, and not a widely used general-purpose solution. Placed: run
+        time, fully global, and up to all concurrency given up.</p>
+
+        <h4 id="h-item-9">Detect and recover</h4>
+
+        <p>Last, let deadlocks happen and deal with them. If an OS froze once a
+        year, you would reboot and get on with your work, "happily (or
+        grumpily)". Many database systems run a periodic detector that builds a
+        resource graph and looks for cycles, then restarts, with a human
+        sometimes involved in repairing data structures first. A tip names the
+        attitude <b>Tom West's law</b>, after the engineer at the centre of
+        Tracy Kidder's <i>The Soul of a New Machine</i>: "Not everything worth
+        doing is worth doing well." If a bad thing is rare and cheap, do not
+        spend much preventing it, unless, the book adds, you are building a
+        space shuttle. Placed: after the fact, with the global knowledge
+        gathered late by the detector rather than demanded of every programmer,
+        and no concurrency given up until something freezes.</p>
+
+        <p>The summary gives the book's verdict. In practice the best remedy is
+        care and a lock acquisition order. Wait-free structures are promising
+        and reaching libraries and systems, Linux included, but their lack of
+        generality will limit them. The deepest fix may be new programming
+        models, such as Google's MapReduce, where some parallel computations
+        need no locks at all.</p>
+
+        <h3 id="h-events">Chapter 33: events instead of threads</h3>
+
+        <h4 id="h-item-10">The event loop</h4>
+
+        <p>The last item removes the threads. <b>Event-based concurrency</b>,
+        used in GUI programs and some internet servers, and in frameworks such
+        as node.js, answers two complaints the book has with threads: they are
+        hard to synchronise correctly, and the programmer cannot control what
+        the OS schedules. The structure is an <b>event loop</b>: wait for
+        events, and for each one run its <b>event handler</b>, which does a small
+        amount of work, perhaps issuing I/O, and returns. While a handler runs,
+        nothing else does, so choosing which event to handle next <em>is</em>
+        scheduling, and it belongs to the application.</p>
+
+        <p>Events come from <code>select</code> (or the similar
+        <code>poll</code>). It takes sets of file descriptors to check for
+        reading, writing and errors, and a timeout. It returns with each set cut
+        down to the descriptors that are ready, and with the count of ready
+        descriptors. The book quotes the Mac manual page. Reading tells a server
+        a packet has arrived; writing tells it the outgoing queue has room. A
+        NULL timeout blocks indefinitely, and a zero timeout makes the call
+        return at once. The book's sample server zeroes an <code>fd_set</code>,
+        sets the bits for its sockets, calls <code>select</code>, and runs
+        <code>processFD</code> on each descriptor that <code>FD_ISSET</code>
+        reports. On one processor, none of chapter 32 applies: with one handler
+        at a time there is nothing to lock.</p>
+
+        <p>The catch is <b>blocking</b>. An aside distinguishes blocking
+        (synchronous) calls, which finish their work before returning, from
+        non-blocking (asynchronous) ones, which start it and return at once. A
+        handler serving a file must call <code>open</code> and
+        <code>read</code>, and either may wait for the disk. In a threaded
+        server another thread would run meanwhile. In an event server the whole
+        loop stops, so the rule is absolute: no blocking calls. A tip warns that
+        breaking it brings frustrated clients and questions about whether you
+        read this part of the book. The answer is <b>asynchronous I/O</b>. On
+        the Mac, an <code>aiocb</code> structure names the descriptor, offset,
+        buffer and length, and <code>aio_read</code> issues the read and returns
+        at once. <code>aio_error</code> then reports 0 when it has finished, or
+        <code>EINPROGRESS</code> while it has not. Polling hundreds of requests
+        that way is painful, so some systems use UNIX <b>signals</b> to announce
+        completion instead. An aside introduces signals with a program that
+        catches SIGHUP and prints "stop wakin' me up..." each time
+        <code>kill -HUP</code> is sent. Where asynchronous I/O is missing, Pai,
+        Druschel and Zwaenepoel's Flash server (1999) used a hybrid, with events
+        for the network and a pool of threads for disk I/O.</p>
+
+        <p>Asynchronous I/O brings the second cost, <b>state management</b>. A
+        threaded server copying a file to a socket writes <code>read(fd,
+        ...)</code> then <code>write(sd, ...)</code>, and when the read returns
+        it still knows <code>sd</code>, because <code>sd</code> is on its stack.
+        An event server's handler returns after issuing the read, and when the
+        completion arrives, a different invocation must find out which socket
+        the data was for. Adya and colleagues (2002) call this <b>manual stack
+        management</b>. The fix is a <b>continuation</b>, an old
+        programming-language idea: record what is needed to finish, such as
+        <code>sd</code> in a hash table keyed by <code>fd</code>, and look it up
+        when the event comes.</p>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One request through an event loop, with a continuation</h3>
+
+          <p>The loop, <code>select</code>, the AIO calls and the continuation are
+          the book's. The descriptors, the requests and the timing are this
+          page's, and the run was simulated. One request needs the disk, and
+          its read completes two turns of the loop after it is issued. A second
+          request needs nothing from disk.</p>
+
+          <ol>
+            <li><b>Turn 1.</b> <code>select</code> reports socket
+            <span class="val">7</span> readable: a request for a file. The
+            handler opens it as descriptor <span class="val">12</span>, calls
+            <code>aio_read</code> on 12, records the continuation
+            <code>table[12] = 7</code>, and returns to the loop. No call
+            blocked.</li>
+            <li><b>Turn 2.</b> The loop polls <code>aio_error</code> for 12:
+            <span class="val">EINPROGRESS</span>. Meanwhile <code>select</code>
+            reports socket <span class="val">8</span> readable, a request
+            answered from memory, and its handler writes the reply to 8. The
+            second client is served while the first one's disk read is under
+            way. This is the overlap a threaded server got from its threads.</li>
+            <li><b>Turn 3.</b> <code>aio_error</code> for 12 returns
+            <span class="val">0</span>: done. The handler looks up
+            <code>table[12]</code>, finds socket 7, and writes the file's
+            contents to it. The table is empty again.</li>
+          </ol>
+
+          <p>Step 3 is where a thread would simply have continued, with
+          <code>sd</code> still on its stack. In the event server, that line had
+          to be split off into its own handler, with its state saved by
+          hand.</p>
+        </div>
+
+        <p>What stays hard, in the book's list. On multiple processors, handlers
+        run in parallel and the locks come back. A page fault inside a handler
+        blocks the whole server, and no amount of care with explicit calls
+        avoids that. Event code is hard to maintain: if a routine changes from
+        non-blocking to blocking, every handler calling it must be split in two.
+        And asynchronous disk I/O took a long time to arrive and still does not
+        combine neatly with network I/O, so servers end up using
+        <code>select</code> for the network and AIO calls for the disk. The
+        summary declines to pick a winner: threads and events will both persist
+        as two approaches to the same problem. Placed: by construction, with
+        no concurrency on one processor, and at the global end of the
+        knowledge axis. The global knowledge is no longer the lock order. It is
+        whether any call, anywhere, might block.</p>
+
+        <h3 id="h-dialogue">Chapter 34: the summary dialogue</h3>
+
+        <p>The concurrency piece ends with the student taking two Motrin tablets.
+        The professor admits that a few lines of concurrent code can be nearly
+        impossible to understand, and that early papers on concurrent
+        algorithms, some by professors, were sometimes wrong. That is a trade
+        secret, and the student is sworn to it. The advice comes in three parts.
+        Keep it simple, with well-tried patterns such as simple locking and a
+        producer/consumer queue. Use concurrency only when it is truly needed,
+        since nothing is worse than premature optimisation. Where parallelism is
+        needed, seek simplified forms, MapReduce being the example, that avoid
+        locks and condition variables altogether. Then read, write code, and
+        practise. The professor cites Malcolm Gladwell's <i>Outliers</i> and
+        its roughly 10,000 hours to expertise, which the student decides to
+        find uplifting rather than depressing. A footnote links to more practice,
+        "in gamified form".</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Moving toward <b>by construction</b> moves the cost onto every
+          programmer, for ever. That is cheap only when the discipline is
+          local, as with the lock around one field or the address-ordered
+          pair. Once it needs global knowledge, as a lock order across a kernel
+          or a list of every lock a call will take, it fails where encapsulation
+          hides what it needs to know, which is everywhere in a large system.
+          Moving the knowledge to <b>run time</b>, so that a scheduler holds the
+          global picture, frees the programmer but makes the scheduler serialise
+          whatever it cannot prove safe. Waiting until <b>after the fact</b>
+          needs no knowledge from anyone and gives up no concurrency, and pays
+          in the occasional freeze and restart, which is affordable only when
+          deadlocks are rare and cheap.</p>
+
+          <p>The empty corner is a remedy that acts by construction, needs only
+          local knowledge, gives up no concurrency, and works for any program.
+          On this page's reading it is empty because a deadlock is a cycle, and
+          a cycle is a global property. It runs through several routines, often
+          several modules, and no rule that looks only at one routine can see it.
+          Lock-free structures come closest, but only for the structures someone
+          has managed to build that way. Lock-address ordering also comes close,
+          but only because addresses are a global order every routine already
+          shares. The event loop moves along the axes rather than escaping
+          them. It removes the lock order from what must be known and adds every
+          call's blocking behaviour.</p>
+
+          <p>The book's ordering, one prevention technique per Coffman
+          condition, makes the four look like equal options. On the axes they
+          are not. Only two remedies are both local and free of concurrency
+          cost, and the book's own conclusion, to be careful and keep a lock
+          order, is the choice the axes point to. They also place what the
+          chapter leaves out. Part 9's <code>pthread_mutex_timedlock</code>,
+          which gives up after a timeout, acts at run time, needs only local
+          knowledge, gives up little concurrency, and in exchange can fail
+          when no deadlock existed.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The bug chapter is the book at its most empirical, built on a
+        study's table and on code from MySQL and Linux rather than invented
+        examples. It still stops to say "Do it!" and to ask the reader to find
+        the bug first. The events chapter is marked "(Advanced)" and reads
+        like a briefing on a rival school: fair, practical, and openly
+        undecided. The jokes are dry: OpenOffice "which some people actually
+        use", the "D" word, and the space shuttle that would blow up under Tom
+        West's law.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The bug classes and the 97% rest on one study of 105 bugs from four
+        programs, of which Mozilla supplied more than half. That is a real
+        sample, but a small one, chosen from bugs that were found and fixed. The
+        four conditions are Coffman's and are established. That each remedy
+        removes its condition is shown by argument, not run. The judgments of
+        practicality, that ordering is the most used and avoidance rarely
+        usable, are the authors' experience. The difficulties of events are
+        argued from cited papers, not measured.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>A remedy the book does not name, placed.</b> Linux has a
+        <a href="https://www.kernel.org/doc/html/latest/locking/lockdep-design.html">runtime
+        locking correctness validator</a>, lockdep. It records the order in
+        which classes of locks are taken and reports when two are taken in
+        inverse orders, without the deadlock having to occur. On the axes it
+        sits at run time, during testing. It gathers global knowledge by
+        observation instead of demanding it of programmers, and gives up no
+        concurrency in the program it checks: the order discipline, enforced by
+        the machine.</p>
+        <p><b>Asynchronous I/O moved on.</b> The chapter's complaint that
+        disk AIO arrived late and fits poorly with network I/O describes the
+        interfaces of its time. Linux added a new asynchronous interface,
+        io_uring, in its 5.1 release of May 2019, according to
+        <a href="https://lwn.net/Articles/810414">LWN</a>. This page has not
+        checked how far it meets the chapter's wish for one uniform
+        interface.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Most real concurrency bugs are not deadlocks. They are atomicity
+        violations, fixed with a lock, and order violations, fixed with a
+        condition variable. Deadlock needs mutual exclusion, hold-and-wait, no
+        preemption and circular wait together. The practical defence is a lock
+        order, and other remedies trade knowledge, timing or concurrency. Event
+        loops trade threads for non-blocking calls and hand-saved state. With
+        this, the second piece is done. Part 13 begins the third, persistence,
+        at the bottom, with devices, interrupts and the disk.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="11-condition-variables-and-semaphores.html"><span class="dir">Previous</span><span class="lbl">Part 11 · Condition variables and semaphores</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

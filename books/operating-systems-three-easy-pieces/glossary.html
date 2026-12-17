@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~30 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~33 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -79,6 +79,13 @@
           <i>S</i>. See <a
           href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-aio">Asynchronous I/O</dt>
+          <dd>Interfaces that issue a disk request and return before
+          it completes, such as <code>aio_read</code> with an
+          <code>aiocb</code>, and report completion later, by polling
+          <code>aio_error</code> or by a signal. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
           <dt id="g-atomic">Atomic</dt>
           <dd>Executed all at once, with no other thread able to see
           or act on a half-finished state. Adding one to a shared
@@ -86,6 +93,13 @@
           is not atomic, which is why two threads lose updates.
           See <a
           href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-atomicity-violation">Atomicity violation</dt>
+          <dd>A concurrency bug in which code assumed to run as one
+          unit, such as a test and the use that depends on it, is not
+          protected, so another thread runs in between. Fixed with a
+          lock around the region. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-1">Part&nbsp;12</a>.</dd>
 
           <dt id="g-amat">Average memory access time (AMAT)</dt>
           <dd>T<sub>M</sub> + P<sub>miss</sub> × T<sub>D</sub>: memory
@@ -130,6 +144,13 @@
           <dd>A semaphore initialised to 1 and used as a lock, wait
           before the critical section and post after. See <a
           href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-blocking">Blocking and non-blocking interfaces</dt>
+          <dd>A blocking (synchronous) call finishes its work before
+          returning; a non-blocking (asynchronous) one starts it and
+          returns at once. An event-based server must make no blocking
+          calls. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
 
           <dt id="g-brk"><code>brk</code>, <code>sbrk</code>, <code>mmap</code></dt>
           <dd>The system calls the allocation library uses to get
@@ -233,6 +254,13 @@
           saved the user registers on the trap. See <a
           href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-continuation">Continuation (manual stack management)</dt>
+          <dd>In an event-based program, the state needed to finish a
+          piece of work, saved by hand, for example the socket to
+          answer, keyed by the file descriptor being read, because no
+          thread's stack holds it. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
           <dt id="g-convoy">Convoy effect</dt>
           <dd>Short jobs queued behind a long one, as under FIFO. See
           <a href="03-scheduling.html#h-turn-1">Part&nbsp;3</a>.</dd>
@@ -282,6 +310,21 @@
           undefined, all common. See <a
           href="04-address-spaces.html#h-api">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-deadlock">Deadlock and its four conditions</dt>
+          <dd>Threads each holding something the next one in a ring is
+          waiting for, so none can proceed. It needs mutual exclusion,
+          hold-and-wait, no preemption and circular wait together
+          (Coffman and colleagues, 1971); removing any one prevents
+          it. See <a
+          href="12-concurrency-bugs-and-events.html#h-deadlock">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-avoidance">Deadlock avoidance (Banker's algorithm)</dt>
+          <dd>Scheduling threads, with advance knowledge of the locks
+          each may take, so that no two that could deadlock ever run
+          together. Dijkstra's Banker's Algorithm is the famous form.
+          See <a
+          href="12-concurrency-bugs-and-events.html#h-item-8">Part&nbsp;12</a>.</dd>
+
           <dt id="g-demand-paging">Demand paging and prefetching</dt>
           <dd>Loading a page when it is first touched, or ahead of
           time when the guess is good (code page P + 1 with P).
@@ -307,6 +350,13 @@
           back before its frame is reused, so policies prefer
           clean victims. See <a
           href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-event-loop">Event loop and event handler</dt>
+          <dd>A single-threaded structure that waits for events, such
+          as a readable socket, and runs a short handler for each.
+          Choosing the next event is the application's own scheduling,
+          and on one processor nothing needs locking. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-10">Part&nbsp;12</a>.</dd>
 
           <dt id="g-exec"><code>exec</code></dt>
           <dd>The Unix call that replaces the calling process's
@@ -462,6 +512,13 @@
           that the OS gets control back. See <a
           href="02-the-process.html#h-lde">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-livelock">Livelock</dt>
+          <dd>Threads that keep running but make no progress, as when
+          two threads using trylock and back-off repeatedly take one
+          lock each, fail on the other, release and retry. A random
+          delay before retrying breaks the lockstep. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-6">Part&nbsp;12</a>.</dd>
+
           <dt id="g-llsc">Load-linked / store-conditional</dt>
           <dd>A pair of instructions (MIPS; similar on Alpha, PowerPC
           and ARM). The conditional store succeeds only if nothing has
@@ -476,6 +533,19 @@
           lock does not return until the caller has it. POSIX calls it
           a mutex. See <a
           href="10-locks.html#h-basics">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-lock-order">Lock ordering</dt>
+          <dd>Preventing circular wait by always acquiring locks in an
+          agreed total or partial order, or, for locks taken together
+          in one routine, in order of their addresses. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-3">Part&nbsp;12</a>.</dd>
+
+          <dt id="g-lock-free">Lock-free and wait-free structures</dt>
+          <dd>Data structures updated with atomic instructions such as
+          compare-and-swap instead of locks, retrying when another
+          thread got there first. No lock means no deadlock; building
+          one is hard (Herlihy). See <a
+          href="12-concurrency-bugs-and-events.html#h-item-7">Part&nbsp;12</a>.</dd>
 
           <dt id="g-lottery">Lottery scheduling</dt>
           <dd>Proportional share by random draw: each process holds
@@ -586,6 +656,13 @@
           <dd>Evict the page used furthest in the future. Unbuildable,
           but the yardstick for every real policy. See <a
           href="07-beyond-physical-memory.html#h-policy">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-order-violation">Order violation</dt>
+          <dd>A concurrency bug in which one access must come before
+          another but nothing enforces it, as when a new thread reads
+          a handle before its creator has stored it. Fixed with a
+          condition variable or semaphore. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-2">Part&nbsp;12</a>.</dd>
 
           <dt id="g-page">Page and page frame</dt>
           <dd>A fixed-size unit of virtual memory, and the same-sized
@@ -772,6 +849,13 @@
           much memory each list gets. See <a
           href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-select"><code>select</code> and <code>poll</code></dt>
+          <dd>System calls that report which of a set of file
+          descriptors are ready for reading or writing, optionally
+          waiting up to a timeout. The usual source of events for an
+          event loop. See <a
+          href="12-concurrency-bugs-and-events.html#h-events">Part&nbsp;12</a>.</dd>
+
           <dt id="g-semaphore">Semaphore (<code>sem_wait</code>, <code>sem_post</code>; P and V)</dt>
           <dd>Dijkstra's integer with two operations: wait decrements
           it and sleeps if it is negative; post increments it and
@@ -924,6 +1008,13 @@
           far slower than its reference count suggests: RAM isn't
           always RAM. See <a
           href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-tom-west">Tom West's law</dt>
+          <dd>"Not everything worth doing is worth doing well": if a
+          failure is rare and cheap, do not spend much preventing it.
+          The book's name for the attitude behind detecting and
+          recovering from deadlock. See <a
+          href="12-concurrency-bugs-and-events.html#h-item-9">Part&nbsp;12</a>.</dd>
 
           <dt id="g-tlb">Translation-lookaside buffer (TLB)</dt>
           <dd>A small, fully associative hardware cache of recent
