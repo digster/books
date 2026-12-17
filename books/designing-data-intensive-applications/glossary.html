@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~29 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~31 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -60,6 +60,9 @@
 
           <dt id="g-actor-model">Actor model</dt>
           <dd>Concurrency by actors that each keep private state and exchange asynchronous, possibly lost, messages instead of sharing threads. Distributed actor frameworks (Akka, Orleans, Erlang OTP) send the same messages between nodes. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-serial-execution">Actual serial execution</dt>
+          <dd>Running every transaction one at a time on a single thread, so there is no concurrency to isolate. Practical only since about 2007, once RAM made whole datasets fit and OLTP transactions were known to be short. VoltDB/H-Store, Redis and Datomic work this way. See <a href="09-serializability.html#h-turn-1">Part&nbsp;9</a>.</dd>
 
           <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
           <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
@@ -145,6 +148,9 @@
 
           <dt id="g-datalog">Datalog</dt>
           <dd>A query language from 1980s research, a subset of Prolog, used by Datomic and Cascalog. Facts are written <code>predicate(subject, object)</code>; rules derive new predicates from facts and other rules, recursively, so complex queries are built a small piece at a time. See <a href="02-data-models-and-query-languages.html#h-datalog">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-deadlock">Deadlock</dt>
+          <dd>Transactions each waiting for a lock the other holds. Under 2PL the database detects it and aborts one, which the application must retry. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
           <dt id="g-declarative">Declarative</dt>
           <dd>Saying what result is wanted, not the steps to get it. A declarative query leaves the database's optimizer free to choose indexes, join order and parallel execution, and to improve without breaking queries. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
@@ -347,6 +353,9 @@
           <dt id="g-ot">Operational transformation</dt>
           <dd>The conflict-resolution algorithm behind collaborative editors such as Etherpad and Google Docs, designed for concurrent edits to an ordered list such as a document's characters. See <a href="06-multi-leader-and-leaderless.html#h-conflicts">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-optimistic">Optimistic and pessimistic concurrency control</dt>
+          <dd>Pessimistic control waits whenever something might go wrong, as 2PL does and serial execution does in the extreme. Optimistic control carries on and checks at commit, aborting if isolation was violated, as SSI does; it suffers under high contention, when aborts multiply. See <a href="09-serializability.html#h-turn-4">Part&nbsp;9</a>.</dd>
+
           <dt id="g-partitioning">Partitioning, sharding</dt>
           <dd>Splitting a large dataset into pieces, each record in exactly one, placed on different nodes. Also called a shard, region, tablet, vnode or vBucket, depending on the system. Unrelated to network partitions. In the book's glossary. See <a href="07-partitioning-and-sharding.html#h-what">Part&nbsp;7</a>.</dd>
 
@@ -362,6 +371,9 @@
 
           <dt id="g-polyglot">Polyglot persistence</dt>
           <dd>The expectation that relational databases will continue alongside a variety of nonrelational stores, each used where it fits. See <a href="02-data-models-and-query-languages.html#h-scheme">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-predicate-lock">Predicate lock and index-range lock</dt>
+          <dd>A predicate lock covers every object matching a search condition, including ones not yet written, which is what stops phantoms. Because checking many of them is slow, databases approximate them with index-range (next-key) locks on a larger, simpler range, such as all bookings for one room. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
           <dt id="g-property-graph">Property graph</dt>
           <dd>A graph whose vertices and edges each carry an ID and key–value properties, and whose edges carry a label and know their tail and head vertices, as in Neo4j, Titan and InfiniteGraph, queried with Cypher. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
@@ -439,6 +451,12 @@
           <dt id="g-secondary-index">Secondary index</dt>
           <dd>An index on a field other than the primary key, whose keys need not be unique; each entry holds a list of row IDs or a key made unique with one. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-serializable">Serializable</dt>
+          <dd>The strongest isolation level: concurrent transactions behave as if they had run one at a time, in some serial order. The book names three routes to it: actual serial execution, two-phase locking and serializable snapshot isolation. In the book's glossary. See <a href="09-serializability.html#h-ratchet">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-ssi">Serializable snapshot isolation (SSI)</dt>
+          <dd>Serializability on top of snapshot isolation: transactions run unblocked, the database tracks when one has read data another later changed, and aborts at commit any transaction whose premise went stale. First described in 2008; PostgreSQL's serializable level since 9.1. See <a href="09-serializability.html#h-turn-4">Part&nbsp;9</a>.</dd>
+
           <dt id="g-service-discovery">Service discovery, routing tier</dt>
           <dd>Finding which node serves a request. Requests can go to any node, which forwards them; through a partition-aware routing tier; or straight from partition-aware clients. Often backed by ZooKeeper. See <a href="07-partitioning-and-sharding.html#h-routing">Part&nbsp;7</a>.</dd>
 
@@ -488,6 +506,9 @@
           <dt id="g-replication-log-formats">Statement-based, WAL shipping, logical log</dt>
           <dd>Three forms of the replication log: the SQL statements (fragile under nondeterminism), the storage engine's write-ahead log (exact but tied to one software version), or row-level change records (decoupled, and readable by other systems). See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-stored-procedure">Stored procedure</dt>
+          <dd>Transaction logic submitted to the database whole, so it runs on the server without round trips to the client in the middle. Required by serial execution; VoltDB uses Java or Groovy, Datomic Java or Clojure, Redis Lua. In the book's glossary. See <a href="09-serializability.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
           <dt id="g-async">Synchronous and asynchronous replication</dt>
           <dd>Whether the leader waits for a follower to confirm a write before reporting success. Synchronous guarantees an up-to-date copy but blocks writes when that follower fails; asynchronous never blocks but can lose confirmed writes at failover. One synchronous follower with the rest asynchronous is called semi-synchronous. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-2">Part&nbsp;5</a>.</dd>
 
@@ -512,6 +533,9 @@
 
           <dt id="g-triple-store">Triple-store</dt>
           <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-2pl">Two-phase locking (2PL)</dt>
+          <dd>Serializability by locks held to the end: reads take a lock in shared mode, writes in exclusive mode, and nothing is released until commit or abort. Writers block readers as well as writers. The serializable level of MySQL's InnoDB and SQL Server. Not two-phase commit. In the book's glossary (with <em>lock</em>). See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
           <dt id="g-varint">Variable-length integer, zigzag</dt>
           <dd>An integer written seven bits per byte, the high bit meaning more follows, so 1337 takes two bytes. Zigzag encoding maps small negative numbers to small positive ones first. See <a href="04-encoding-and-evolution.html#h-trace">Part&nbsp;4</a>.</dd>

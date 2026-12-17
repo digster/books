@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 9 · Serializability — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The second half of chapter 7 of Designing Data-Intensive Applications: actual serial execution, two-phase locking with predicate and index-range locks, and serializable snapshot isolation, run on the book's two on-call doctors.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 9 of 17</span><span>mechanism</span><span>covers chapter 7 from p. 251</span><span>~22 min</span>
+      </p>
+
+      <h1 id="h-title">Serializability three ways: one thread, locks, or optimism</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p><a href="08-acid-and-weak-isolation.html">Part 8</a> ended with write
+        skew and phantoms, the races that only serializable isolation stops in
+        general. This part, the rest of chapter 7, covers the three ways
+        databases provide it, all on a single node; chapter 9 takes them
+        across nodes. It uses Part 8's snapshot isolation and MVCC, and the
+        index ideas of <a href="03-storage-and-retrieval.html">Part 3</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-sad">A sad situation, and the old answer</a></li>
+            <li><a href="#h-ratchet">The ratchet: three ways to serializability</a></li>
+            <li><a href="#h-figure">Figure: one race, three mechanisms</a></li>
+            <li><a href="#h-trace">The trace: two doctors, three times</a></li>
+            <li><a href="#h-room">The trace: the meeting room, four ways to lock it</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+            <li><a href="#h-close">How the chapter closes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-sad">A sad situation, and the old answer</h3>
+
+        <p>The book sums up where Part 8 left things as a sad situation. Isolation levels are hard to grasp and differ from database to database, as the shifting meanings of "repeatable read" show. Application code gives no
+        easy sign of whether it is safe at a given level, least of all in a large
+        application where you cannot see everything running concurrently. And
+        there are no good tools: static analysis might help in principle but
+        has not reached practice, and testing finds concurrency bugs only by
+        luck. This has been so since weak isolation levels appeared in the
+        1970s, and researchers' answer has always been simple: use serializable
+        isolation. It guarantees the result of some serial order, so
+        transactions correct when run alone stay correct together. The
+        database prevents every race. Why, then, is it not universal? The
+        answer lies in its three implementations and how they perform.</p>
+
+        <h3 id="h-ratchet">The ratchet: three ways to serializability</h3>
+
+        <p>The three techniques are the book's, in its order. Setting them out
+        as a ratchet, each answering the cost of the one before, and numbering
+        the turns, is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Remove the concurrency: actual serial execution</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Weak isolation, whose races are hard to see and to test for.</dd>
+              <dt>What breaks</dt>
+              <dd>Correctness, quietly, under write skew and phantoms.</dd>
+              <dt>The fix</dt>
+              <dd>Run one transaction at a time, in order, on a single thread.
+              That is serializable by definition, with no conflict detection at
+              all. Designers only decided around 2007 that a single-threaded loop
+              was feasible, after thirty years of treating multi-threading as
+              essential for performance. Two changes allowed it. RAM became cheap
+              enough to hold the whole active dataset in memory, so a transaction
+              never waits for disk. And OLTP transactions turned out short and
+              small, while long analytic queries are read-only and can run on a
+              snapshot outside the serial loop. VoltDB/H-Store, Redis and Datomic
+              work this way. Avoiding lock coordination can even make such a
+              system faster than a concurrent one.</dd>
+              <dt>What it costs</dt>
+              <dd>Throughput capped at one processor core, and a new shape for
+              transactions. Early designers imagined a transaction spanning a whole
+              user flow, such as an airline booking from search to payment. But
+              humans are slow, and most databases cannot keep huge numbers of
+              idle transactions open, so web applications commit within a single
+              HTTP request. Even so, transactions remained interactive, one
+              statement at a time across the network, and a single thread would sit idle for most of each transaction, waiting on the application's next query. So
+              serial systems forbid interactive multi-statement transactions. The
+              whole transaction is submitted in advance as a <b>stored
+              procedure</b>, which, with data in memory, runs without waiting for network or disk. The book's Figure 7-9 draws
+            the difference with Bob's half of the doctors transaction.
+            Interactively, the application sends the count of on-call doctors
+            for shift 1234 across the network and waits; the answer, 2, comes
+            back; the application's own code decides that two is enough; it
+            sends the update taking Bob off call and waits again for the
+            acknowledgement. That is two round trips, with the decision taken on
+            the far side of the network from the data. As a stored procedure,
+            which the figure calls <code>take_doctor_off_call_if_safe</code>, the
+            application makes one call carrying Bob's name and the shift number.
+            The count, the decision and the update all run inside the database,
+            and one answer comes back.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Stored procedures, then partitions</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A single thread running stored procedures.</dd>
+              <dt>What breaks</dt>
+              <dd>Stored procedures are not new: relational databases have long had
+            them, and the SQL standard has included them, as SQL/PSM, since 1999.
+            They have a bad name all the same, for three reasons the book gives. Each vendor has its own language (Oracle's PL/SQL, SQL Server's
+              T-SQL, PostgreSQL's PL/pgSQL), archaic and short of libraries. Code in
+              a database is hard to debug, version, deploy, test and monitor. And a
+              badly written procedure on a database shared by many application
+              servers does more damage than the same code on one of them. Beyond
+              that, one core is still one core.</dd>
+              <dt>The fix</dt>
+              <dd>Modern systems use ordinary languages: Java or Groovy in VoltDB,
+              Java or Clojure in Datomic, Lua in Redis. With stored procedures and
+            data in memory a single thread does well, since it never waits for
+            I/O and pays for no other concurrency control. VoltDB even replicates by
+              running the same procedure on each replica, so procedures must be
+              deterministic, with special APIs for the current time. For more than
+              one core, partition the data so each transaction touches one
+              partition, and give each partition its own thread. Throughput then
+              scales linearly with cores.</dd>
+              <dt>What it costs</dt>
+              <dd>Cross-partition transactions must run in lock-step across every
+              partition they touch. VoltDB reports about 1,000 cross-partition
+              writes per second, orders of magnitude slower than its single-partition rate and not improved by adding machines. Key-value data partitions
+              easily, but data with many secondary indexes needs a lot of
+              coordination. The book's summary of the conditions is this. Each transaction must be brief, since a single slow one holds up every other. The active data must fit in memory: rarely used data could move to
+            disk, but a single-threaded transaction that needed it would make
+            everything very slow. Write throughput
+              must fit one core or partition cleanly. And cross-partition work has
+              a hard ceiling. A footnote adds that a transaction needing data from
+              disk can be aborted while the data is fetched, then restarted, which
+              is anti-caching again.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Keep concurrency, add locks: two-phase locking</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Serial execution's hard constraints.</dd>
+              <dt>What breaks</dt>
+              <dd>Workloads that do not fit: data larger than memory, long
+              transactions, heavy cross-partition writes.</dd>
+              <dt>The fix</dt>
+              <dd><b>Two-phase locking</b> (2PL), for about thirty years the only
+              widely used algorithm for serializability, and not to be confused,
+              the book says, with two-phase commit. It strengthens the dirty-write
+              lock. Many transactions may read an object together, but writing
+              needs exclusive access. The book puts it as two rules. If A has read an object and B wants to
+            write it, B waits until A commits or aborts, so the object cannot
+            change behind A's back. If A has written an object and B wants to
+            read it, B waits too, because reading the old version is not
+            acceptable under 2PL. So writers block readers as well as writers,
+            and readers block writers: the reverse of snapshot isolation's mantra, "readers never block writers, and writers never block readers". In
+            exchange, 2PL protects against every race in Part 8, lost updates and
+            write skew included. Each object
+              has a lock in shared or exclusive mode. Reading takes it shared,
+              writing takes it exclusive, and a reader that then writes upgrades.
+              Every lock is held to the transaction's end, which gives the name:
+              locks are acquired while the transaction runs and all released at
+              commit or abort. Locks invite <b>deadlock</b>, with A waiting on B and
+              B on A. The database detects it and aborts one, which the application
+              must retry. 2PL is the serializable level of MySQL's InnoDB and SQL
+              Server, and the repeatable read of DB2. Phantoms need more than
+              per-object locks. In Part 8's meeting-room example, a transaction that has searched room
+            123's bookings between noon and 1 p.m. must stop any other transaction
+            inserting or changing a booking for that room and time, while leaving
+            other rooms, and room 123 at other times, free. The tool is a
+            <b>predicate lock</b>, which belongs not to one object but to every
+            object matching a search condition. A transaction that wants to read
+            the objects matching a condition takes a shared predicate lock on the
+            condition, and waits if another transaction holds an exclusive lock on
+            any matching object. A transaction that wants to insert, update or
+            delete must first check whether the object's old value, or its new one, falls under a predicate lock someone else holds, and if so wait for that transaction
+            to finish. The key point is that the lock covers objects that do not
+            exist yet: the phantoms. With predicate locks, 2PL prevents all write
+            skew and every other race, which is what makes it serializable.</dd>
+              <dt>What it costs</dt>
+              <dd>Performance, which is why it has not been used everywhere since
+              the 1970s. Throughput and response times are much worse than under
+              weak isolation. Lock overhead is part of it, but mostly concurrency is
+              lost, since any pair of transactions that could race must wait.
+              Traditional databases do not bound a transaction's length, so a
+              waiter may wait indefinitely, and queues form behind contended
+              objects. Latencies become unstable and very slow at high percentiles,
+              and one slow transaction holding many locks can halt the system.
+              Deadlocks are far more frequent than under lock-based read committed,
+              and each wastes a transaction's work. Predicate locks are slow to
+              check when there are many of them. So most 2PL databases approximate them with <b>index-range locks</b>,
+            also called next-key locks. The approximation rests on a simple fact:
+            it is safe to replace a predicate with one that matches more. Room
+            123's bookings from noon to 1 p.m. can be approximated by room 123 at
+            any time, or by every room from noon to 1 p.m., since any write
+            matching the original matches either. The bookings table would
+            probably have an index on <code>room_id</code>, or on the start and end
+            times, or the search would crawl on a big table. If the
+            database found room 123's bookings through the <code>room_id</code>
+            index, it attaches a shared lock to that index entry. If it used a
+            time index, it attaches the lock to the range of values overlapping
+            noon to 1 p.m. on 1 January 2018. Either way, any transaction adding, changing or removing a matching booking must touch the same
+            part of the same index, meets the lock there, and waits. That is less
+            precise than a predicate lock, since it may lock more than
+            serializability needs, but much cheaper, and the book calls it a good
+            compromise. With no suitable index, the fallback is a shared lock on
+            the whole table: safe, and bad for performance, since no other
+            transaction can then write to the table.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Keep concurrency, check at the end: serializable snapshot isolation</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The book's bleak picture. Serial execution does not scale, 2PL
+              does not perform, and weak isolation races.</dd>
+              <dt>What breaks</dt>
+              <dd>The apparent choice between serializability and speed.</dd>
+              <dt>The fix</dt>
+              <dd><b>Serializable snapshot isolation</b> (SSI), first described in
+              2008 and the subject of Michael Cahill's PhD thesis. It is the
+              serializable level of PostgreSQL since 9.1, and FoundationDB uses a
+              similar algorithm. 2PL is <b>pessimistic</b>: if anything might go wrong, as a lock held by
+            another transaction signals, wait until it is safe. It is the database's counterpart of the mutex that guards a shared data structure in threaded code.
+            Serial execution is pessimism taken to the extreme, equivalent to
+            every transaction holding an exclusive lock on the whole database, or
+            on one partition, and it compensates by making each transaction so
+            fast that the lock is held only briefly. SSI is <b>optimistic</b>:
+            carry on in the hope that all will be well, and at commit check
+            whether isolation was violated, aborting and retrying if it was. Only
+            a transaction that executed serializably may commit. Optimism in concurrency control is not new, and its merits have been argued over for decades. SSI's difference from earlier versions is that all
+            reads come from a consistent snapshot, as in Part 8, with an algorithm
+            on top that detects serialization conflicts and decides which
+            transactions to abort. It
+              then detects decisions made on an <b>outdated premise</b>, such as
+              "there are currently two doctors on call". The database cannot know
+              how a query's result is used, so it assumes any change to it may invalidate the transaction's writes:
+            the writes may depend causally on what the query returned. There are two cases. A
+              <b>stale MVCC read</b> is when a transaction ignored another's
+              uncommitted write because of the visibility rules, and that write
+              has since committed. In the book's Figure 7-10, transaction 43 sees
+              Alice on call because transaction 42's change is uncommitted. So the database tracks which writes each transaction ignored under the
+            visibility rules, and at commit checks whether any of them has since
+            committed. The check waits until commit for two reasons. A read-only
+            transaction need not abort, since no write rests on the stale read,
+            and when 43 reads, the database cannot know whether it will write.
+            And 42 might yet abort, or still be uncommitted when 43 commits, so the read may prove harmless after all. Avoiding needless aborts this
+            way keeps snapshot isolation's support for long-running read-only
+            queries. A <b>write that affects a
+              prior read</b> is caught by recording, like an index-range lock, which
+              transactions read which index entry, such as <code>shift_id = 1234</code>, or the whole table when there is no
+            index. A write consults those records, but instead of blocking
+              it acts as a tripwire, notifying the readers that their premise may
+              be stale. The records can be forgotten once all concurrent
+              transactions finish.</dd>
+              <dt>What it costs</dt>
+              <dd>Aborts. Optimistic control performs badly under high contention,
+              where many transactions abort, and near capacity, where retries add
+              load. With spare capacity and modest contention it beats pessimism.
+              Commutative atomic operations reduce contention further: concurrent
+            increments of a counter can be applied in any order without
+            conflicting, as long as the same transaction does not also read the
+            counter. The granularity of tracking trades bookkeeping against
+              unnecessary aborts, and PostgreSQL uses theory to prove some stale
+              reads harmless. In return, no one waits for locks, writers and
+              readers never block each other, latency is predictable, and
+              read-only queries need no locks. It is not limited to one core:
+              FoundationDB spreads conflict detection over many machines, across
+              partitions. Long read-write transactions are likely to abort, so they
+              should be short, though long read-only ones are fine. The book judges
+              that SSI probably copes with slow transactions better than 2PL or serial execution, and calls it young enough still to be proving
+              itself, with a chance of becoming the new default.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 250" role="img" aria-labelledby="sr-title sr-desc">
+            <title id="sr-title">One race, three mechanisms</title>
+            <desc id="sr-desc">Two doctors' transactions, 42 for Alice and 43 for
+            Bob, each check that two doctors are on call and take themselves off.
+            Serial execution runs 42 then 43; 43 sees one doctor and refuses. Under
+            two-phase locking both read and hold shared locks, each then waits for
+            the other's lock to write, the database detects the deadlock and aborts
+            43, and its retry refuses. Under serializable snapshot isolation neither
+            waits; both write, each write trips the other's read, 42 commits, and
+            43 is aborted at commit, then refuses on retry.</desc>
+            <text x="0" y="16" class="fig-sub">two doctors on call; each transaction checks for 2, then goes off call</text>
+            <text x="0" y="50" class="fig-label">serial</text>
+            <rect x="92" y="36" width="96" height="22" rx="3" class="fig-box"/><text x="140" y="51" class="fig-val" text-anchor="middle">42 sees 2</text>
+            <rect x="192" y="36" width="96" height="22" rx="3" class="fig-box"/><text x="240" y="51" class="fig-val" text-anchor="middle">43 sees 1</text>
+            <text x="296" y="51" class="fig-sub">refuses; no waiting</text>
+            <text x="0" y="98" class="fig-label">2PL</text>
+            <rect x="92" y="84" width="96" height="22" rx="3" class="fig-box"/><text x="140" y="99" class="fig-val" text-anchor="middle">both read</text>
+            <rect x="192" y="84" width="96" height="22" rx="3" class="fig-box-hi"/><text x="240" y="99" class="fig-val" text-anchor="middle">deadlock</text>
+            <rect x="292" y="84" width="128" height="22" rx="3" class="fig-box"/><text x="356" y="99" class="fig-val" text-anchor="middle">abort 43</text>
+            <text x="92" y="124" class="fig-sub">each waits for the other's shared lock to write</text>
+            <text x="0" y="170" class="fig-label">SSI</text>
+            <rect x="92" y="156" width="96" height="22" rx="3" class="fig-box"/><text x="140" y="171" class="fig-val" text-anchor="middle">both write</text>
+            <rect x="192" y="156" width="96" height="22" rx="3" class="fig-box"/><text x="240" y="171" class="fig-val" text-anchor="middle">42 commits</text>
+            <rect x="292" y="156" width="128" height="22" rx="3" class="fig-box-hi"/><text x="356" y="171" class="fig-val" text-anchor="middle">43 aborts</text>
+            <text x="92" y="196" class="fig-sub">no one waits; each write trips the other's read</text>
+            <path d="M 0 214 L 420 214" class="fig-line"/>
+            <text x="0" y="236" class="fig-sub">all three end with Bob on call; they differ in who waits and who retries</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run of
+          the book's doctors example. The outcome is the same and so is the
+          victim, but the cost is paid in different currencies: a single
+          thread, lock waits and a deadlock, or an abort at commit.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Two doctors, three times</h3>
+          <p>The scenario, the transaction numbers 42 and 43, and shift 1234 are
+          the book's, from Figures 7-8, 7-10 and 7-11. This page implemented a
+          small lock manager with deadlock detection and SSI's two checks, and ran each mechanism. SSI runs twice, in the
+          two orders the book draws, because they trip different checks.</p>
+          <ol>
+            <li><b>Serial.</b> Transaction 42 runs alone: two doctors on call, so
+            Alice goes off. Then 43 runs: <span class="val">one</span> doctor on
+            call, so Bob is refused. Nothing waited and nothing aborted.</li>
+            <li><b>2PL, reads.</b> 42 reads the on-call rows for shift 1234 and takes
+            shared locks on Alice's and Bob's rows. 43 does the same. Shared
+            locks coexist, and both see 2.</li>
+            <li><b>2PL, writes.</b> 42 asks for an exclusive lock on Alice's row and
+            must wait for 43's shared lock. 43 asks for an exclusive lock on Bob's
+            row and must wait for 42's. Each waits on the other:
+            <span class="val">deadlock</span>.</li>
+            <li><b>2PL, resolution.</b> The database aborts 43, releasing its
+            locks. 42 gets its exclusive lock, takes Alice off and commits. 43 is
+            retried, reads again, sees one doctor and refuses.</li>
+            <li><b>SSI, Figure 7-11's order.</b> Both read from snapshots and see 2, and both
+            reads are recorded against the index entry for shift 1234. 42 writes
+            Alice's row, which trips the record and notifies 43. 43 writes Bob's
+            row and notifies 42. <span class="val">No one waits.</span></li>
+            <li><b>SSI, commits.</b> 42 commits first and succeeds, since 43's
+            conflicting write has not taken effect. At 43's commit, the write that
+            invalidated its premise has committed, so 43
+            <span class="val">aborts</span>. Its retry reads a new snapshot, sees
+            one doctor and refuses.</li>
+            <li><b>SSI, Figure 7-10's order: a stale read.</b> Rewind. 42 counts
+            two doctors and takes Alice off call before 43 has read anything.
+            Under MVCC that write is two row versions: Alice's on-call row, marked
+            deleted by 42, and a new row with Alice off call, created by 42.
+            Neither is committed. Now 43 counts. Its snapshot ignores both of 42's
+            versions, so it sees Alice and Bob on call, <span class="val">2</span>,
+            with Carol, also on shift 1234, already off. The database notes that
+            43 ignored a write of 42's.</li>
+            <li><b>SSI, commits.</b> 42 commits. 43 takes Bob off call and asks to
+            commit. The write it ignored has now committed, so its premise is
+            gone: 43 <span class="val">aborts</span>, and its retry sees one
+            doctor and refuses.</li>
+            <li><b>Two variations, also run.</b> Had 43 only read, it would
+            <span class="val">commit</span>: no write rests on the stale count,
+            which is why the check waits for commit. Had 42 aborted instead, 43
+            would commit too, its read having turned out not to be stale.</li>
+          </ol>
+          <p>All three leave Bob on call. They differ in who waits, who retries,
+          and whether one slow transaction can stall the others.</p>
+        </div>
+
+        <div class="trace">
+          <h3 id="h-room" data-label="The trace">The meeting room, four ways to lock it</h3>
+          <p>The search is the book's: transaction A looks for bookings of room
+          123 that overlap noon to 1 p.m. on 1 January 2018, and holds its lock
+          to the end. The four competing one-hour bookings are this page's,
+          chosen to tell the locks apart: room 123 at 12:30, room 124 at 12:30,
+          room 123 at 15:00 and room 124 at 15:00. This page ran each against
+          each lock. Only the first could change A's answer, so only the first must
+          wait for the result to be serializable.</p>
+          <div class="table-wrap">
+            <table class="costs">
+              <caption>Which bookings must wait for A</caption>
+              <thead>
+                <tr><th scope="col">A holds</th><th scope="col">Bookings that wait</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Predicate lock</th><td>123&nbsp;at&nbsp;12:30 only</td></tr>
+                <tr><th scope="row">Range on <code>room_id</code></th><td>123&nbsp;at&nbsp;12:30, and needlessly 123&nbsp;at&nbsp;15:00</td></tr>
+                <tr><th scope="row">Range on time</th><td>123&nbsp;at&nbsp;12:30, and needlessly 124&nbsp;at&nbsp;12:30</td></tr>
+                <tr><th scope="row">Whole table</th><td>all four, three of them needlessly</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Every lock blocks the first booking, so every lock is safe. The
+          predicate lock blocks nothing else, and pays for that precision in
+          checking time. Each index-range lock also blocks one booking the
+          predicate would have let pass, a different one for each index,
+          because each widens the condition along a different column. So which bookings wait depends on
+          which index the query used. The table lock blocks everything.</p>
+        </div>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each route to serializability, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Technique</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Serial execution</th><td class="currency">one core; data in memory; stored procedures; ~1,000 cross-partition writes/s in VoltDB</td><td>Short transactions that partition cleanly</td></tr>
+              <tr><th scope="row">Two-phase locking</th><td class="currency">waiting, deadlocks, unstable tail latency</td><td>Long-established systems; low contention</td></tr>
+              <tr><th scope="row">Predicate locks</th><td class="currency">slow checks with many locks</td><td>Rarely; approximated instead</td></tr>
+              <tr><th scope="row">Index-range locks</th><td class="currency">locking more than necessary</td><td>The usual 2PL implementation</td></tr>
+              <tr><th scope="row">SSI</th><td class="currency">aborts under contention; tracking overhead</td><td>Spare capacity, short read-write transactions</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-close">How the chapter closes</h3>
+        <p>The chapter's summary gathers this part and Part 8 under one claim:
+        transactions are an abstraction layer. They let an application act as if some concurrency problems, and some hardware and software faults, did not exist, by turning a large class of errors into one, the
+        abort, which the application answers by trying again. An application
+        that only reads and writes single records can probably manage without
+        them. One with complex access patterns cannot easily: crashes, network
+        interruptions, power failures, a full disk or unexpected concurrency
+        would each leave its data inconsistent in its own way, with
+        denormalized copies drifting from their source among the results.</p>
+        <p>The summary then recalls the six races by which the chapter told its
+        isolation levels apart, and what stops each; <a
+        href="08-acid-and-weak-isolation.html#h-placed">Part 8's placements</a>
+        set the same facts out on axes. Read committed and every level above it
+        stops dirty reads. Almost every implementation stops dirty writes. Read
+        skew is most often stopped by snapshot isolation, built on MVCC. Lost
+        updates are caught automatically by some snapshot isolation
+        implementations and need a manual <code>SELECT FOR UPDATE</code> in
+        others. Write skew is stopped only by serializable isolation. Phantoms
+        in their simple form are stopped by snapshot isolation, but phantoms that cause write skew need extra machinery, index-range locks for instance.
+        Weak levels leave some of these to the application, as explicit locks;
+        only serializability covers all six. Two remarks close the chapter. Its
+        examples were relational, but transactions matter whatever the data
+        model. And everything so far has run on one machine: transactions
+        across machines are the subject of the next two chapters.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>This half of the chapter has an arc: a "sad situation", a "bleak
+        picture", then a "very promising" algorithm. It reads like the story of
+        a field that suffered with weak isolation for decades and may finally
+        have its answer. The tone stays measured. SSI is "still proving its
+        performance in practice", and 2PL is explained sympathetically before
+        its costs are counted. Its characteristic move is to name each
+        technique's currency precisely: a core, a lock wait, an abort.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>That each technique yields serializability is established, by
+        definition for serial execution and by the cited theory for 2PL and
+        SSI. The performance comparisons are qualitative, except for VoltDB's
+        own figure of about 1,000 cross-partition writes per second. That 2PL
+        has unstable tail latency under contention is argued from how
+        locking queues form, not measured. SSI's promise, "fast enough to
+        become the new default", is explicitly a forecast about a young
+        technique.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book cites PostgreSQL's serializable level, SSI since version
+        9.1, as SSI's main deployment. PostgreSQL's current documentation is
+        plain about the price the book names. Applications using its
+        serializable level "must be prepared to retry transactions due to
+        serialization failures". Read committed remains its default isolation
+        level, so SSI there is opt-in. It has not become the default the book
+        thought it might.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Three routes to serializability. Actual serial execution needs short
+        transactions as stored procedures, data in memory, and clean partitions.
+        Two-phase locking holds shared and exclusive locks to the end, uses
+        index-range locks for phantoms, and suffers deadlocks and unstable tail
+        latency. Serializable snapshot isolation is optimistic, catches outdated
+        premises, and pays in aborts. Keep the distinction between pessimistic
+        and optimistic concurrency control too. All of it is single-node. Chapter
+        9 asks what changes when a transaction spans machines, and chapter 8
+        first explains why machines make everything harder.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="08-acid-and-weak-isolation.html"><span class="dir">Previous</span><span class="lbl">Part 8 · ACID and weak isolation</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
