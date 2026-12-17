@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~10 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~15 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -58,8 +58,32 @@
           <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
           <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-b-tree">B-tree</dt>
+          <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-bitmap-encoding">Bitmap encoding and run-length encoding</dt>
+          <dd>Column compression for data warehouses: one bitmap per distinct value, one bit per row, with sparse bitmaps stored as alternating run lengths. Filters become bitwise OR and AND. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-bloom-filter">Bloom filter</dt>
+          <dd>A compact in-memory structure that approximates a set and can say a key is definitely absent, letting an LSM engine skip segments that cannot hold it. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-branching-factor">Branching factor</dt>
+          <dd>The number of child references in one B-tree page, several hundred in practice. Four levels of 4&nbsp;KB pages with a branching factor of 500 hold up to 256&nbsp;TB. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-clustered-index">Clustered, nonclustered and covering index</dt>
+          <dd>Whether an index stores the row itself (clustered, as InnoDB's primary key), only a reference into a heap file (nonclustered), or some of the row's columns (covering). See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
           <dt id="g-codasyl">CODASYL, or the network model</dt>
           <dd>The 1970s data model standardized by the Conference on Data Systems Languages. It generalized the hierarchical tree by letting a record have several parents, linked by pointer-like references reached only through access paths. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-column-storage">Column-oriented storage</dt>
+          <dd>Storing each column's values together, every column file in the same row order, so an analytic query reads only the columns it uses. Bigtable's column families are not this. See <a href="03-storage-and-retrieval.html#h-turn-6">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-compaction">Compaction and merging</dt>
+          <dd>Rewriting log segments to keep only each key's latest value, and combining several segments into one new file, in the background. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-data-cube">Data cube</dt>
+          <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
 
           <dt id="g-data-system">Data system</dt>
           <dd>The book's umbrella term for databases, queues, caches, search
@@ -67,6 +91,9 @@
           It also covers the composite system an application builds by
           stitching several of them together behind its own API. See
           <a href="01-reliable-scalable-maintainable.html#h-system">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-data-warehouse">Data warehouse</dt>
+          <dd>A separate, read-only database combining copies of an organization's OLTP data, loaded by ETL and shaped for analytics. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
 
           <dt id="g-data-intensive">Data-intensive</dt>
           <dd>Said of an application whose main challenge is its data: the
@@ -99,6 +126,9 @@
           maintainability. See
           <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-etl">Extract–transform–load (ETL)</dt>
+          <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
           <dt id="g-fan-out">Fan-out</dt>
           <dd>Borrowed from electronics, where it counts the gate inputs one
           output drives. Here it is the number of requests to other services,
@@ -129,11 +159,20 @@
           why it accounts for much of the tail. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-heap-file">Heap file</dt>
+          <dd>Where rows live, in no particular order, when indexes hold only references to them. Several indexes can then share one copy of each row. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
           <dt id="g-hierarchical-model">Hierarchical model</dt>
           <dd>Data as a tree of records nested within records, the model of IBM's IMS (1968). Strong on one-to-many relationships, with no joins and poor many-to-many support, and in that respect like today's document databases. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
 
           <dt id="g-impedance-mismatch">Impedance mismatch</dt>
           <dd>The awkward translation between objects in application code and the tables, rows and columns of a relational database. The term is borrowed from electronics. Object-relational mappers narrow it without closing it. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-in-memory-db">In-memory database</dt>
+          <dd>A database that serves all reads from memory, keeping durability through logs, snapshots, special hardware or replicas. Its speed comes less from avoiding disk reads than from not encoding structures for disk. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-index">Index</dt>
+          <dd>A structure derived from the primary data that lets records be found by a field's value without a full scan. Every index speeds some reads and slows every write. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
 
           <dt id="g-join">Join</dt>
           <dd>Bringing together records that have something in common, most often following a reference from one record to another: a foreign key, a document reference or a graph edge. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
@@ -155,6 +194,12 @@
           <dt id="g-locality">Locality</dt>
           <dd>Storing together data that is often needed together, as a document stores a whole tree. It makes whole reads fast and partial updates costly, and relational systems can buy it too (Spanner's interleaved tables, Bigtable's column families). In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-log">Log</dt>
+          <dd>In the book's general sense, an append-only sequence of records, not necessarily readable by people. The structure under write-ahead logs, log-structured engines, replication and message brokers. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-lsm-tree">LSM-tree</dt>
+          <dd>Log-Structured Merge-Tree: a cascade of SSTables merged in the background, fed by an in-memory memtable and protected by a log. The design of LevelDB, RocksDB, Cassandra and HBase. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
           <dt id="g-maintainability">Maintainability</dt>
           <dd>The third of the book's three concerns: everyone who works on
           the system over time can do so productively. Made of operability,
@@ -164,8 +209,17 @@
           <dt id="g-mapreduce">MapReduce</dt>
           <dd>A programming model, popularized by Google, in which a query is two pure functions: <code>map</code> emits key–value pairs and <code>reduce</code> combines the values for each key. Neither declarative nor fully imperative. Treated in full in chapter 10. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-materialize">Materialize, materialized view</dt>
+          <dd>To compute a result eagerly and store it, rather than on demand. A materialized view is a stored copy of a query's results that must be updated when the data changes. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-memtable">Memtable</dt>
+          <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
           <dt id="g-normalized">Normalized</dt>
           <dd>Structured without duplication, so a fact changed in one place is changed everywhere; references by ID rather than repeated text are the usual means. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-oltp-olap">OLTP and OLAP</dt>
+          <dd>Online transaction processing: few records per query, found by key, written by users. Online analytic processing: aggregates over very many records, for analysts. Different access patterns, and increasingly different engines. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
 
           <dt id="g-operability">Operability</dt>
           <dd>How easy a system makes routine operations: visibility into its
@@ -217,6 +271,9 @@
           <dt id="g-schema">Schema, schema-on-read and schema-on-write</dt>
           <dd>A schema describes data's fields and types. Schema-on-write enforces it when data is stored, as relational databases do; schema-on-read leaves it implicit, to be interpreted by the code that reads, as document databases do. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-secondary-index">Secondary index</dt>
+          <dd>An index on a field other than the primary key, whose keys need not be unique; each entry holds a list of row IDs or a key made unique with one. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
+
           <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
           <dd>Statements of expected performance and availability, often in
           percentiles. The book's example: median under 200 ms, p99 under one
@@ -233,6 +290,12 @@
           <dt id="g-sparql">SPARQL</dt>
           <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-sstable">SSTable</dt>
+          <dd>Sorted String Table: a segment file sorted by key, each key once. Mergeable like mergesort, searchable with a sparse index, compressible by block. See <a href="03-storage-and-retrieval.html#h-turn-3">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-star-schema">Star schema</dt>
+          <dd>The usual warehouse layout: a fact table of events in the middle, with foreign keys to dimension tables for who, what, where, when, how and why. A snowflake schema splits dimensions further. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
           <dt id="g-tail-latency">Tail latency, and its amplification</dt>
           <dd>Tail latencies are the high percentiles of response time. When
           one request fans out to many backend calls and waits for the
@@ -246,8 +309,20 @@
           by response time. See
           <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-tombstone">Tombstone</dt>
+          <dd>A special record appended to mark a key as deleted, telling compaction to discard its earlier values. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
           <dt id="g-triple-store">Triple-store</dt>
           <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-vectorized">Vectorized processing</dt>
+          <dd>Running operators in tight loops over chunks of compressed column data that fit in the processor's L1 cache, rather than record by record. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-amplification">Write amplification</dt>
+          <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-wal">Write-ahead log (WAL)</dt>
+          <dd>An append-only file to which every B-tree change is written before the tree is touched, replayed after a crash to restore a consistent tree. Also called a redo log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
         </dl>
       </section>
     </article>
