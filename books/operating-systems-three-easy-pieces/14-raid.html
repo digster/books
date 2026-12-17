@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 14 · RAID — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapter 38 of Operating Systems: Three Easy Pieces: RAID as a landscape. The book's three axes of capacity, reliability and performance; striping, mirroring, parity and rotated parity placed on all of them with the book's formulas and with numbers; the small-write problem simulated; and why no level keeps its capacity, survives a failure and writes a small block cheaply.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="terrain">
+      <p class="eyebrow">
+        <span>Part 14 of 22</span><span>terrain</span><span>covers chapter 38</span><span>~20 min</span>
+      </p>
+
+      <h1 id="h-title">RAID: one disk made from many, and what each arrangement gives up</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Part 13 showed that a disk is slow for small random requests, large
+        but never large enough, and lost entirely when it fails. This part
+        covers the standard answer: many disks behind one disk's interface,
+        arranged so as to be faster, larger or more reliable. The arrangements
+        form a landscape, and this one is the book's own. <em>Assumes Part 13's
+        model of seek, rotation and transfer.</em></p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-intro">Chapter 38: one big disk from many</a></li>
+            <li><a href="#h-axes">The axes: the book's own three</a></li>
+            <li><a href="#h-items">The levels, placed</a></li>
+            <li><a href="#h-item-0">RAID-0: striping</a></li>
+            <li><a href="#h-item-1">RAID-1: mirroring</a></li>
+            <li><a href="#h-item-4">RAID-4: parity</a></li>
+            <li><a href="#h-trace">The trace: small writes</a></li>
+            <li><a href="#h-item-5">RAID-5: rotated parity</a></li>
+            <li><a href="#h-others">What the chapter leaves for later</a></li>
+            <li><a href="#h-tradeoff">The trade-off across axes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-intro">Chapter 38: one big disk from many</h3>
+
+        <p>A disk is never fast enough, large enough or reliable enough. The
+        crux asks how to build a storage system that is all three, and what the
+        trade-offs are. The answer is the <b>Redundant Array of Inexpensive
+        Disks</b>, named in the late 1980s at Berkeley by a group led by David
+        Patterson and Randy Katz with their then student Garth Gibson. Their
+        1988 SIGMOD paper is "the RAID paper". Several groups reached the same
+        idea at about the same time (Kim, Kurzweil, Park and Balasubramaniam,
+        Salem and Garcia-Molina). The book jokes that, once the RAID paper
+        appeared, such papers came "out of the woodwork".</p>
+
+        <p>From outside, a RAID is a disk: a linear array of blocks to read and
+        write. Inside, it is a specialised computer. It has a microcontroller
+        running firmware, DRAM to buffer blocks, sometimes non-volatile memory to
+        hold writes safely, and sometimes dedicated logic for parity. It turns
+        each <b>logical I/O</b> into one or more <b>physical I/Os</b>. A tip draws
+        the lesson of its success: <b>transparency enables deployment</b>. An
+        administrator could swap a SCSI disk for a SCSI RAID and change nothing
+        else, not the host, not the OS, not one line of software.</p>
+
+        <p>The <b>fault model</b> is <b>fail-stop</b>, after F. B. Schneider's
+        1984 paper. A disk is either working, with every block readable and
+        writable, or failed and permanently lost, and the failure is detected
+        at once. Silent corruption, and single unreadable blocks on a working
+        disk (<b>latent sector errors</b>), are deferred to the data-integrity
+        chapter (Part 19).</p>
+
+        <h3 id="h-axes">The axes: the book's own three</h3>
+
+        <p>The book states its axes before describing any level, and evaluates
+        every level on them, so they are used here as given and in its order.
+        What the page adds is in the third: of the book's several performance
+        figures, the small random write is where the levels separate most, and
+        the page counts it as physical I/Os per logical write.</p>
+
+        <ol class="axes">
+          <li>
+            <span class="axis-name">Capacity</span>
+            <p>Given <i>N</i> disks of <i>B</i> blocks each, how many blocks can
+            clients actually use? With no redundancy, <i>N</i>·<i>B</i>; with two
+            copies of everything, (<i>N</i>·<i>B</i>)/2; parity schemes fall in
+            between. The ends are <b>everything</b> and <b>half or less</b>.</p>
+          </li>
+          <li>
+            <span class="axis-name">Reliability</span>
+            <p>How many disk failures can the design survive, under the
+            fail-stop model? From <b>none</b>, where one failure loses data, to
+            <b>one for certain</b>, and in luckier cases more.</p>
+          </li>
+          <li>
+            <span class="axis-name">Performance</span>
+            <p>Hard to state without a workload, so the book fixes two
+            measures and two workloads. The measures are the <b>latency</b> of a
+            single request and the <b>steady-state throughput</b> of many, the
+            one it cares about most. The workloads are <b>sequential</b> (large
+            contiguous requests, such as searching a large file) and <b>random</b>
+            (small requests to scattered addresses, such as 4 KB at logical
+            address 10, then 550,000, then 20,100, as a database does). A disk
+            delivers <i>S</i> MB/s sequentially and <i>R</i> MB/s randomly. The
+            book computes both for a disk with a 7 ms average seek, 3 ms average
+            rotation and 50 MB/s transfer. A 10 MB sequential request takes 7 + 3
+            + 200 = 210 ms, so <i>S</i> = 47.62 MB/s. A 10 KB random one takes
+            10.195 ms, so <i>R</i> = 0.981 MB/s, and <i>S</i>/<i>R</i> is almost
+            50. The page singles out one figure, the small random write. It
+            ranges from <b>one physical I/O, spread across all disks</b> to
+            <b>four, funnelled through one disk</b>.</p>
+          </li>
+        </ol>
+
+        <h3 id="h-items">The levels, placed</h3>
+
+        <p>The book's own summary (its Figure 38.8) places all four levels on
+        all three axes. <i>T</i> is the time of one request to a single
+        disk.</p>
+
+        <div class="table-wrap">
+          <table class="placements">
+            <caption>Every level on every axis, in the book's formulas</caption>
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Capacity</th>
+                <th scope="col">Survives</th>
+                <th scope="col">Sequential</th>
+                <th scope="col">Random read</th>
+                <th scope="col">Random write</th>
+                <th scope="col">Write latency</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">RAID-0</th><td><span class="placement">N·B</span></td><td><span class="placement">0</span></td><td>N·S</td><td>N·R</td><td><span class="placement">N·R</span> 1 I/O</td><td>T</td></tr>
+              <tr><th scope="row">RAID-1</th><td><span class="placement">N·B/2</span></td><td><span class="placement">1</span> (N/2 if lucky)</td><td>(N/2)·S</td><td>N·R</td><td><span class="placement">(N/2)·R</span> 2 I/Os</td><td>T</td></tr>
+              <tr><th scope="row">RAID-4</th><td><span class="placement">(N−1)·B</span></td><td><span class="placement">1</span></td><td>(N−1)·S</td><td>(N−1)·R</td><td><span class="placement">R/2</span> 4 I/Os, one parity disk</td><td>2T</td></tr>
+              <tr><th scope="row">RAID-5</th><td><span class="placement">(N−1)·B</span></td><td><span class="placement">1</span></td><td>(N−1)·S</td><td>N·R</td><td><span class="placement">(N/4)·R</span> 4 I/Os, spread</td><td>2T</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The same table with numbers, which the book does not give: this
+        page's, for four disks with the book's <i>S</i> and <i>R</i>, every
+        read latency being <i>T</i>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Four disks, S = 47.62 MB/s, R = 0.981 MB/s (computed for this page)</caption>
+            <thead>
+              <tr><th scope="col">Level</th><th scope="col">Usable disks</th><th scope="col">Sequential MB/s</th><th scope="col">Random read MB/s</th><th scope="col">Random write MB/s</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">RAID-0</th><td>4</td><td>190.5</td><td>3.92</td><td>3.92</td></tr>
+              <tr><th scope="row">RAID-1</th><td>2</td><td>95.2</td><td>3.92</td><td>1.96</td></tr>
+              <tr><th scope="row">RAID-4</th><td>3</td><td>142.9</td><td>2.94</td><td>0.49</td></tr>
+              <tr><th scope="row">RAID-5</th><td>3</td><td>142.9</td><td>3.92</td><td>0.98</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Two things stand out that the formulas hide. On four disks, RAID-5's
+        small random writes run no faster than a single disk's 0.98 MB/s, and
+        RAID-4's at half that. And every level's random figures are dwarfed by
+        any level's sequential ones, the factor of nearly 50 between
+        <i>S</i> and <i>R</i> carried straight through.</p>
+
+        <h4 id="h-item-0">RAID-0: striping</h4>
+
+        <p>Not really a RAID level, since there is no redundancy, but an upper
+        bound on capacity and performance. Blocks go round-robin across the
+        disks. On four disks, blocks 0–3 form the first row, or <b>stripe</b>, 4–7
+        the second, and so on, which draws the most parallelism from large
+        sequential requests. Finding a block is the <b>mapping problem</b>.
+        With one block per disk per stripe, the disk is <i>A</i> mod <i>N</i>
+        and the offset is <i>A</i> / <i>N</i>, in integer division, so block 14
+        of four disks is on disk 2 at offset 3. The book shows a <b>chunk
+        size</b> of two blocks (8 KB, so a stripe is 32 KB), which puts blocks 0
+        and 1 on disk 0, 2 and 3 on disk 1, and so on. It then asks the reader
+        to adapt the equations. This page's answer: take the chunk number
+        <i>c</i> = <i>A</i> / chunk, the disk is <i>c</i> mod <i>N</i>, and the
+        offset is (<i>c</i> / <i>N</i>)·chunk + <i>A</i> mod chunk. Block 14 then
+        lands on disk 3 at offset 2, as in the book's figure.</p>
+
+        <p>Chunk size is a performance trade. Small chunks spread each file over
+        many disks, so one file's reads run in parallel, but a request now waits
+        for the slowest of several disks to position. Large chunks keep a small
+        file on one disk with one positioning time, and rely on many concurrent
+        requests for throughput. The best size depends on the workload (Chen and
+        Lee, 1995). Most arrays use larger chunks, such as 64 KB, but the analysis
+        assumes one 4 KB block. Placed: capacity <i>N</i>·<i>B</i>, "perfect";
+        reliability zero, perfect "in the bad way", since any single failure
+        loses data; throughput <i>N</i>·<i>S</i> and <i>N</i>·<i>R</i>, every
+        disk busy; latency that of one disk, since a request just goes to one of
+        them.</p>
+
+        <h4 id="h-item-1">RAID-1: mirroring</h4>
+
+        <p>Keep two copies of every block on different disks. The book's layout
+        pairs disks 0 and 1, and 2 and 3, and stripes across the pairs. That is
+        <b>RAID-10</b> (RAID 1+0, a stripe of mirrors). The alternative,
+        <b>RAID-01</b> (0+1, a mirror of stripes), builds two striped arrays and
+        mirrors one onto the other. Bitton and Gray's 1988 paper, one of the
+        first on mirroring, called it shadowing. A read may go to either copy;
+        a write must update both, in parallel.</p>
+
+        <p>Placed: capacity half, (<i>N</i>·<i>B</i>)/2. It survives one failure
+        for certain, and up to <i>N</i>/2 if lucky: losing disks 0 and 2 loses
+        nothing. (This page counted the four-disk case. Of the six ways to lose
+        two disks, four leave the data intact. A RAID-01 of the same four disks
+        survives only two of them, because one failure in each striped half
+        destroys both.) Read latency is one disk's. Write latency is a little
+        worse, because it waits for the slower of two positionings. Sequential
+        throughput is (<i>N</i>/2)·<i>S</i> for writes, since each block is
+        written twice. Surprisingly, the same holds for reads. Spread reads of
+        blocks 0–7 over all four disks, and disk 0 receives 0, then 4: it
+        rotates past the skipped block 2 doing nothing, so each disk delivers
+        half its bandwidth. A footnote notes that a cleverer pattern, issuing
+        large requests to different parts of each mirror, might recover full
+        bandwidth. Random reads are mirroring's best case, <i>N</i>·<i>R</i>,
+        with every disk serving different reads. Random writes are
+        (<i>N</i>/2)·<i>R</i>, two physical writes each. The book calls half
+        the bandwidth "actually pretty good", given what follows.</p>
+
+        <p>An aside raises the <b>consistent-update problem</b>, which affects any
+        RAID that updates several disks for one logical write. If power fails
+        after the write to disk 0 and before the write to disk 1, the mirrors
+        disagree. The general fix is a <b>write-ahead log</b>: record what is
+        about to be done, and after a crash replay pending operations. Logging
+        to disk on every write would be ruinously slow, so RAID hardware keeps
+        that log in a small non-volatile, often battery-backed, RAM.</p>
+
+        <h4 id="h-item-4">RAID-4: parity</h4>
+
+        <p>Mirroring's space cost is huge, and <b>parity</b> buys redundancy more
+        cheaply, at a cost in performance. Add one parity disk: on five disks,
+        stripe 0 is blocks 0–3 on disks 0–3 and parity P0 on disk 4. The
+        function is <b>XOR</b>, which is 0 if a row has an even number of 1s and
+        1 if odd, so the invariant is that every row, parity included, has an
+        even number of 1s. For bits 0, 0, 1, 1 the parity is 0; for 0, 1, 0, 0 it
+        is 1. To reconstruct a lost column, XOR everything that survives: with
+        C2 lost from 0, 0, 1, 1 | 0, XOR of 0, 0, 1 and 0 gives back the 1. For
+        blocks, XOR bit by bit. The book's four-bit blocks 0010, 1001, 1100 and
+        1001 have parity 1110, which this page checked. Placed: capacity
+        (<i>N</i>−1)·<i>B</i>. It survives exactly one failure, and with two
+        there is no way back.</p>
+
+        <p>Reads ignore the parity disk, so sequential reads run at
+        (<i>N</i>−1)·<i>S</i> and random reads at (<i>N</i>−1)·<i>R</i>. A large
+        sequential write can use a <b>full-stripe write</b>: compute P0 from new
+        blocks 0–3 and write all five disks in parallel, for
+        (<i>N</i>−1)·<i>S</i>. The trouble is a small write, such as overwriting
+        block 1 alone, because P0 must change too. The <b>additive</b> method
+        reads the stripe's other data blocks, XORs them with the new block, and
+        writes data and parity. That costs more reads as the array grows. The
+        <b>subtractive</b> method reads the old data and the old parity, and
+        computes <i>P</i><sub>new</sub> = (<i>C</i><sub>old</sub> ⊕
+        <i>C</i><sub>new</sub>) ⊕ <i>P</i><sub>old</sub>: if the data bit
+        changed, flip the parity bit. Then it writes both, four I/Os in all. The
+        book asks where the crossover lies. Counting for this page, additive
+        costs (<i>N</i>−2) reads plus 2 writes. It is cheaper on three disks
+        (3 against 4), ties on four, and loses from five up.</p>
+
+        <p>Four I/Os per write is not the worst of it. Two small writes, to
+        blocks 4 and 13, touch data disks 0 and 1, which could work in parallel.
+        But both must read and write parity blocks P1 and P3 on the one parity
+        disk, so every small write in the system is serialised through it. That
+        is the <b>small-write problem</b>. The parity disk does two I/Os per
+        logical write, so small random writes run at <i>R</i>/2 MB/s, however
+        many disks are added. A single write's latency is about 2<i>T</i>: two
+        reads in parallel, then two writes in parallel. The reads pay the worse
+        of two positionings, though the writes then need no seek.</p>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One small write, then ten thousand, on RAID-4 and RAID-5</h3>
+
+          <p>The subtractive rule and the layouts are the book's. The bit values
+          follow its example; the four-disk arrays and the random workload are
+          this page's, and the loads were simulated.</p>
+
+          <ol>
+            <li><b>Overwrite C2 in the row 0, 0, 1, 1 with parity 0.</b> Read
+            <i>C</i><sub>old</sub> = 1 and <i>P</i><sub>old</sub> = 0. The new value
+            is 0, so <i>C</i><sub>old</sub> ⊕ <i>C</i><sub>new</sub> = 1: the bit
+            changed, and the parity flips, (1) ⊕ 0 = <span class="val">1</span>.
+            Write the 0 and the 1. Check: the new row 0, 0, 0, 1 has one 1, and
+            parity 1 makes it even. That is two reads and two writes, and with a
+            4 KB block the same rule runs over 32,768 bits.</li>
+            <li><b>Ten thousand random small writes, RAID-4, four disks</b> (three
+            data, one parity). Each write costs a read and a write on its data
+            disk and a read and a write on the parity disk. The data disks
+            received about <span class="val">6,700</span> I/Os each. The parity
+            disk received <span class="val">20,000</span>, every write's two.</li>
+            <li><b>The same writes, RAID-5, four disks.</b> Each stripe's parity is
+            on a different disk, so the four I/Os of each write land on two
+            disks that vary from stripe to stripe. Each disk received about
+            <span class="val">10,000</span>: the same 40,000 I/Os, spread
+            evenly.</li>
+            <li><b>What that means.</b> An array is as fast as its busiest disk. In
+            the time one disk can do 20,000 I/Os, RAID-4 completes 10,000 writes
+            and RAID-5 about 20,000. Per unit of a single disk's random throughput,
+            that is <span class="val">0.50</span> against
+            <span class="val">0.99</span>, the book's <i>R</i>/2 and
+            (<i>N</i>/4)·<i>R</i> with <i>N</i> = 4.</li>
+          </ol>
+
+          <p>RAID-5 does not cut the four I/Os. It only stops them queueing at one
+          disk, which is why its advantage grows with <i>N</i> and RAID-4's never
+          does.</p>
+        </div>
+
+        <h4 id="h-item-5">RAID-5: rotated parity</h4>
+
+        <p>Patterson, Gibson and Katz's answer to the small-write problem,
+        partly, is to rotate the parity. On five disks, stripe 0's parity is on
+        disk 4, stripe 1's on disk 3, stripe 2's on disk 2, and so on. The data
+        blocks of each stripe start on the disk after the parity and wrap round,
+        so stripe 1 reads 5, 6, 7, P1, 4 across disks 0–4. Capacity, reliability,
+        sequential throughput and latency are RAID-4's. Random reads improve
+        slightly to <i>N</i>·<i>R</i>, since all disks hold data. Random writes
+        improve a lot: writes to blocks 1 and 10 touch disks 1 and 4 for one and
+        disks 0 and 2 for the other, and proceed in parallel. With many requests
+        keeping every disk evenly busy, small writes reach
+        (<i>N</i>/4)·<i>R</i>, the factor of four being the four I/Os that
+        parity always costs. RAID-5 has almost entirely replaced RAID-4, the
+        book says. The exception is systems that only ever do large writes, such
+        as NetApp's write-anywhere file layout, WAFL (Hitz, Lau and Malcolm,
+        1994), where RAID-4 is slightly simpler to build.</p>
+
+        <p>The summary's advice follows from the table. For performance alone,
+        stripe. For random I/O performance with reliability, mirror, and pay in
+        capacity. For capacity with reliability, use RAID-5, and pay in small
+        writes. For purely sequential work where capacity matters, RAID-5 again.
+        Choosing a level and its parameters, the book concludes, "remains more of
+        an art than a science". It also lists what the simple model leaves out:
+        a mirrored write waits for the slower of two seeks, and in parity RAID
+        the parity write follows the parity read on the same track, so it pays
+        only rotation.</p>
+
+        <h3 id="h-others">What the chapter leaves for later</h3>
+
+        <p>A closing list names topics the authors "might eventually write
+        about". There are levels 2 and 3 from the original taxonomy, and level 6,
+        which survives two failures; the book points to Corbett and colleagues'
+        2004 row-diagonal parity. There is what happens when a disk fails: a
+        <b>hot spare</b> standing by to replace it, performance while degraded,
+        and performance during reconstruction. There are more realistic fault
+        models, with latent sector errors and block corruption (Bairavasundaram
+        and colleagues, 2008, on how often disks corrupt data: "Not often, but
+        sometimes!"). And there is <b>software RAID</b>, cheaper but exposed to
+        the consistent-update problem with no NVRAM to log in, which the
+        authors' own work with Denehy (2005) solved by borrowing the file
+        system's journal.</p>
+
+        <div class="tradeoff">
+          <h3 id="h-tradeoff">The trade-off across axes</h3>
+
+          <p>Moving up the reliability axis costs either capacity or small
+          writes, and nothing else will pay. Mirroring buys survival with half
+          the space and keeps small writes cheap at two I/Os, because the
+          redundant copy depends on nothing but the block itself. Parity buys the
+          same survival with one disk's space. Its redundant block depends on
+          every block in the stripe, so changing one block means reading
+          before writing: four I/Os, and, unless rotated, through one disk.
+          Moving down the axis, striping, recovers everything else and
+          survives nothing.</p>
+
+          <p>The empty corner is a level that keeps all its capacity, survives a
+          failure, and writes a small block in one I/O. On this page's reading
+          it is empty for one reason. Surviving the loss of a disk requires some
+          information about each block to live on another disk, and that
+          information must change whenever the block does. So a small write
+          costs at least two I/Os, and the redundancy occupies space. Make the
+          redundancy smaller than a copy and it must be shared across blocks,
+          and then updating it needs the old values: four I/Os.</p>
+
+          <p>The book introduces the levels in the order of their numbers, 0, 1,
+          4, 5, and that order makes RAID-5 look like the culmination. The axes show it as
+          one corner among several, the right one only when capacity matters
+          more than small writes. They also let a reader place what the chapter
+          only names. RAID-01 and RAID-10 sit at the same place on capacity and
+          writes, and differ only in luck: four survivable double failures
+          against two, on four disks. RAID-6, on this page's reading and not the
+          book's, sits one step further along the reliability axis than RAID-5.
+          It gives up a second disk of capacity, (<i>N</i>−2)·<i>B</i>, to survive
+          two failures. Its small write updates two parity blocks, so the
+          subtractive rule becomes three reads and three writes, six I/Os
+          instead of four.</p>
+        </div>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>This is the book's most tabular chapter, and its most confident. The
+        axes are declared up front, every level is run through the same
+        questions in the same order, and the chapter closes on a summary table.
+        The prose stays dry and friendly. Striping is reliable "in the bad
+        way", half the bandwidth is "actually pretty good", and the closing list
+        of topics comes with the admission that they are things the authors
+        "might eventually write about".</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The capacity and reliability placements follow by definition under
+        fail-stop, and are established. The throughput formulas are a model,
+        derived by counting I/Os per disk under steady load, and the book says
+        it has simplified. Mirrored writes and parity updates differ from the
+        formulas in ways it names. The simulation here reproduces the
+        formulas' key ratios, though not real arrays. That RAID-5 replaced
+        RAID-4 in the market, and that chunk size is best set by workload, are
+        stated with a citation but no data. Reliability against latent errors
+        is not addressed here at all, by design.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The consistent-update problem has a parity form, with a name.</b>
+        The aside discusses mirrors. With parity, a crash mid-write can leave a
+        stripe's parity disagreeing with its data, and if a disk is also lost,
+        reconstruction then produces wrong data. Linux's software RAID
+        documentation calls this the <a href="https://docs.kernel.org/driver-api/md/raid5-ppl.html">RAID5
+        write hole</a>. By default md refuses to start an array that is both
+        dirty and degraded. It offers two remedies, a journal device and a
+        partial parity log kept on the member disks.</p>
+        <p><b>Parity and very large disks.</b> The chapter's model treats
+        reconstruction as an afterthought. Adam Leventhal's 2009 ACM Queue
+        article, <a href="https://queue.acm.org/detail.cfm?id=1670144">"Triple-Parity
+        RAID and Beyond"</a>, argued that because drive capacity was growing
+        faster than throughput, rebuilds were getting longer. That leaves an
+        array exposed for longer, and he argued that even double parity was
+        becoming insufficient. The fail-stop model, with one failure at a time,
+        hides exactly this window.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>A RAID is a disk to the system above it, and transparency is why it
+        spread. Its levels sit on capacity, reliability and performance:
+        striping gives everything but survives nothing; mirroring survives one
+        failure for half the space; parity survives one for one disk's space,
+        at four I/Os per small write, rotated in RAID-5 so they spread. Updating
+        several disks atomically needs a log. Part 15 moves up from blocks to
+        the abstraction programs actually use, files and directories.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="13-devices-and-disks.html"><span class="dir">Previous</span><span class="lbl">Part 13 · Devices and disks</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

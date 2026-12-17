@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~36 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~39 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -46,6 +46,13 @@
           each of the book's pieces opens: the abstraction first,
           then the mechanisms and policies that provide it. See <a
           href="01-three-easy-pieces.html#h-goals">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-subtractive-parity">Additive and subtractive parity</dt>
+          <dd>Two ways to update parity on a small write: additive
+          reads the stripe's other data blocks; subtractive reads the
+          old data and old parity and computes new parity = (old data
+          ⊕ new data) ⊕ old parity, four I/Os in all. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
 
           <dt id="g-address-space">Address space</dt>
           <dd>A running program's private view of memory. Two
@@ -246,6 +253,12 @@
           before returning. See <a
           href="11-condition-variables-and-semaphores.html#h-basics">Part&nbsp;11</a>.</dd>
 
+          <dt id="g-consistent-update">Consistent-update problem</dt>
+          <dd>A crash between the physical writes of one logical write
+          can leave a RAID's disks disagreeing. Solved with a
+          write-ahead log, usually in battery-backed RAM. See <a
+          href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
+
           <dt id="g-context-switch">Context switch</dt>
           <dd>Making the return-from-trap land in a different process:
           the OS saves the current process's kernel registers in
@@ -392,6 +405,12 @@
           policy. See <a
           href="05-segmentation-and-free-space.html#h-turn-4">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-fail-stop">Fail-stop fault model</dt>
+          <dd>The assumption that a disk is either fully working or
+          permanently failed, and that a failure is detected at once.
+          It excludes silent corruption and single unreadable blocks.
+          See <a href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
+
           <dt id="g-ticket-lock">Fetch-and-add and the ticket lock</dt>
           <dd>Fetch-and-add atomically increments a value and returns
           the old one. The ticket lock (Mellor-Crummey and Scott,
@@ -419,6 +438,12 @@
           unused. Under base and bounds, a list of free
           equal-sized slots. See <a
           href="04-address-spaces.html#h-os">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-full-stripe-write">Full-stripe write</dt>
+          <dd>Writing every data block of a stripe at once, so the
+          parity can be computed from the new data and written in
+          parallel with no reads. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
 
           <dt id="g-futex">Futex</dt>
           <dd>Linux's kernel support for sleeping locks: a memory
@@ -472,6 +497,13 @@
           finding that direct-mapped caches beat set-associative ones.
           "Big and dumb is better." See <a
           href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-hot-spare">Hot spare and software RAID</dt>
+          <dd>A hot spare is an idle disk ready to replace a failed
+          one. Software RAID does the RAID layer's work in the host
+          OS, cheaply but without the hardware's non-volatile memory
+          for logging. See <a
+          href="14-raid.html#h-others">Part&nbsp;14</a>.</dd>
 
           <dt id="g-huge-pages">Huge pages</dt>
           <dd>Linux's name for x86's 2&nbsp;MB and 1&nbsp;GB pages,
@@ -537,6 +569,12 @@
           trap or interrupt, and from which return-from-trap
           restores them. See <a
           href="02-the-process.html#h-figure">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-latent-sector-error">Latent sector error</dt>
+          <dd>A single block that cannot be read on an otherwise
+          working disk. Outside the fail-stop model; the book takes it
+          up in its data-integrity chapter. See <a
+          href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
 
           <dt id="g-lde">Limited direct execution</dt>
           <dd>The book's name for how the OS virtualizes the
@@ -648,6 +686,12 @@
           jobs from a fuller one. See <a
           href="03-scheduling.html#h-multi">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-mirroring">Mirroring (RAID-1); RAID-10 and RAID-01</dt>
+          <dd>Keeping two copies of every block on different disks.
+          RAID-10 stripes across mirrored pairs; RAID-01 mirrors two
+          striped arrays, and survives fewer double failures. See <a
+          href="14-raid.html#h-item-1">Part&nbsp;14</a>.</dd>
+
           <dt id="g-mlfq">Multi-level feedback queue (MLFQ)</dt>
           <dd>A scheduler of several priority queues that learns a
           job's nature from its behaviour, by five rules:
@@ -736,6 +780,12 @@
           work on several processors at once, typically one thread
           per processor. See <a
           href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-parity">Parity (XOR) and RAID-4</dt>
+          <dd>One parity block per stripe holds the XOR of its data
+          blocks, so any one lost block can be rebuilt by XORing the
+          rest. RAID-4 keeps all parity on one disk. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
 
           <dt id="g-park">Park, unpark and setpark</dt>
           <dd>Solaris calls: <code>park</code> puts the caller to
@@ -829,6 +879,19 @@
           depends on timing; a program with races is
           indeterminate. Term largely Dijkstra's. See <a
           href="09-threads-and-races.html#h-trace">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-raid">RAID</dt>
+          <dd>A Redundant Array of Inexpensive Disks: many disks
+          presented to the system as one, arranged to be faster,
+          larger or more reliable. Named by Patterson, Gibson and Katz
+          at Berkeley in 1988. See <a
+          href="14-raid.html#h-intro">Part&nbsp;14</a>.</dd>
+
+          <dt id="g-raid5">RAID-5 (rotated parity)</dt>
+          <dd>RAID-4 with each stripe's parity on a different disk, so
+          the I/Os of small writes spread across all disks; small
+          random writes reach (<i>N</i>/4)·<i>R</i>. See <a
+          href="14-raid.html#h-item-5">Part&nbsp;14</a>.</dd>
 
           <dt id="g-rwlock">Reader-writer lock</dt>
           <dd>A lock that admits many readers or one writer. In the
@@ -946,6 +1009,13 @@
           See <a
           href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-small-write-problem">Small-write problem</dt>
+          <dd>In parity RAID each small write costs four physical
+          I/Os, and in RAID-4 all of them pass through the one parity
+          disk, so small random writes run at half one disk's random
+          rate however many disks there are. See <a
+          href="14-raid.html#h-item-4">Part&nbsp;14</a>.</dd>
+
           <dt id="g-spin-lock">Spin lock</dt>
           <dd>A lock whose waiters loop, testing it, until it is free.
           Correct when built on an atomic instruction, but it
@@ -991,6 +1061,12 @@
           large number over its tickets, and the job with the
           lowest pass value runs and adds its stride. See <a
           href="03-scheduling.html#h-proportional">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-striping">Striping (RAID-0), stripe and chunk size</dt>
+          <dd>Spreading blocks round-robin across disks. A stripe is
+          one row across all disks; the chunk size is how many blocks
+          go on one disk before moving to the next. No redundancy. See
+          <a href="14-raid.html#h-item-0">Part&nbsp;14</a>.</dd>
 
           <dt id="g-superuser">Superuser (root)</dt>
           <dd>The one user who can control every process and run
