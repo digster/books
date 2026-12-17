@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~27 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~30 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -126,6 +126,11 @@
           concurrency from the start. See <a
           href="10-locks.html#h-structures">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-binary-semaphore">Binary semaphore</dt>
+          <dd>A semaphore initialised to 1 and used as a lock, wait
+          before the critical section and post after. See <a
+          href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
+
           <dt id="g-brk"><code>brk</code>, <code>sbrk</code>, <code>mmap</code></dt>
           <dd>The system calls the allocation library uses to get
           memory from the OS: moving the break (the end of the
@@ -211,6 +216,15 @@
           programs. See <a
           href="01-three-easy-pieces.html#j2">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-cv">Condition variable</dt>
+          <dd>An explicit queue that a thread joins, with
+          <code>wait</code>, when the program's state is not what it
+          needs, and from which another thread, having changed the
+          state, wakes one waiter with <code>signal</code>. Wait
+          releases the caller's lock while it sleeps and retakes it
+          before returning. See <a
+          href="11-condition-variables-and-semaphores.html#h-basics">Part&nbsp;11</a>.</dd>
+
           <dt id="g-context-switch">Context switch</dt>
           <dd>Making the return-from-trap land in a different process:
           the OS saves the current process's kernel registers in
@@ -236,6 +250,14 @@
           copying it only when one side writes. It makes
           <code>fork</code> cheap. See <a
           href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-covering">Covering condition and broadcast</dt>
+          <dd><code>pthread_cond_broadcast</code> wakes every waiter;
+          each rechecks its own condition and most sleep again.
+          Lampson and Redell's name for the condition it serves, for
+          when the signaller cannot know which waiter can proceed. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-turn-4">Part&nbsp;11</a>.</dd>
 
           <dt id="g-critical-section">Critical section</dt>
           <dd>Code that accesses a shared resource and must not be run
@@ -271,6 +293,14 @@
           for it only when it is first touched. The zeroing is for
           security. See <a
           href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-dining">Dining philosophers</dt>
+          <dd>Dijkstra's problem of five philosophers sharing five
+          forks, each needing both neighbours' forks to eat. Everyone
+          taking the left fork first can deadlock; having one
+          philosopher take the right fork first breaks the cycle. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-philosophers">Part&nbsp;11</a>.</dd>
 
           <dt id="g-dirty">Dirty (modified) bit</dt>
           <dd>Set when a page is written. A dirty page must be written
@@ -366,6 +396,12 @@
           background thread (the swap or page daemon) evicts until
           the high one is reached, clustering its writes. See <a
           href="07-beyond-physical-memory.html#h-turn-4">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-hills-law">Hill's law</dt>
+          <dd>Simple and dumb can be better: after Mark Hill's 1987
+          finding that direct-mapped caches beat set-associative ones.
+          "Big and dumb is better." See <a
+          href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
 
           <dt id="g-huge-pages">Huge pages</dt>
           <dd>Linux's name for x86's 2&nbsp;MB and 1&nbsp;GB pages,
@@ -487,6 +523,15 @@
           under base and bounds, just the two registers and an
           adder and comparator. See <a
           href="04-address-spaces.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-mesa">Mesa and Hoare semantics</dt>
+          <dd>Two meanings of a signal. Under Mesa semantics, used by
+          virtually every real system, a signal is only a hint and the
+          woken thread must recheck the condition, hence the
+          <code>while</code> loop. Under Hoare semantics the woken
+          thread runs at once and finds the state as the signaller
+          left it. See <a
+          href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
           <dt id="g-ms-queue">Michael and Scott queue</dt>
           <dd>A concurrent queue with a head lock for dequeue and a
@@ -642,6 +687,13 @@
           context. See <a
           href="02-the-process.html#h-process">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-bounded-buffer">Producer/consumer (bounded buffer)</dt>
+          <dd>Dijkstra's problem: producers put items into a buffer of
+          fixed size and consumers take them out, each waiting when
+          the buffer is full or empty. A shell pipe and a web server's
+          request queue are examples. See <a
+          href="11-condition-variables-and-semaphores.html#h-ratchet">Part&nbsp;11</a>.</dd>
+
           <dt id="g-proportional-share">Proportional share (fair share)</dt>
           <dd>Scheduling to give each job a set fraction of the
           processor, rather than to optimise turnaround or
@@ -660,6 +712,13 @@
           depends on timing; a program with races is
           indeterminate. Term largely Dijkstra's. See <a
           href="09-threads-and-races.html#h-trace">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-rwlock">Reader-writer lock</dt>
+          <dd>A lock that admits many readers or one writer. In the
+          book's semaphore version the first reader takes the write
+          lock for all readers and the last releases it, so a stream
+          of readers can starve a writer. See <a
+          href="11-condition-variables-and-semaphores.html#h-rwlock">Part&nbsp;11</a>.</dd>
 
           <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
           <dd>VMS's per-process cap on pages in memory, enforced by
@@ -713,6 +772,13 @@
           much memory each list gets. See <a
           href="05-segmentation-and-free-space.html#h-policies">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-semaphore">Semaphore (<code>sem_wait</code>, <code>sem_post</code>; P and V)</dt>
+          <dd>Dijkstra's integer with two operations: wait decrements
+          it and sleeps if it is negative; post increments it and
+          wakes one waiter. Its initial value is how many may pass at
+          once: 1 for a lock, 0 for ordering. See <a
+          href="11-condition-variables-and-semaphores.html#h-sema">Part&nbsp;11</a>.</dd>
+
           <dt id="g-sjf">Shortest job first (SJF) and STCF</dt>
           <dd>Run the shortest job first; with preemption, run the job
           with the least time remaining (shortest
@@ -747,6 +813,13 @@
           merging neighbouring free chunks when one is freed. See
           <a
           href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-spurious">Spurious wakeup</dt>
+          <dd>A thread woken from a condition variable although no
+          signal was meant for it, as some implementations allow.
+          Another reason to recheck the condition in a
+          <code>while</code> loop. See <a
+          href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
 
           <dt id="g-static-reloc">Static relocation</dt>
           <dd>Rewriting a program's addresses in software, by the
@@ -824,6 +897,13 @@
           its locals, parameters and return values, private to
           that thread. See <a
           href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-throttling">Throttling (admission control)</dt>
+          <dd>Capping how many threads may be in a region of code at
+          once with a semaphore initialised to that number, for
+          instance to keep memory-hungry threads from thrashing. See
+          <a
+          href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>.</dd>
 
           <dt id="g-time-sharing">Time sharing and space sharing</dt>
           <dd>Sharing a resource by turns (the processor) or by
@@ -930,6 +1010,12 @@
           spinning wastes context switches rather than time slices,
           and can still starve a waiter. See <a
           href="10-locks.html#h-turn-6">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-zemaphore">Zemaphore</dt>
+          <dd>The book's semaphore built from one lock, one condition
+          variable and an integer. Its value never goes below zero, so
+          it does not count the waiters. See <a
+          href="11-condition-variables-and-semaphores.html#h-zem">Part&nbsp;11</a>.</dd>
 
           <dt id="g-zombie">Zombie</dt>
           <dd>A process that has exited but not been cleaned up, kept
