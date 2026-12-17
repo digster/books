@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 13 · Batch processing — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The opener of Part III and chapter 10 of Designing Data-Intensive Applications: systems of record and derived data, Unix pipelines, MapReduce and its joins, the outputs of batch jobs, Hadoop against MPP databases, and the dataflow engines, Pregel and declarative APIs that came after.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 13 of 17</span><span>mechanism</span><span>covers the Part III opener and chapter 10</span><span>~41 min</span>
+      </p>
+
+      <h1 id="h-title">From a shell pipeline to a thousand machines: batch processing</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 1 to 12 built up one distributed database, from bytes on
+        disk to consensus. This part opens the book's Part III, which asks
+        how several data systems fit together, and covers chapter 10, on
+        processing large fixed datasets in bulk. It leans on sorted files
+        and LSM-trees from <a href="03-storage-and-retrieval.html">Part 3</a>,
+        encoding formats from <a href="04-encoding-and-evolution.html">Part 4</a>,
+        and partitioning from <a href="07-partitioning-and-sharding.html">Part
+        7</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-derived">Part III: systems of record and derived data</a></li>
+            <li><a href="#h-kinds">Services, batch jobs, streams</a></li>
+            <li><a href="#h-ratchet">The ratchet: from one pipe to a dataflow</a></li>
+            <li><a href="#h-figure">Figure: a sort-merge join on the book's records</a></li>
+            <li><a href="#h-trace">The trace: five runs</a></li>
+            <li><a href="#h-outputs">What batch jobs produce, and why that matters</a></li>
+            <li><a href="#h-mpp">Hadoop against the MPP databases</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+            <li><a href="#h-close">How the chapter closes</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-derived">Part III: systems of record and derived data</h3>
+
+        <p>Parts I and II assumed one database. Real applications rarely
+        manage with one: they need to read and process the same data in so
+        many ways that no single store serves them all, so they combine
+        databases, indexes, caches and analytics systems, and move data
+        between them. The book's Part III is about integrating such systems,
+        with different data models and access patterns, into one coherent
+        architecture, a job it says vendors claiming to meet every need tend
+        to ignore, and one of the most important in any serious
+        application.</p>
+
+        <p>Its organizing distinction is between two kinds of system. A
+        <b>system of record</b>, or source of truth, holds the authoritative
+        data: new input is written there first, each fact once, usually
+        normalized, and where another system disagrees with it, it is by
+        definition right. A <b>derived data system</b> holds the result of
+        transforming data taken from elsewhere, and if it is lost it can be
+        rebuilt from the source. A cache is the classic example, falling back
+        to the database on a miss; denormalized values, indexes and
+        materialized views are others, and so are the predictive summaries a
+        recommendation system computes from usage logs. Derived data is
+        redundant, yet often essential for fast reads, and one source can feed
+        several derived datasets, each a different view. Few architectures
+        make the distinction explicit, and the book argues they should,
+        because it makes plain which parts consume which inputs and depend on
+        which others. It is a matter of use, not of product: a database is
+        neither kind until you decide how to use it. Chapter 10 covers batch
+        dataflow such as MapReduce, chapter 11 applies the same ideas to
+        streams with lower delay, and chapter 12 looks ahead.</p>
+
+        <h3 id="h-kinds">Services, batch jobs, streams</h3>
+
+        <p>The chapter's epigraph is from Donald Knuth: a system succeeds only
+        when people other than its designer start experimenting with it. The
+        chapter itself starts by observing that the first two parts were
+        about requests and responses, which the web has made so familiar that
+        it seems the only way. The book separates three kinds of system.
+        <b>Services</b>, or online systems, wait for a request and answer as
+        fast as they can; response time and availability are what count.
+        <b>Batch processing systems</b>, or offline systems, take a large
+        input, run a job over it, and produce output, over minutes or days,
+        usually on a schedule such as once a day and with nobody waiting;
+        throughput is what counts. <b>Stream processing systems</b>, or
+        near-real-time systems, sit between: like batch jobs they consume
+        inputs and produce outputs rather than answering requests, but they
+        act on events soon after they happen instead of on a fixed dataset,
+        which lowers latency.</p>
+
+        <p>MapReduce, published by Google in 2004, made batch processing
+        newly prominent; Joel Spolsky called it, in a phrase the book reports
+        as perhaps over-enthusiastic, "the algorithm that makes Google so
+        massively scalable". Hadoop, CouchDB and MongoDB implemented it. It
+        is a low-level model next to the parallel systems data warehouses
+        had built years before, but it reached a new scale on commodity
+        hardware, and though its importance was already declining when the
+        book was written, it shows clearly why batch processing is useful.
+        Batch processing is also very old. Hollerith's punched-card
+        tabulating machines computed aggregate statistics for the 1890 US
+        census, and MapReduce closely resembles the electromechanical IBM
+        card sorters of the 1940s and 1950s.</p>
+
+        <h3 id="h-ratchet">The ratchet: from one pipe to a dataflow</h3>
+
+        <p>The order of the turns follows the book's. Numbering them as seven
+        turns of a ratchet is this page's, and so is one move: the book
+        discusses the outputs of batch jobs and the comparison with MPP
+        databases between turns 4 and 5, and this page takes those after the
+        ratchet so that the escalation reads unbroken, keeping inside turn 5
+        the one argument from that comparison that drives it.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">One machine, one pipeline</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A web server appending a line to its log for every request.
+              The book's example is an nginx line from 27 February 2015:
+              client 216.58.210.78 fetched <code>/css/typography.css</code>,
+              status 200, 3,377 bytes, from a page on the author's site, in
+              Chrome 40. The question: which five pages are most popular? A
+              shell answers it with a chain of six commands. Read the log; have
+              <code>awk</code> print the seventh whitespace-separated field,
+              the URL; <code>sort</code> the URLs so repeats sit together;
+              <code>uniq -c</code> collapse each run of identical lines into
+              one with a count; sort again, numerically and in reverse; and
+              keep the first five with <code>head</code>. In the book's sample output, the top result is <code>/favicon.ico</code>, with 4,189 requests. (A footnote concedes the leading <code>cat</code> is
+              unnecessary but makes the pipeline easier to read.) It chews
+              through gigabytes in seconds, and small changes to the
+              <code>awk</code> argument skip CSS files or count client IP
+              addresses instead.</dd>
+              <dt>What breaks</dt>
+              <dd>Not the shell, but the obvious alternative. The book writes
+              the same analysis as a short Ruby program that keeps a hash
+              table from URL to count, then sorts the table and prints the top
+              five. Which is better depends on the <b>working set</b>, the
+              memory the job needs random access to, which here is the number
+              of distinct URLs, not the number of requests: a million hits on
+              one URL still cost one entry. For most small and mid-sized sites
+              that fits in a gigabyte, even on a laptop. When it does not, the
+              hash table fails.</dd>
+              <dt>The fix</dt>
+              <dd>Sorting, which uses the disk well. Sort chunks in memory,
+              write them out as sorted segment files, merge the segments, the
+              same principle as Part 3's SSTables, with sequential access
+              throughout. GNU coreutils' <code>sort</code> spills to disk on
+              its own and parallelizes across cores, so the pipeline scales
+              until reading the input becomes the bottleneck. That composability
+              is the <b>Unix philosophy</b>. Doug McIlroy, inventor of the
+              pipe, described in a 1964 memo connecting programs like a garden
+              hose, screwing in another segment when the data needs massaging
+              another way, and a 1978 statement of the philosophy asked for
+              programs that do one thing well, output that can feed an as yet
+              unknown program, early trial and willingness to throw clumsy parts
+              away, and tools in preference to unskilled help. The book notes
+              how much this resembles Agile and DevOps, four decades on.
+              <code>sort</code> is its example of doing one thing well, better
+              than most standard libraries' sorts, which neither spill to disk
+              nor use several threads, and nearly useless alone. Three things
+              make composition work. A <b>uniform interface</b>: everything is
+              a file descriptor, an ordered sequence of bytes, whether a file, a
+              pipe, a device such as <code>/dev/audio</code> or a TCP socket,
+              and by convention many tools read ASCII text with records split
+              by newline. (The ASCII record separator, 0x1E, would arguably have
+              been the better choice.) A footnote points out that URLs and HTTP
+              did the same for the web, where bulletin board systems had made
+              you hang up and dial another number. <b>Separation of logic and
+              wiring</b>: programs read standard input and write standard
+              output, and the shell decides where those go, which amounts to loose coupling, late binding, inversion of control, so your own
+              program, say one turning user-agent strings into browser names,
+              can join any pipeline. And <b>transparency</b>: inputs are
+              treated as immutable, so commands can be rerun at will; any
+              stage can be piped into <code>less</code> to inspect it; and any
+              stage's output can be written to a file so later stages restart
+              without rerunning earlier ones.</dd>
+              <dt>What it costs</dt>
+              <dd>Rough edges and one hard limit. Parsing each record is
+              vague, so the URL is <code>$7</code> rather than something
+              readable, and programs needing several inputs or outputs, or a
+              network connection, are awkward. Few systems compose as well even
+              now: the book notes you cannot pipe your email account and your
+              shopping history through an analysis tool into a spreadsheet, and that two databases sharing a data model still rarely exchange data easily, a Balkanization of data. The hard limit is that Unix tools
+              run on one machine.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-2">Many machines: HDFS and MapReduce</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A pipeline that cannot leave one computer.</dd>
+              <dt>What breaks</dt>
+              <dd>Datasets spread over thousands of machines.</dd>
+              <dt>The fix</dt>
+              <dd>MapReduce, which the book calls blunt and brute-force but
+              surprisingly effective, much like Unix tools spread over many
+              machines. A job is like a process: it reads inputs, writes outputs,
+              leaves its inputs untouched and has no other side effects, and it
+              writes each output file once, sequentially. Instead of standard
+              input and output it uses a distributed filesystem: in Hadoop,
+              <b>HDFS</b>, an open-source rebuild of Google's GFS (the Google File System) (others include GlusterFS and the Quantcast File System,
+              and object stores such as OpenStack Swift, Azure Blob Storage and Amazon S3 are similar). HDFS is shared-nothing, unlike
+              network-attached storage or storage area networks, which rely on
+              central appliances and special networks such as Fibre Channel. A
+              daemon on each machine serves its disks over the network, and a
+              central <b>NameNode</b> records which blocks live where, making
+              one large filesystem from every machine's disks. Blocks are
+              replicated, by plain copies or by erasure coding such as
+              Reed–Solomon, which recovers lost data with less overhead, much
+              as RAID does across one machine's disks. The largest deployments
+              ran to tens of thousands of machines and hundreds of petabytes,
+              viable because commodity hardware and open-source software made
+              storage cheap. A MapReduce job then does what the shell did, in
+              four steps: split input files into records; call a
+              <b>mapper</b> on each record to extract a key and value, as
+              <code>awk</code> extracted the URL; sort all pairs by key, as the
+              first <code>sort</code> did; and call a <b>reducer</b> on each
+              key with an iterator over its values, as <code>uniq -c</code>
+              counted adjacent lines. You write the mapper and reducer; the
+              framework parses input and does the sort. The mapper handles each
+              record independently, keeping no state, and may emit any number
+              of pairs. A second sort, as in the pipeline's ranking step, means
+              a second job. Distribution follows Part 7: each block of the input
+              directory is a partition with its own map task, labelled m1 to m3
+              in Figure 10-1. The scheduler tries to run each map task on a
+              machine holding a replica of its block, if it has spare memory and
+              CPU, which is putting the computation near the data; it copies the
+              code there first, JAR files for Java. The number of reduce tasks
+              is the job author's choice, and a hash of each key picks its
+              reducer. Sorting happens in stages: each mapper partitions its
+              output by reducer and writes each partition to a sorted file on
+              its local disk, like an SSTable; when a mapper finishes, reducers
+              fetch their partitions from it. That partitioning, sorting and
+              copying is the <b>shuffle</b>, a confusing name, the book says,
+              since nothing is random. Each reducer merges its sorted files,
+              calls the reducer function once per key with an iterator that may
+              stream more records than fit in memory, and writes output to the
+              distributed filesystem, one replica locally and others
+              elsewhere.</dd>
+              <dt>What it costs</dt>
+              <dd>Single jobs are limited, so they are chained into
+              <b>workflows</b>, which Hadoop supports only by convention: one
+              job writes to a directory and the next reads it. That is less like
+              a Unix pipe than like commands writing temporary files, a choice
+              turn 5 examines. Since a failed job's partial output is discarded,
+              a job can start only when the jobs producing its input have
+              finished, and schedulers handle the dependencies: Oozie, Azkaban,
+              Luigi, Airflow and Pinball. Recommendation systems commonly use
+              workflows of 50 to 100 jobs, with many teams reading each other's
+              output, and higher-level tools such as Pig, Hive, Cascading,
+              Crunch and FlumeJava wire multi-stage workflows automatically.
+              The bigger cost is that MapReduce has no indexes: a job reads all
+              of its input, a full table scan, which is outrageous for a few
+              records and reasonable for aggregates over many, done in
+              parallel.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-3">Joins without indexes: the reduce side</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Full scans and no indexes. Joins are still needed whenever
+              code must see both sides of a reference, a foreign key, a
+              document reference or a graph edge, and in batch processing a
+              join means resolving every occurrence of an association across a
+              whole dataset, not looking up one user.</dd>
+              <dt>What breaks</dt>
+              <dd>The book's example, Figure 10-2, is a star schema in
+              miniature: a log of activity events by logged-in users, the fact
+              table, holding only user IDs, and a user database, one dimension,
+              with profiles including date of birth. An analyst wants to know
+              which pages are popular with which age groups. Copying profiles
+              into every event would be wasteful. Querying the remote user
+              database once per event would tie throughput to round-trip time,
+              depend on caching luck, possibly overwhelm the database, and make
+              the job nondeterministic, since the database could change under
+              it. A batch job must work locally.</dd>
+              <dt>The fix</dt>
+              <dd>Copy the user database into HDFS, from a backup by way of
+              ETL, beside the events, and let MapReduce bring matching records
+              together: the <b>sort-merge join</b>. One set of mappers reads
+              events and emits the user ID as key and the event as value;
+              another reads users and emits the user ID with the date of birth.
+              Partitioning and sorting put every event for a user next to that
+              user's record in the same reducer's input, and a <b>secondary
+              sort</b> can guarantee the user record comes first, followed by
+              the events in time order. The reducer, called once per user ID,
+              holds one date of birth in a variable and outputs (URL, viewer
+              age) pairs as it iterates, and later jobs can compute age
+              distributions per URL. It needs one user record in memory at a
+              time and makes no network requests. One way to see it, the book
+              suggests, is that mappers send messages to reducers, with the key
+              as the destination address. That separates the network
+              communication from the application logic, unlike database
+              lookups buried deep in application code, and lets the framework
+              retry failed tasks without the code knowing. The same pattern
+              gives <b>GROUP BY</b>: make the grouping key the mapper's key, and
+              counting (<code>COUNT(*)</code>), summing (<code>SUM</code>) or
+              taking the top <i>k</i> per group happens in the reducer.
+              Grouping by session cookie or user ID gives
+              <b>sessionization</b>, collecting a user's actions scattered over
+              many web servers' logs, for A/B tests or judging a marketing
+              campaign.</dd>
+              <dt>What it costs</dt>
+              <dd>Two things. Bringing everything for a key to one place fails
+              when one key has vastly more data than others: a celebrity with
+              many millions of followers in a network where most people have a
+              few hundred. Such <b>linchpin objects</b>, or <b>hot keys</b>,
+              make one reducer a straggler, and every later job waits for it.
+              Pig's skewed join runs a sampling job to find hot keys, then sends
+              each hot key's records to one of several reducers at random while
+              copying the other input's matching records to all of them;
+              Crunch's sharded join does the same with hot keys named by hand;
+              Hive's skewed join takes hot keys from table metadata, stores
+              their records separately, and joins them map-side. To aggregate a
+              hot key, use two stages: the first spreads its records over random
+              reducers, each producing a partial aggregate, and the second
+              combines the partials. The second cost is the sorting, copying and
+              merging itself, which may write data to disk several times.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-4">Joins without the shuffle: the map side</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Reduce-side joins, which assume nothing about their inputs
+              and pay for it in sorting and copying.</dd>
+              <dt>What breaks</dt>
+              <dd>Their expense, when the inputs have properties that would
+              allow something cheaper.</dd>
+              <dt>The fix</dt>
+              <dd><b>Map-side joins</b>: cut-down jobs with no reducers and no
+              sorting, each mapper reading one block and writing one output
+              file. Three variants, depending on what can be assumed. A
+              <b>broadcast hash join</b> needs one input small enough to fit in
+              memory: each mapper loads the whole small input, say the user
+              database, into a hash table at startup, then streams its block of
+              the large input, the events, looking each up. "Broadcast" because
+              every mapper of the large input reads all of the small one, "hash"
+              for the table. Pig calls it a replicated join and Hive a MapJoin;
+              Cascading and Crunch support it, and data warehouse engines such as
+              Impala use it. The small side can also be a read-only index on
+              local disk, kept warm by the page cache. (A footnote notes the
+              table may need several entries per key in general; user IDs are
+              unique.) A <b>partitioned hash join</b> needs both inputs
+              partitioned the same way. The book's illustration splits events and users by the user ID's final digit, ten partitions each side: mapper 3 loads every user whose ID ends in 3 and scans
+              only the events of those users. Both sides must agree on partition count, key and hash function,
+              which is plausible when earlier jobs produced them; Hive calls
+              these bucketed map joins. A <b>map-side merge join</b> needs the
+              inputs partitioned and sorted alike; then size does not matter,
+              since a mapper can merge both files in key order as a reducer
+              would. That suggests a prior job already arranged them, and the
+              join could have happened there, but a separate map-only job makes
+              sense if the sorted datasets serve other purposes too.</dd>
+              <dt>What it costs</dt>
+              <dd>Assumptions, and attention to layout. A reduce-side join leaves its output partitioned and sorted on the join key; a map-side
+              join's follows the large input's layout, one map task per block.
+              Choosing a join therefore needs metadata beyond a directory name
+              and a format: how many partitions there are, and which keys partition and sort them, kept in Hadoop in HCatalog and the Hive
+              metastore.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-5">Stop writing everything down: dataflow engines</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Workflows of independent jobs, each writing its whole output
+              to the distributed filesystem for the next to read, a process the
+              book calls <b>materialization</b>, eagerly computing a result and
+              storing it, as with Part 3's materialized views. Publishing a
+              dataset to a known location suits outputs that many teams reuse.
+              Much of it, though, is intermediate state passed between jobs one
+              team maintains, and a 50-to-100-job recommendation workflow
+              produces a great deal. Why does MapReduce work this way, eager to
+              write to disk and recovering at the level of single tasks? The
+              book's answer comes from its comparison with MPP databases, which
+              abort and rerun a whole query when a node fails, reasonable for
+              queries lasting seconds or minutes, and keep as much in memory as
+              they can. MapReduce was designed for Google's mixed-use data
+              centres, where online services and batch jobs share machines.
+              Each task gets a container-enforced allocation of CPU, memory and disk, and a priority, and a higher-priority task can preempt lower-priority
+              ones on the same machine; priority also sets the price teams pay.
+              That lets non-production resources be overcommitted, improving
+              utilization, with batch jobs picking up the scraps. At Google, a
+              MapReduce task running for an hour has about a 5% chance of being
+              preempted, more than ten times the rate of failures from hardware,
+              reboots and other causes, so a job of 100 tasks of 10 minutes each
+              has more than an even chance of losing at least one. MapReduce
+              tolerates frequent task termination not because hardware is
+              unreliable but because the freedom to kill tasks improves
+              utilization.</dd>
+              <dt>What breaks</dt>
+              <dd>Elsewhere, that freedom is rarely used. Open-source schedulers
+              preempt less: YARN's CapacityScheduler preempts to balance queues,
+              but at the time of writing none of YARN, Mesos and Kubernetes offered general priority preemption. Without frequent
+              termination, MapReduce's design makes less sense, and
+              materializing everything has three costs. A job cannot start until
+              every task of the jobs feeding it has finished, so stragglers
+              slow the whole workflow, whereas piped processes run together.
+              Mappers are often redundant, re-reading what a reducer just wrote
+              only to repartition and sort it. And intermediate files are
+              replicated across several nodes, overkill for temporary data.</dd>
+              <dt>The fix</dt>
+              <dd><b>Dataflow engines</b>, best known Spark, Tez and Flink,
+              descended from research systems such as Dryad and Nephele. They
+              treat a whole workflow as one job. Like MapReduce they call a
+              user function on one record at a time on one thread, partition
+              their inputs, and send one function's output over the network to
+              another. But the functions, called <b>operators</b>, need not
+              alternate as map and reduce, and can be connected in three ways:
+              repartitioned and sorted by key, as in the shuffle, for sort-merge
+              joins and grouping; partitioned without sorting, for partitioned
+              hash joins, where order is irrelevant because the hash table
+              scrambles it; or broadcast, the same output sent to every
+              partition, for broadcast hash joins. The gains: sorting only where
+              needed; no redundant map tasks, since a mapper's work folds into
+              the preceding operator; locality optimizations, since the
+              scheduler sees every dependency and can place a consumer beside
+              its producer to share a memory buffer; intermediate state in memory
+              or on local disk instead of replicated HDFS files, a trick
+              MapReduce already used for mapper output; operators starting the moment their input is available; and reuse of running JVMs instead of
+              a new one per task. Workflows written in Pig, Hive or Cascading can
+              move from MapReduce to Tez or Spark by configuration, without code
+              changes. Tez is a thin library relying on YARN's shuffle service;
+              Spark and Flink are large frameworks with their own networking,
+              schedulers and APIs.</dd>
+              <dt>What it costs</dt>
+              <dd>Fault tolerance gets harder. MapReduce's durable intermediate
+              files made a failed task easy to rerun; without them, lost data must
+              be recomputed from an earlier stage or the original input. The
+              framework has to remember how each piece was computed: Spark
+              tracks the ancestry of data with its <b>resilient distributed
+              dataset</b> (RDD) abstraction, and Flink checkpoints operator
+              state. Recomputation demands <b>determinism</b>. If lost data had
+              already gone downstream and a rerun produces something different,
+              downstream operators face contradictions, and the usual answer is
+              to kill and rerun them too. Nondeterminism creeps in easily:
+              hash-table iteration order, random numbers in statistical
+              algorithms, the system clock, external data. Remove it, for
+              instance with a fixed random seed. And recomputation is not always
+              cheaper: if intermediate data is far smaller than the source, or costly to compute, materializing it wins. Flink is built for
+              pipelined execution, handing output on incrementally like a Unix
+              pipe, but any sort must consume all its input before emitting
+              anything, since the last record might have the lowest key. Final
+              outputs still go to the distributed filesystem, inputs stay
+              immutable and outputs are replaced wholesale; only the
+              intermediate files are saved.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-6">Repeat until done: Pregel and graphs</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Engines that pass over their data once.</dd>
+              <dt>What breaks</dt>
+              <dd>Graph algorithms run in batch over a whole graph, for
+              recommendations or ranking, PageRank being the famous one,
+              estimating a page's importance from the pages linking to it. Many
+              propagate information one edge at a time and repeat until nothing
+              changes or a metric converges, like the transitive closure that
+              found every place within North America in Part 2. A note in the book warns against confusing this with dataflow engines'
+              arrangement of operators as a directed acyclic graph: there, the
+              flow is a graph and the data is tuples; here, the data is a graph.
+              MapReduce can iterate only with an outside scheduler running a
+              job, checking a completion condition, and running another, and each
+              round rereads the whole input and writes a whole new output however
+              little changed.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>bulk synchronous parallel</b> (BSP) model, from
+              Leslie Valiant's 1990 paper, also called the <b>Pregel</b> model
+              after Google's paper that popularized it for graphs, and
+              implemented in Apache Giraph, Spark's GraphX and Flink's Gelly.
+              Where a mapper effectively sends a message to a reducer call, a
+              vertex sends messages to other vertices, usually along edges. In
+              each iteration a function runs for each vertex with the messages
+              sent to it, like a reducer call, but the vertex keeps its state in
+              memory between iterations, so only new messages need processing,
+              and quiet parts of the graph cost nothing. It resembles the actor
+              model, except that vertex state and messages survive faults, and messages move in fixed rounds, each
+              iteration delivering everything sent in the last. Messages can be
+              batched, and the only waiting is between iterations. Although the
+              network may drop, duplicate or delay messages, implementations
+              guarantee each is processed exactly once at its destination in the
+              next iteration. Faults are handled by checkpointing every vertex's
+              state at the end of an iteration and, on a failure, rolling the
+              whole computation back to the last checkpoint, or, given a deterministic algorithm and a log of messages, recovering only
+              the lost partition.</dd>
+              <dt>What it costs</dt>
+              <dd>Communication. A vertex addresses others by ID and the
+              framework decides placement; ideally vertices that talk a lot
+              would share a machine, but finding such a partitioning is hard,
+              so graphs are usually partitioned by an arbitrary vertex ID. The
+              messages between machines then often outweigh the graph itself.
+              Hence the book's advice: a graph that fits in one computer's memory
+              will probably be processed faster by a single-machine, even
+              single-threaded, algorithm, citing the 2015 COST paper; one that
+              fits on one computer's disks can use a framework such as GraphChi;
+              only beyond that is Pregel unavoidable, and parallelizing graph
+              algorithms well remains a research problem.</dd>
+            </dl>
+          </li>
+
+          <li>
+            <h4 id="h-turn-7">Say what, not how: high-level and declarative APIs</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Engines robust enough, the book says, to store and process many petabytes on clusters of more than 10,000 machines, so attention
+              has turned from operating them to programming them, efficiency,
+              and range.</dd>
+              <dt>What breaks</dt>
+              <dd>Hand-written jobs. Raw MapReduce is easy to understand and
+              hard to use: every join algorithm must be written from scratch.
+              Higher-level layers, Hive, Pig, Cascading and Crunch, arose for
+              that reason, and gained a bonus when Tez appeared, moving to the
+              new engine without rewriting. Spark and Flink have their own
+              dataflow APIs, often inspired by FlumeJava, built from
+              relational-style operations: join on a field, group by key,
+              filter, aggregate. They also allow interactive use, writing
+              analysis code a little at a time in a shell, which the book likens
+              to the Unix philosophy. But a callback on every record is costly
+              when all it does is test a condition or pick out fields.</dd>
+              <dt>The fix</dt>
+              <dd>Declarative features where they pay. Joins expressed as
+              relational operators let the framework choose among the join
+              algorithms of turns 3 and 4 and reorder joins to minimize
+              intermediate state; The cost-based optimizers of Hive, Spark and Flink do this, so users need not remember the
+              algorithms, as with the declarative queries of Part 2. Simple
+              filters and projections expressed declaratively let the optimizer
+              read only the needed columns from column-oriented storage, Part 3's
+              subject. Hive, Spark DataFrames and Impala use vectorized
+              execution, tight cache-friendly loops without per-record function
+              calls; Spark emits JVM bytecode for these loops and Impala compiles them to native code with LLVM. Arbitrary code remains available, which is
+              what has always set MapReduce's descendants apart from MPP
+              databases: callbacks can use any library, for parsing, language
+              analysis, image analysis or statistics, whereas database
+              user-defined functions are clumsy and sit outside package managers
+              such as Maven, npm and Rubygems.</dd>
+              <dt>What it costs</dt>
+              <dd>Distinctiveness. With declarative operators and optimizers,
+              batch frameworks come to resemble MPP databases and can perform as well, while keeping their flexibility. Reusable
+              implementations for particular domains appear as well: Mahout for
+              machine learning on MapReduce, Spark and Flink, MADlib for the same
+              inside an MPP database (Apache HAWQ), spatial algorithms such as
+              k-nearest neighbours, and approximate string matching for genome
+              analysis. As MPP databases grow more programmable at the same time,
+              the book concludes, the two converge: in the end, all are systems
+              for storing and processing data.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Turn 5's observation about schedulers has dated. Kubernetes
+          added pod priority and preemption as an alpha feature in version 1.8
+          and made it stable in version 1.14, in 2019
+          (<a href="https://kubernetes.io/docs/concepts/scheduling-eviction/pod-priority-preemption/">Kubernetes
+          documentation</a>), so the Borg-style mixing of production and
+          preemptible batch work the book describes is now available outside
+          Google.</p>
+        </aside>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 232" role="img" aria-labelledby="mr-title mr-desc">
+            <title id="mr-title">A sort-merge join on the book's records</title>
+            <desc id="mr-desc">An activity mapper reads three events: user 104
+            loaded /x, user 173 loaded /y, user 104 loaded /z. A user mapper
+            reads two profiles: user 103 born 1947 and user 104 born 1989. Both
+            emit the user ID as key. Pairs with even IDs go to reducer 1, odd to
+            reducer 2. Reducer 1 receives 104's date of birth first, then its
+            two events, and outputs /x with 1989 and /z with 1989. Reducer 2
+            receives 103's date of birth and 173's event, which do not match,
+            and outputs nothing.</desc>
+            <defs>
+              <marker id="mr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <text x="0" y="14" class="fig-label">mappers emit (user ID, value)</text>
+            <rect x="0" y="24" width="150" height="58" rx="3" class="fig-box"/>
+            <text x="8" y="40" class="fig-sub">activity mapper</text>
+            <text x="8" y="56" class="fig-val">104 → /x  104 → /z</text>
+            <text x="8" y="72" class="fig-val">173 → /y</text>
+            <rect x="0" y="100" width="150" height="58" rx="3" class="fig-box"/>
+            <text x="8" y="116" class="fig-sub">user mapper</text>
+            <text x="8" y="132" class="fig-val">104 → 1989</text>
+            <text x="8" y="148" class="fig-val">103 → 1947</text>
+            <text x="230" y="14" class="fig-label">reducers, by ID parity</text>
+            <rect x="230" y="24" width="190" height="58" rx="3" class="fig-box-hi"/>
+            <text x="238" y="40" class="fig-sub">1 (even): 104 → 1989, /x, /z</text>
+            <text x="238" y="56" class="fig-val">out: /x, 1989</text>
+            <text x="238" y="72" class="fig-val">out: /z, 1989</text>
+            <rect x="230" y="100" width="190" height="58" rx="3" class="fig-box"/>
+            <text x="238" y="116" class="fig-sub">2 (odd): 103 → 1947; 173 → /y</text>
+            <text x="238" y="132" class="fig-val">no match: no output</text>
+            <path d="M 152 52 L 226 52" class="fig-flow" marker-end="url(#mr-ah)"/>
+            <path d="M 152 124 L 226 60" class="fig-flow" marker-end="url(#mr-ah)"/>
+            <path d="M 152 68 L 226 120" class="fig-flow" marker-end="url(#mr-ah)"/>
+            <path d="M 152 144 L 226 132" class="fig-flow" marker-end="url(#mr-ah)"/>
+            <text x="0" y="186" class="fig-sub">sorting puts each user's record next to that user's events;</text>
+            <text x="0" y="204" class="fig-sub">a secondary sort puts the date of birth first</text>
+            <text x="0" y="222" class="fig-sub">the reducer holds one record in memory and makes no network calls</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> Drawn for this page from its own run
+          of the records in the book's Figure 10-3, including its split of user
+          IDs into even and odd partitions. The arrows are the shuffle: keys
+          act as addresses.</figcaption>
+        </figure>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">Five runs</h3>
+          <p>Runs 2 and 5 use the book's values; runs 1, 3 and 4 use this
+          page's, as each says. All five were executed.</p>
+          <ol>
+            <li><b>Pipeline against hash table, this page's log.</b> Twelve
+            nginx-format lines requesting <code>/a</code> five times,
+            <code>/b</code> three, <code>/c</code> twice, and <code>/d</code>
+            and <code>/e</code> once. The shell pipeline, cut to the top three,
+            prints <span class="val">5 /a, 3 /b, 2 /c</span>; a hash-table
+            count gives the same. The difference is memory: the table holds five
+            entries, one per distinct URL, however many requests there are,
+            while the pipeline's sort can spill to disk.</li>
+            <li><b>Figure 10-3's join.</b> Events: 104 loaded
+            <code>/x</code>, 173 loaded <code>/y</code>, 104 loaded
+            <code>/z</code>. Users: 103, born 1947-12-18; 104, born 1989-01-30.
+            Mappers emit by user ID; even IDs go to reducer 1, odd to reducer 2.
+            Reducer 1 sees 104's birth year first, thanks to the secondary
+            sort, then both events, and outputs <span class="val">(/x, 1989)
+            and (/z, 1989)</span>. Reducer 2 sees 103's birth year and 173's
+            event, which have no partner in this sample, and outputs
+            <span class="val">nothing</span>.</li>
+            <li><b>A partitioned hash join, this page's IDs.</b> Users and
+            events both split by the last digit of the user ID. Mapper 3 loads
+            only users ending in 3, here 103, 113 and 173, into a table, then
+            scans only events of those users, joining <code>/q</code> to 103,
+            <code>/r</code> to 113 and <code>/y</code> to 173. Event 104's
+            <code>/x</code> never reaches it; mapper 4 handles that one.</li>
+            <li><b>A hot key in two stages, this page's numbers.</b> A thousand
+            records for one celebrity and five for an ordinary user. Stage one
+            sends the celebrity's records to four reducers at random, which
+            produce partial counts of <span class="val">261, 250, 240 and
+            249</span> on this run's seed; stage two adds them to
+            <span class="val">1,000</span>. No reducer had to handle the hot key
+            alone.</li>
+            <li><b>Preemption at Google, the book's rate.</b> About a 5% chance
+            per task-hour of being preempted gives, at a constant rate, a
+            <span class="val">0.85%</span> chance for a 10-minute task, and a
+            <span class="val">57.5%</span> chance that at least one of 100 such
+            tasks is preempted, the book's "greater than 50%". Rerunning the
+            whole job each time would rarely finish; rerunning one task is
+            cheap.</li>
+          </ol>
+        </div>
+
+        <h3 id="h-outputs">What batch jobs produce, and why that matters</h3>
+
+        <p>What are all these jobs for? Batch processing is neither
+        transaction processing, which looks up a few records by key to show a
+        user, nor analytics in the warehouse sense, which scans many records to
+        produce reports for analysts, though it is closer to the second. Its
+        output is usually some other structure. Google's original use of
+        MapReduce was building the indexes for its search engine, with a workflow of between 5 and 10 jobs; Google later moved away from it for that,
+        but Hadoop stayed a sound way to build Lucene and Solr indexes.
+        A full-text index, as in Part 3, maps each term to a postings list of
+        document IDs, plus much else for ranking, spelling and synonyms. Over
+        a fixed set of documents, mappers partition the documents, each reducer indexes its own partition, and the index files go to the filesystem,
+        document-partitioned as in Part 7 and immutable once built. When
+        documents change, rerun everything and swap the files, expensive but
+        easy to reason about, documents in and indexes out; or update
+        incrementally, as Lucene does with segments, which chapter 11 takes
+        up.</p>
+
+        <p>Another common output is a database for machine learning or
+        recommendations, such as spam filters, anomaly detection, image
+        recognition, people you may know or related products, queried by user or
+        product ID from a web application outside the Hadoop cluster. Writing to
+        that database from inside mappers or reducers, one record at a time, is
+        a bad idea for three reasons. A network request per record runs orders of magnitude below a batch task's normal pace. Many parallel tasks
+        writing at batch rates can overwhelm the database and hurt its queries.
+        And MapReduce's all-or-nothing output, the result of running every task
+        exactly once despite retries, or nothing if the job fails, is lost once
+        a job has external side effects, which partial or speculative task
+        attempts can leave visible. Better to build a new database inside the
+        job, as files in its output directory, and bulk-load them into read-only
+        servers; Voldemort, Terrapin, ElephantDB and HBase bulk loading support
+        this. Extracting a key and sorting by it is most of the work of building
+        an index anyway, and read-only files need no write-ahead log. Voldemort
+        keeps serving the old files while copying the new ones, then switches
+        atomically, and can switch back.</p>
+
+        <p>This is the Unix philosophy again: inputs left unchanged, previous
+        output replaced, no other side effects. The book lists the benefits.
+        Buggy code that corrupts output can be rolled back and the job rerun,
+        or the old output switched back in, which a database written by buggy
+        code cannot offer; Nathan Marz called this <b>human fault
+        tolerance</b>. Mistakes being reversible lets features move faster,
+        the principle of minimizing irreversibility the book connects with
+        Agile. Failed tasks are retried automatically, and failures from bugs
+        stop the job after a few attempts while transient ones are absorbed,
+        safe only because inputs are immutable and failed tasks' output
+        discarded. The same inputs can feed monitoring jobs that compare
+        output with the last run's. And logic is separate from wiring, so one team builds a job that does a single thing well and others decide when and
+        where it runs. Unlike Unix tools, Hadoop avoids much low-value parsing by
+        using structured formats such as Avro and Parquet, with schemas that
+        can evolve, from Part 4.</p>
+
+        <h3 id="h-mpp">Hadoop against the MPP databases</h3>
+
+        <p>Hadoop, the book says, is like a distributed Unix, with HDFS as the
+        filesystem and MapReduce as a quirky process that always runs
+        <code>sort</code> between two phases. In one sense the MapReduce paper
+        was not new: massively parallel processing (MPP) databases such as the
+        Gamma database machine, Teradata and Tandem NonStop SQL had implemented
+        its parallel join algorithms more than a decade earlier. The difference
+        is that MPP databases run analytic SQL on a cluster, while MapReduce on
+        a distributed filesystem is closer to a general-purpose operating system
+        that runs arbitrary programs. That shows in three ways.</p>
+
+        <p><b>Storage.</b> Databases make you structure data in a model;
+        files are just bytes, so they can hold records, text, images, video,
+        sensor readings, sparse matrices, feature vectors or genome sequences.
+        Hadoop made it possible to dump data first and work out how to process
+        it later, where MPP databases want careful modelling up front. That
+        modelling sounds better, but in practice making data available quickly,
+        even in an awkward raw form, often matters more. Gathering an
+        organization's data in one place enables joins across datasets once
+        apart, the idea of a data warehouse, and collecting it raw speeds that
+        up, called a <b>data lake</b>, or an enterprise data hub. Interpretation shifts
+        from the producer to the consumer, schema-on-read as in Part 2, which
+        suits producers and consumers with different priorities and allows
+        several views of the same data; a 2015 talk called it the sushi
+        principle, "raw data is better". So Hadoop often runs ETL: raw dumps
+        from transactional systems, cleaned and made relational by MapReduce
+        jobs, then imported into an MPP warehouse. Modelling still happens,
+        decoupled from collection.</p>
+
+        <p><b>Processing.</b> MPP databases are monolithic and tightly
+        integrated, with storage layout, planning, scheduling and execution
+        tuned together, so they perform very well on the queries they are built
+        for, and SQL opens them to analysts' graphical tools such as Tableau.
+        But machine learning, recommendation, search ranking and image analysis
+        need code, such as feature engineering, translation models or fraud risk
+        functions, not queries. MapReduce let engineers run their own code at
+        scale, and SQL could be built on top, as Hive did. When MapReduce in
+        turn proved too limited and too slow for some work, Hadoop's openness
+        allowed other models on the same shared cluster reading the same files,
+        without moving data into specialized systems. The ecosystem includes
+        HBase, a random-access OLTP database, and Impala, an MPP-style analytic
+        engine, neither using MapReduce, both storing data in HDFS.</p>
+
+        <p><b>Faults.</b> MPP databases abort whole queries and favour memory;
+        MapReduce retries single tasks and writes eagerly to disk, an
+        approach suited to jobs long enough to expect a task failure. Turn 5
+        gave the book's explanation of why: preemption, not hardware.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each tool of batch processing, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Mechanism</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Hash-table aggregation</th><td class="currency">memory for the whole working set</td><td>Distinct keys fit in RAM</td></tr>
+              <tr><th scope="row">Sort-based aggregation</th><td class="currency">disk I/O, sequential</td><td>Working set larger than memory</td></tr>
+              <tr><th scope="row">MapReduce</th><td class="currency">full scans; materialized intermediate files; laborious code</td><td>Huge jobs on clusters where tasks are often killed</td></tr>
+              <tr><th scope="row">Reduce-side join</th><td class="currency">sorting, copying, merging, maybe several disk writes; hot-key stragglers</td><td>Nothing is known about the inputs</td></tr>
+              <tr><th scope="row">Broadcast hash join</th><td class="currency">the small input in every mapper's memory</td><td>One side small</td></tr>
+              <tr><th scope="row">Partitioned hash, map-side merge join</th><td class="currency">matching partitioning (and sorting) arranged in advance</td><td>Earlier jobs already produced that layout</td></tr>
+              <tr><th scope="row">Dataflow engines</th><td class="currency">recomputation after faults; determinism required</td><td>Most workflows; cheap to recompute intermediate data</td></tr>
+              <tr><th scope="row">Pregel</th><td class="currency">cross-machine messages; per-iteration checkpoints</td><td>Graphs too big for one machine</td></tr>
+              <tr><th scope="row">Declarative APIs</th><td class="currency">less control; optimizer must be trusted</td><td>Joins, filters, projections; columnar inputs</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="h-close">How the chapter closes</h3>
+
+        <p>The summary restates the line from Unix to MapReduce to dataflow
+        engines: immutable inputs, outputs meant to feed unknown programs,
+        small tools composed. Unix's uniform interface is files and pipes;
+        MapReduce's is a distributed filesystem; dataflow engines add pipe-like
+        transport between operators but still read and write the filesystem
+        at the ends. Distributed batch frameworks must solve two problems.
+        <b>Partitioning</b>: MapReduce partitions mappers by input block and
+        repartitions, sorts and merges their output into reducer partitions, to
+        bring related records together; dataflow engines do much the same but
+        sort only when needed. <b>Fault tolerance</b>: MapReduce writes to disk
+        often, so a failed task restarts cheaply but the fault-free case is
+        slower; dataflow engines keep more in memory and recompute more on
+        failure, which deterministic operators reduce. It recalls the join
+        algorithms, sort-merge, broadcast hash and partitioned hash, as
+        illustrations of partitioned computation that MPP databases and
+        dataflow engines also use internally.</p>
+
+        <p>The deeper point is the restricted programming model. Callbacks
+        are assumed stateless with no side effects beyond their output, which
+        lets the framework retry tasks and discard failed ones' output, and,
+        if several attempts at one partition succeed, keep only one. Job code
+        need not handle faults at all: the output is as if none occurred, a
+        far stronger guarantee than online services writing to databases as
+        they handle requests usually get. And a batch job's input is
+        <b>bounded</b>, of known, fixed size, so the job knows when it has read
+        everything and finishes. The next chapter drops that assumption: in
+        stream processing the input is unbounded and the job never ends.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Affectionate and historical. The chapter opens with a shell
+        one-liner on the author's own web logs and keeps returning to it, so
+        that MapReduce arrives as a familiar pipeline grown large. It enjoys
+        long lineages, punched cards, the 1964 garden hose, the IBM sorters,
+        and treats each new system as the old idea with one constraint
+        removed. It is candid about MapReduce, a useful teaching tool it calls
+        blunt and laborious, and even-handed between Hadoop and the MPP
+        databases, ending on convergence rather than a winner. Its recurring
+        image is the key as an address, with mappers, reducers and vertices
+        all sending messages.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The mechanisms are established by construction: each join
+        algorithm and each engine's trade-off follows from how it moves data,
+        and the runs above reproduce them. The one quantitative argument for
+        MapReduce's design, Google's preemption rate, comes from the Borg paper
+        and checks out arithmetically. Softer claims rest on practitioners: that
+        quick raw data beats careful up-front modelling, from the MAD Skills
+        paper and a conference talk; that dataflow engines are "significantly
+        faster", stated without benchmarks; that MapReduce's importance was
+        declining, from a 2014 blog post. The book's conclusion that batch
+        frameworks and MPP databases are converging is a reading of the trend,
+        not a measurement.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The book's cautions about single-machine processing are, if
+        anything, understated in a source it cites: Adam Drake's 2014 post reported command-line tools running 235 times faster than a Hadoop cluster on his task, and the COST paper made the general case that many
+        distributed graph systems are outperformed by one thread. The book
+        mentions both but frames single-machine processing mainly as an option
+        for graphs.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Systems of record against derived data, the frame of the rest of the
+        book. The Unix philosophy: immutable inputs, replaceable outputs,
+        logic separate from wiring. MapReduce's four steps, the shuffle, and the
+        key as an address. Reduce-side sort-merge joins with secondary sort,
+        hot keys and their remedies; map-side broadcast, partitioned and merge
+        joins. Why MapReduce materializes everything (preemption), and how
+        Spark, Tez and Flink avoid it at the price of recomputation and
+        determinism. Pregel's rounds of vertex messages. Declarative APIs
+        converging with MPP databases. And bounded input, the assumption Part
+        14 removes.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="12-distributed-transactions-and-consensus.html"><span class="dir">Previous</span><span class="lbl">Part 12 · Distributed transactions and consensus</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

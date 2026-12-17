@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~41 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~44 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -82,11 +82,17 @@
           <dt id="g-compatibility">Backward and forward compatibility</dt>
           <dd>Backward: newer code can read data written by older code. Forward: older code can read data written by newer code, which means ignoring what it does not know. Rolling upgrades need both. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-batch">Batch processing</dt>
+          <dd>Running a job over a large, bounded input to produce output, usually on a schedule with nobody waiting; judged by throughput. Distinguished from services (online, judged by response time) and stream processing (near-real-time, unbounded input). See <a href="13-batch-processing.html#h-kinds">Part&nbsp;13</a>.</dd>
+
           <dt id="g-bitmap-encoding">Bitmap encoding and run-length encoding</dt>
           <dd>Column compression for data warehouses: one bitmap per distinct value, one bit per row, with sparse bitmaps stored as alternating run lengths. Filters become bitwise OR and AND. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
 
           <dt id="g-bloom-filter">Bloom filter</dt>
           <dd>A compact in-memory structure that approximates a set and can say a key is definitely absent, letting an LSM engine skip segments that cannot hold it. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-bounded">Bounded and unbounded input</dt>
+          <dd>A batch job's input has a known, fixed size, so the job finishes; a stream's never ends. See <a href="13-batch-processing.html#h-close">Part&nbsp;13</a>.</dd>
 
           <dt id="g-branching-factor">Branching factor</dt>
           <dd>The number of child references in one B-tree page, several hundred in practice. Four levels of 4&nbsp;KB pages with a branching factor of 500 hold up to 256&nbsp;TB. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
@@ -151,6 +157,9 @@
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-data-lake">Data lake</dt>
+          <dd>Collecting an organization's data in raw form, interpreting it later (schema-on-read), as Hadoop made possible; also called an enterprise data hub. Its slogan was the sushi principle: raw data is better. See <a href="13-batch-processing.html#h-mpp">Part&nbsp;13</a>.</dd>
+
           <dt id="g-data-outlives-code">Data outlives code</dt>
           <dd>The observation that code is replaced in minutes while a database keeps five-year-old values in their original encoding unless they are rewritten. See <a href="04-encoding-and-evolution.html#h-db">Part&nbsp;4</a>.</dd>
 
@@ -169,6 +178,9 @@
           quantity, the complexity or the speed of change. The opposite is
           compute-intensive, where processor cycles are the bottleneck. See
           <a href="01-reliable-scalable-maintainable.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-dataflow-engine">Dataflow engine</dt>
+          <dd>Spark, Tez, Flink and their kind: a whole workflow as one job of flexibly connected operators, keeping intermediate state in memory or on local disk instead of materializing it, and recomputing lost data on failure, which requires deterministic operators. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
 
           <dt id="g-datalog">Datalog</dt>
           <dd>A query language from 1980s research, a subset of Prolog, used by Datomic and Cascalog. Facts are written <code>predicate(subject, object)</code>; rules derive new predicates from facts and other rules, recursively, so complex queries are built a small piece at a time. See <a href="02-data-models-and-query-languages.html#h-datalog">Part&nbsp;2</a>.</dd>
@@ -267,6 +279,9 @@
           <dt id="g-hash-partitioning">Hash partitioning</dt>
           <dd>Assigning each partition a range of key hashes, which spreads even sequential keys evenly at the cost of range queries on the key. See <a href="07-partitioning-and-sharding.html#h-turn-2">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-hdfs">HDFS</dt>
+          <dd>The Hadoop Distributed File System, an open-source version of the Google File System: a daemon on every machine serves its disks, a central NameNode tracks block locations, and blocks are replicated or erasure-coded. See <a href="13-batch-processing.html#h-turn-2">Part&nbsp;13</a>.</dd>
+
           <dt id="g-hol-blocking">Head-of-line blocking</dt>
           <dd>Fast requests made slow by waiting in a queue behind slow
           ones. It is why response time must be measured at the client, and
@@ -278,6 +293,12 @@
 
           <dt id="g-hierarchical-model">Hierarchical model</dt>
           <dd>Data as a tree of records nested within records, the model of IBM's IMS (1968). Strong on one-to-many relationships, with no joins and poor many-to-many support, and in that respect like today's document databases. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-hot-key">Hot key, linchpin object</dt>
+          <dd>A key with vastly more records than others, such as a celebrity, which makes one reducer a straggler. Remedies spread it across several reducers (Pig's skewed join, Crunch's sharded join) or aggregate it in two stages. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-human-fault-tolerance">Human fault tolerance</dt>
+          <dd>Being able to recover from buggy code by rolling it back and rerunning a job over immutable inputs, which a database mutated by bad code cannot offer. See <a href="13-batch-processing.html#h-outputs">Part&nbsp;13</a>.</dd>
 
           <dt id="g-idempotent">Idempotent</dt>
           <dd>Safe to perform more than once with the same effect as once, so a request whose response was lost can be retried. RPC frameworks need it built in. In the book's glossary. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
@@ -361,6 +382,9 @@
           the system over time can do so productively. Made of operability,
           simplicity and evolvability. See
           <a href="01-reliable-scalable-maintainable.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-map-side-join">Map-side join</dt>
+          <dd>A join done in mappers with no sort or reducers. Broadcast hash join: the small input loaded into every mapper. Partitioned hash join (Hive's bucketed map join): both inputs partitioned alike. Map-side merge join: both also sorted alike. See <a href="13-batch-processing.html#h-turn-4">Part&nbsp;13</a>.</dd>
 
           <dt id="g-mapreduce">MapReduce</dt>
           <dd>A programming model, popularized by Google, in which a query is two pure functions: <code>map</code> emits key–value pairs and <code>reduce</code> combines the values for each key. Neither declarative nor fully imperative. Treated in full in chapter 10. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
@@ -447,6 +471,9 @@
           <dt id="g-predicate-lock">Predicate lock and index-range lock</dt>
           <dd>A predicate lock covers every object matching a search condition, including ones not yet written, which is what stops phantoms. Because checking many of them is slow, databases approximate them with index-range (next-key) locks on a larger, simpler range, such as all bookings for one room. See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
+          <dt id="g-pregel">Pregel, bulk synchronous parallel</dt>
+          <dd>Iterative graph processing in rounds: each vertex keeps state and processes messages sent to it in the last round. Implemented by Giraph, GraphX and Gelly; checkpointed between rounds. See <a href="13-batch-processing.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
           <dt id="g-process-pause">Process pause, stop-the-world</dt>
           <dd>A thread halted at an arbitrary point, by garbage collection that stops every thread, VM suspension, context switching, paging, synchronous I/O or SIGSTOP, then resumed unaware of the gap. Garbage collection pauses have lasted minutes. See <a href="10-the-trouble-with-distributed-systems.html#h-pauses">Part&nbsp;10</a>.</dd>
 
@@ -494,6 +521,9 @@
 
           <dt id="g-topology">Replication topology</dt>
           <dd>The paths along which writes travel between leaders: circular, star (or tree), or all-to-all. Sparse topologies have single points of failure; dense ones let writes overtake each other. See <a href="06-multi-leader-and-leaderless.html#h-topologies">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-rdd">Resilient distributed dataset (RDD)</dt>
+          <dd>Spark's abstraction for tracking how each piece of data was derived, so that lost partitions can be recomputed. See <a href="13-batch-processing.html#h-turn-5">Part&nbsp;13</a>.</dd>
 
           <dt id="g-rest">REST and SOAP</dt>
           <dd>Two philosophies of web service. REST is a design philosophy built on HTTP's own features, with URLs for resources. SOAP is an XML protocol with the WS-* standards and WSDL descriptions, dependent on tooling. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
@@ -553,6 +583,9 @@
           <dt id="g-soa">Service-oriented architecture, microservices</dt>
           <dd>Splitting an application into services that call each other over the network, each owned by one team and deployed independently. Microservices is the more recent, refined name. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-sessionization">Sessionization</dt>
+          <dd>Grouping a user's activity events, scattered across servers' logs, by session or user ID to reconstruct the sequence of actions, for A/B testing and similar analysis. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
+
           <dt id="g-shared-memory">Shared-memory and shared-disk</dt>
           <dd>Two ways to scale up rather than out: many processors and memory under one operating system, or separate machines sharing an array of disks. Contrasted with shared-nothing. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
 
@@ -562,6 +595,9 @@
           network. Chapter 1 equates it with scaling out. In the book's
           glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-shuffle">Shuffle</dt>
+          <dd>MapReduce's partitioning of mapper output by reducer, sorting, and copying to reducers, which then merge the sorted files. Nothing about it is random. See <a href="13-batch-processing.html#h-turn-2">Part&nbsp;13</a>.</dd>
 
           <dt id="g-siblings">Siblings</dt>
           <dd>Riak's name for concurrently written values that the database keeps side by side for the application to merge. See <a href="06-multi-leader-and-leaderless.html#h-cart">Part&nbsp;6</a>.</dd>
@@ -574,6 +610,9 @@
 
           <dt id="g-snapshot-isolation">Snapshot isolation</dt>
           <dd>Each transaction reads a consistent snapshot of everything committed when it started, via MVCC; readers never block writers and writers never block readers. Oracle calls it serializable, PostgreSQL and MySQL repeatable read. See <a href="08-acid-and-weak-isolation.html#h-si">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-sort-merge-join">Sort-merge join, secondary sort</dt>
+          <dd>A reduce-side join: mappers on both inputs emit the join key, so sorting brings matching records to one reducer call; a secondary sort makes one side arrive first. Needs no assumptions about the inputs. See <a href="13-batch-processing.html#h-turn-3">Part&nbsp;13</a>.</dd>
 
           <dt id="g-sparql">SPARQL</dt>
           <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
@@ -607,6 +646,9 @@
 
           <dt id="g-system-model">System model</dt>
           <dd>The faults an algorithm may assume. Timing: synchronous, partially synchronous or asynchronous. Nodes: crash-stop, crash-recovery or Byzantine. Partially synchronous with crash-recovery is the most useful for real systems. See <a href="10-the-trouble-with-distributed-systems.html#h-models">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-system-of-record">System of record and derived data</dt>
+          <dd>A system of record, or source of truth, holds the authoritative copy, each fact once; derived data (caches, indexes, materialized views, recommendations) is computed from it and can be rebuilt. The distinction depends on how a tool is used, not on the tool. See <a href="13-batch-processing.html#h-derived">Part&nbsp;13</a>.</dd>
 
           <dt id="g-tail-latency">Tail latency, and its amplification</dt>
           <dd>Tail latencies are the high percentiles of response time. When
@@ -650,6 +692,9 @@
 
           <dt id="g-2pl">Two-phase locking (2PL)</dt>
           <dd>Serializability by locks held to the end: reads take a lock in shared mode, writes in exclusive mode, and nothing is released until commit or abort. Writers block readers as well as writers. The serializable level of MySQL's InnoDB and SQL Server. Not two-phase commit. In the book's glossary (with <em>lock</em>). See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-unix-philosophy">Unix philosophy</dt>
+          <dd>Programs that do one thing well and compose through a uniform interface (files, pipes, text records), with logic separate from wiring and inputs treated as immutable. The book carries it into MapReduce. See <a href="13-batch-processing.html#h-turn-1">Part&nbsp;13</a>.</dd>
 
           <dt id="g-varint">Variable-length integer, zigzag</dt>
           <dd>An integer written seven bits per byte, the high bit meaning more follows, so 1337 takes two bytes. Zigzag encoding maps small negative numbers to small positive ones first. See <a href="04-encoding-and-evolution.html#h-trace">Part&nbsp;4</a>.</dd>

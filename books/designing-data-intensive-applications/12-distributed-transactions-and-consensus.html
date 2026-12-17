@@ -372,7 +372,9 @@
               not used everywhere. Voting on every proposal is synchronous
               replication, and many databases choose asynchronous replication,
               risking lost commits on failover, for speed. It needs a strict
-              majority: three nodes to survive one failure, five to survive two,
+              majority: three nodes to survive one failure, five to survive two
+              (a fourth node, on this page's arithmetic, buys nothing, since four
+              need three for a majority and still survive only one failure),
               and when the network splits only the majority side carries on.
               Most algorithms assume a fixed set of voters; dynamic membership
               extensions exist but are much less well understood. Failure
@@ -675,6 +677,7 @@
 
     <nav class="pager" aria-label="Parts">
       <a rel="prev" href="11-linearizability-and-ordering.html"><span class="dir">Previous</span><span class="lbl">Part 11 · Linearizability and ordering</span></a>
+      <a rel="next" href="13-batch-processing.html"><span class="dir">Next</span><span class="lbl">Part 13 · Batch processing</span></a>
     </nav>
   </main>
 
