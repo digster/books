@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~33 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~36 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -337,6 +337,20 @@
           security. See <a
           href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-device-driver">Device driver</dt>
+          <dd>The OS code that knows how one kind of device works,
+          hiding it behind a generic interface such as the block
+          layer. Drivers are most of a kernel's code and a leading
+          source of its bugs. See <a
+          href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-io-interrupt">Device interrupt and interrupt handler</dt>
+          <dd>A device signals completion with a hardware interrupt,
+          and the CPU jumps to the OS's interrupt service routine,
+          which finishes the request and wakes the waiting process, so
+          the CPU can run something else in the meantime. See <a
+          href="13-devices-and-disks.html#h-turn-1">Part&nbsp;13</a>.</dd>
+
           <dt id="g-dining">Dining philosophers</dt>
           <dd>Dijkstra's problem of five philosophers sharing five
           forks, each needing both neighbours' forks to eat. Everyone
@@ -344,6 +358,12 @@
           philosopher take the right fork first breaks the cycle. See
           <a
           href="11-condition-variables-and-semaphores.html#h-philosophers">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-dma">Direct memory access (DMA)</dt>
+          <dd>A DMA engine copies data between memory and a device on
+          the OS's instruction, then interrupts when done, freeing the
+          CPU from copying. See <a
+          href="13-devices-and-disks.html#h-turn-3">Part&nbsp;13</a>.</dd>
 
           <dt id="g-dirty">Dirty (modified) bit</dt>
           <dd>Set when a page is written. A dirty page must be written
@@ -459,6 +479,13 @@
           transparently. See <a
           href="08-complete-vm-systems.html#h-linux">Part&nbsp;8</a>.</dd>
 
+          <dt id="g-mmio">I/O instructions and memory-mapped I/O</dt>
+          <dd>Two ways to reach device registers: privileged port
+          instructions such as x86 <code>in</code> and
+          <code>out</code>, or ordinary loads and stores to addresses
+          the hardware routes to the device. See <a
+          href="13-devices-and-disks.html#h-turn-4">Part&nbsp;13</a>.</dd>
+
           <dt id="g-internal-frag">Internal fragmentation</dt>
           <dd>Space wasted inside an allocated unit, such as the
           unused middle of an address space given a fixed-size
@@ -470,6 +497,12 @@
           feature without the client noticing, as the MMU does on
           every memory reference. See <a
           href="04-address-spaces.html#h-translation">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-coalescing">Interrupt coalescing</dt>
+          <dd>A device delays its interrupt briefly so that several
+          completions share one, lowering interrupt overhead at the
+          cost of latency. See <a
+          href="13-devices-and-disks.html#h-turn-2">Part&nbsp;13</a>.</dd>
 
           <dt id="g-inverted">Inverted page table</dt>
           <dd>One system-wide table with an entry per physical frame,
@@ -719,6 +752,13 @@
           are meant to be shared. See <a
           href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-polling">Polling and programmed I/O (PIO)</dt>
+          <dd>Polling is reading a device's status register in a loop
+          until it is ready or done. Programmed I/O is the CPU itself
+          moving data to or from the device, word by word. Both spend
+          CPU time on the device. See <a
+          href="13-devices-and-disks.html#h-turn-1">Part&nbsp;13</a>.</dd>
+
           <dt id="g-pthreads">POSIX threads (pthreads)</dt>
           <dd>The standard C interface: <code>pthread_create</code>,
           <code>pthread_join</code>,
@@ -823,12 +863,33 @@
           ready. See <a
           href="02-the-process.html#h-states">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-scan">SCAN, F-SCAN and C-SCAN (the elevator)</dt>
+          <dd>Disk schedulers that sweep across the tracks serving
+          requests in order, so none starves. F-SCAN freezes the queue
+          during a sweep; C-SCAN sweeps one way only, to be fairer to
+          the edges. See <a
+          href="13-devices-and-disks.html#h-turn-6">Part&nbsp;13</a>.</dd>
+
           <dt id="g-scheduler">Scheduler</dt>
           <dd>The part of the OS that decides, whenever it regains
           control, whether to keep running the current process or
           switch, and to which. Its policies are Part&nbsp;3.
           First met in <a
           href="02-the-process.html#h-turn-3">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-sector">Sector, and torn write</dt>
+          <dd>A disk's unit of access, 512 bytes in the book's model,
+          numbered 0 to <i>n</i> − 1. Only a single-sector write is
+          guaranteed atomic; a larger write cut short by power loss is
+          torn. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-seek">Seek, rotational delay and transfer</dt>
+          <dd>The three parts of a disk access: moving the arm to the
+          track (accelerate, coast, decelerate, settle), waiting for
+          the sector to rotate under the head (half a turn on
+          average), and reading or writing it. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
 
           <dt id="g-segment">Segment and segmentation</dt>
           <dd>A contiguous piece of an address space (code, heap,
@@ -898,12 +959,26 @@
           <a
           href="05-segmentation-and-free-space.html#h-freespace">Part&nbsp;5</a>.</dd>
 
+          <dt id="g-sptf">SPTF (SATF)</dt>
+          <dd>Shortest positioning (or access) time first: serve the
+          request whose seek plus rotation is shortest. It needs
+          geometry and head position, so drives do it internally. See
+          <a
+          href="13-devices-and-disks.html#h-turn-7">Part&nbsp;13</a>.</dd>
+
           <dt id="g-spurious">Spurious wakeup</dt>
           <dd>A thread woken from a condition variable although no
           signal was meant for it, as some implementations allow.
           Another reason to recheck the condition in a
           <code>while</code> loop. See <a
           href="11-condition-variables-and-semaphores.html#h-turn-1">Part&nbsp;11</a>.</dd>
+
+          <dt id="g-sstf">SSTF and nearest-block-first</dt>
+          <dd>Shortest seek time first serves the request on the
+          nearest track; nearest block first uses block addresses
+          because the OS cannot see tracks. Both can starve distant
+          requests. See <a
+          href="13-devices-and-disks.html#h-turn-5">Part&nbsp;13</a>.</dd>
 
           <dt id="g-static-reloc">Static relocation</dt>
           <dd>Rewriting a program's addresses in software, by the
@@ -1016,6 +1091,20 @@
           recovering from deadlock. See <a
           href="12-concurrency-bugs-and-events.html#h-item-9">Part&nbsp;12</a>.</dd>
 
+          <dt id="g-track-buffer">Track buffer; write-back and write-through</dt>
+          <dd>A drive's cache. Write-back acknowledges a write once it
+          is in the cache, which is faster but can reorder writes;
+          write-through acknowledges only once it is on the surface.
+          See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
+          <dt id="g-track-skew">Track skew and zones</dt>
+          <dd>Skew offsets sector numbering between tracks so that a
+          sequential read crossing tracks does not just miss the next
+          sector. Multi-zoned disks give outer tracks, which are
+          longer, more sectors. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
           <dt id="g-tlb">Translation-lookaside buffer (TLB)</dt>
           <dd>A small, fully associative hardware cache of recent
           translations in the MMU. A hit translates at once; a
@@ -1053,6 +1142,13 @@
           of the early 1960s; Linux's futex-based mutex spins once.
           See <a href="10-locks.html#h-turn-8">Part&nbsp;10</a>.</dd>
 
+          <dt id="g-unwritten-contract">Unwritten contract</dt>
+          <dd>Schlosser and Ganger's name for what clients assume of
+          disks but no interface states: nearby blocks are faster to
+          access together than distant ones, and sequential access is
+          fastest. See <a
+          href="13-devices-and-disks.html#h-disk">Part&nbsp;13</a>.</dd>
+
           <dt id="g-virtual-address">Virtual and physical address</dt>
           <dd>The address a program uses, and the one the hardware
           sends to memory after translation. Every address a user
@@ -1089,6 +1185,13 @@
           <dd>TLB slots reserved for the OS so that, for instance, the
           TLB-miss handler can never miss. See <a
           href="06-paging.html#h-tlb">Part&nbsp;6</a>.</dd>
+
+          <dt id="g-work-conserving">Work-conserving and anticipatory scheduling; I/O merging</dt>
+          <dd>A work-conserving scheduler never idles the disk while a
+          request waits; anticipatory scheduling waits briefly for a
+          better request. Merging joins adjacent requests, such as
+          blocks 33 and 34, into one. See <a
+          href="13-devices-and-disks.html#h-turn-8">Part&nbsp;13</a>.</dd>
 
           <dt id="g-workload">Workload</dt>
           <dd>The set of jobs a system runs, and the assumptions a

@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 13 · Devices and disks — Operating Systems: Three Easy Pieces</title>
+  <meta name="description" content="Chapters 35–37 of Operating Systems: Three Easy Pieces: the persistence dialogue; how an OS talks to devices, from polling and programmed I/O to interrupts, DMA and device drivers, with xv6's IDE driver traced; and the hard disk as a model of seek, rotation and transfer, the Cheetah and Barracuda arithmetic, and disk scheduling from SSTF to SPTF.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Operating Systems: Three Easy Pieces</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="mechanism">
+      <p class="eyebrow">
+        <span>Part 13 of 22</span><span>mechanism</span><span>covers chapters 35–37</span><span>~30 min</span>
+      </p>
+
+      <h1 id="h-title">Devices and disks: how the OS talks to hardware, and what a disk costs</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The third piece, persistence, starts at the bottom. Before files and
+        file systems, this part covers how an operating system drives a device
+        at all, and then the one device the next eight chapters are designed
+        around: the hard disk, as a model of where its time goes. <em>Assumes
+        Part 2's interrupts and context switches</em>, and Part 3's
+        shortest-job-first, which disk scheduling borrows.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-dialogue">Chapter 35: the persistence dialogue</a></li>
+            <li><a href="#h-device">Chapter 36: buses and a canonical device</a></li>
+            <li><a href="#h-ratchet">The ratchet: talking to a device</a></li>
+            <li><a href="#h-ide">A real driver: xv6 and the IDE disk</a></li>
+            <li><a href="#h-trace">The trace: one read through the driver</a></li>
+            <li><a href="#h-disk">Chapter 37: the disk, built up as a model</a></li>
+            <li><a href="#h-figure">Where the time goes</a></li>
+            <li><a href="#h-math">Doing the math</a></li>
+            <li><a href="#h-ratchet-2">The ratchet: disk scheduling</a></li>
+            <li><a href="#h-trace-2">The trace: SSTF against SPTF</a></li>
+            <li><a href="#h-costs">The cost sheet</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-dialogue">Chapter 35: the persistence dialogue</h3>
+
+        <p>The professor announces the third "of our four ... err... three"
+        pillars, and the student, who wants to know about the fourth, is told
+        there are just three. Persistence in the dictionary's sense, obstinate
+        continuance, gets a joke about taking this class. Then the peach
+        returns from the virtualization dialogue. The professor meant to say
+        apple, but goes along with it. You pick many peaches and want them to
+        last through a Wisconsin winter, so you pickle them, bake a pie or make
+        jam. All of that is more work than leaving them in a bowl. Making
+        information last through crashes, disk failures and power cuts is the
+        same, and harder.</p>
+
+        <h3 id="h-device">Chapter 36: buses and a canonical device</h3>
+
+        <p>A classic system diagram has the CPU joined to memory by a fast,
+        proprietary memory bus. A general I/O bus, such as PCI, carries
+        graphics and other fast devices, and a peripheral bus (SCSI, SATA or
+        USB) carries the slow ones: disks, mice and keyboards. The hierarchy
+        is there because of physics and cost. A faster bus must be shorter, so
+        it has little room for devices, and a fast bus is expensive to build.
+        So the components that need speed sit near the CPU, and the many slow
+        ones hang further out. The book's modern example is Intel's Z270
+        chipset. The CPU connects directly to memory and, by PCIe, to the
+        graphics card ("to enable gaming (oh, the horror!)"). An I/O chip,
+        reached over Intel's DMI, connects hard drives by eSATA, the latest step
+        in the ATA to SATA to eSATA line, and keyboard and mouse by USB. Fast
+        devices such as network cards and NVMe storage go on PCIe.</p>
+
+        <p>The chapter's <b>canonical device</b> is invented for the purpose.
+        It has two halves. The interface is what the system sees. The internals
+        implement it, from a few chips up to a microcontroller with its own
+        memory and firmware. A modern RAID controller, the book notes, may run
+        hundreds of thousands of lines of firmware. The interface here is three
+        registers: <b>status</b>, read to learn the device's state;
+        <b>command</b>, written to tell it what to do; and <b>data</b>, for
+        passing data in or out. The <b>canonical protocol</b> has four steps.
+        Poll the status register until the device is not busy. Write the data
+        to the data register, which for a 4 KB disk block means many writes.
+        Write the command, which starts the device. Then poll again until it is
+        done.</p>
+
+        <h3 id="h-ratchet">The ratchet: talking to a device</h3>
+
+        <p>The chapter repairs that protocol one inefficiency at a time, each
+        introduced by a crux. The turns are its sections in its order; the
+        four-move layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-1">Polling, and the CPU copying the data</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>The canonical protocol. Asking the device for its status in a
+              loop is <b>polling</b>. Having the main CPU move the data word by
+              word is <b>programmed I/O</b> (PIO). It is simple, and it
+              works.</dd>
+              <dt>What breaks</dt>
+              <dd>The CPU waits. The book draws it as a timeline. Process 1 runs,
+              issues a disk read, and the CPU then spends the whole disk access
+              polling, marked p, p, p, p, p, before Process 1 can run again.
+              Every one of those slots could have run something else.</dd>
+              <dt>The fix</dt>
+              <dd>The <b>interrupt</b>. Issue the request, put the caller to
+              sleep, and switch to another process. When the device finishes,
+              it raises a hardware interrupt, and the CPU jumps to the OS's
+              <b>interrupt service routine</b> (or interrupt handler), which
+              completes the request and wakes the waiting process. In the
+              second timeline, Process 2 runs during the five slots the disk
+              is busy. Computation and I/O overlap.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A context switch out, an interrupt, and a switch
+              back, on every I/O.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-2">Interrupts, when they hurt</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Interrupt-driven I/O.</dd>
+              <dt>What breaks</dt>
+              <dd>Two cases. A <b>fast device</b>, which the first poll usually
+              finds already done, is slowed down by interrupts, because
+              switching away, handling the interrupt and switching back costs
+              more than waiting would have. And a <b>flood</b> of interrupts,
+              such as one per packet on a busy network, can <b>livelock</b>
+              the OS: it does nothing but handle interrupts, and no user
+              process gets to serve the requests (Mogul and Ramakrishnan,
+              1996). The book's example is a web server whose load spikes when
+              it reaches the top of Hacker News. A reference adds that this
+              book once did, and got a million chapter downloads in a day.</dd>
+              <dt>The fix</dt>
+              <dd>Mix the two. For a device that is sometimes fast and sometimes
+              slow, poll for a little while, then fall back to an interrupt: a
+              <b>two-phase</b> approach, like Part 10's two-phase lock. Under a
+              flood, poll now and then, so the server can do some work between
+              checks for packets. And use <b>coalescing</b>: the device waits a
+              little before interrupting, so that several completions share one
+              interrupt (Ahmad and colleagues, 2011, survey it).</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Latency. A coalesced interrupt delivers each
+              completion a little late, and waiting too long adds delay, a
+              trade-off the book calls common in systems.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-3">Copying by hand: direct memory access</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Interrupts, so the CPU no longer waits on the device. With
+              PIO, though, the CPU still copies a large block to the device one
+              word at a time. In the book's third timeline, the copy shows as
+              c, c, c before the disk can even start.</dd>
+              <dt>What breaks</dt>
+              <dd>A trivial task, copying, occupies the CPU when it could run
+              other processes.</dd>
+              <dt>The fix</dt>
+              <dd><b>Direct memory access</b> (DMA). A DMA engine is a device
+              whose only job is to move data between devices and memory. The
+              OS tells it where the data is, how much to copy and which device
+              to send it to, then gets on with other work. The engine raises an
+              interrupt when the copy is done. In the revised timeline,
+              Process 2 runs through the copy as well as through the disk
+              access.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">A DMA engine in hardware, and a completion
+              interrupt.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-4">Many devices, one OS: the device driver</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Efficient mechanisms for talking to one device. The OS can
+              reach its registers in two ways. The oldest, long used by IBM
+              mainframes, is <b>explicit I/O instructions</b>, such as x86's
+              <code>in</code> and <code>out</code>, which name a port. These are
+              privileged, because a program that could drive the disk directly
+              could take over the machine. The other way is <b>memory-mapped
+              I/O</b>. Device registers appear at memory addresses, and ordinary
+              loads and stores to those addresses are routed to the device. The
+              book sees no great advantage either way. Memory mapping needs no
+              new instructions, and both are still in use.</dd>
+              <dt>What breaks</dt>
+              <dd>Generality. A file system should run on SCSI disks, IDE
+              disks and USB keychain drives without knowing how each one is
+              driven.</dd>
+              <dt>The fix</dt>
+              <dd>Abstraction. All device-specific knowledge lives in a
+              <b>device driver</b>. The book's sketch of the Linux stack runs:
+              application, POSIX calls, file system, a generic block interface
+              and block layer, a protocol-specific interface, then the driver
+              (SCSI, ATA and so on). A <b>raw</b> interface beside the file
+              system lets tools such as a file-system checker or a
+              defragmenter read and write blocks directly.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Capability and reliability. A device with rich
+              abilities can offer only the generic interface. In Linux, SCSI's
+              detailed error reports reach the file system as nothing more than
+              a generic <code>EIO</code>, because ATA disks report far less
+              (Gunawi and colleagues, 2008). And drivers are most of the kernel:
+              studies of Linux put over 70% of its code in drivers (Chou and
+              colleagues, 2001), and the same work found them to have
+              something like seven times the bug rate of the rest. Often written
+              by "amateurs", in the book's quotation marks, they are a primary
+              cause of kernel crashes (Swift and colleagues, 2003). When people
+              say an OS has millions of lines of code, the book adds, they mean
+              millions of lines of drivers.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <h3 id="h-ide">A real driver: xv6 and the IDE disk</h3>
+
+        <p>The chapter grounds this in an actual device, an IDE disk, described
+        by the ATA standard and summarised from a Washington State course page,
+        and in the driver from xv6, MIT's small teaching OS. The disk has four
+        kinds of register, reached with <code>in</code> and <code>out</code> at
+        fixed I/O addresses. The <b>control</b> register is at
+        <code>0x3F6</code>, where writing 0 to its E bit enables interrupts. The
+        <b>command block</b> registers run from <code>0x1F0</code> (the data
+        port) through <code>0x1F2</code> (sector count), <code>0x1F3</code> to
+        <code>0x1F5</code> (the low, middle and high bytes of the logical block
+        address) and <code>0x1F6</code> (the top four address bits, an LBA-mode
+        bit and the drive number) to <code>0x1F7</code> (command). The same
+        address read gives <b>status</b>, whose bits are BUSY, READY, FAULT,
+        SEEK, DRQ, CORR, IDDEX and ERROR. The <b>error</b> register at
+        <code>0x1F1</code> is checked when ERROR is set. Its bits include bad
+        block, uncorrectable data, media changed and command aborted.</p>
+
+        <p>The protocol: wait until status says READY and not BUSY. Write the
+        sector count, address and drive number (master 0x00 or slave 0x10,
+        since IDE allows two drives). Write READ or WRITE to the command
+        register. For a write, wait for READY and DRQ, then push the data to
+        the data port. Handle an interrupt per sector, or one at the end of a
+        batch, and check the error bit after each operation. xv6 does this in
+        four functions. <code>ide_rw</code> queues a request, starts it if the
+        queue was empty, and sleeps until it completes. <code>ide_start_request</code>
+        writes the registers, and the data for a write. <code>ide_wait_ready</code>
+        polls status. <code>ide_intr</code>, run on the interrupt, reads the
+        data for a read, wakes the waiting process and starts the next queued
+        request.</p>
+
+        <p>The register writes of <code>ide_start_request</code>, reimplemented
+        for this page in Python. The command codes are the values xv6 defines;
+        the book's listing uses only their names.</p>
+
+<pre><code class="language-python">IDE_CMD_READ, IDE_CMD_WRITE = <span class="n">0x20</span>, <span class="n">0x30</span>          <span class="c"># xv6's command codes</span>
+
+<span class="k">def</span> ide_commands(sector, dev, write):
+    <span class="s">"""The port writes for one 512-byte sector, as ide_start_request makes them."""</span>
+    cmds = [(<span class="n">0x3F6</span>, <span class="n">0</span>),                           <span class="c"># enable the interrupt</span>
+            (<span class="n">0x1F2</span>, <span class="n">1</span>),                           <span class="c"># one sector</span>
+            (<span class="n">0x1F3</span>, sector &amp; <span class="n">0xFF</span>),               <span class="c"># address bits 0-7</span>
+            (<span class="n">0x1F4</span>, (sector &gt;&gt; <span class="n">8</span>) &amp; <span class="n">0xFF</span>),        <span class="c"># address bits 8-15</span>
+            (<span class="n">0x1F5</span>, (sector &gt;&gt; <span class="n">16</span>) &amp; <span class="n">0xFF</span>),       <span class="c"># address bits 16-23</span>
+<span class="hl">            (<span class="n">0x1F6</span>, <span class="n">0xE0</span> | ((dev &amp; <span class="n">1</span>) &lt;&lt; <span class="n">4</span>) | ((sector &gt;&gt; <span class="n">24</span>) &amp; <span class="n">0x0F</span>)),</span>
+            (<span class="n">0x1F7</span>, IDE_CMD_WRITE <span class="k">if</span> write <span class="k">else</span> IDE_CMD_READ)]
+    <span class="k">return</span> cmds                                 <span class="c"># a write then sends 512 bytes to 0x1F0</span>
+
+<span class="k">for</span> port, value <span class="k">in</span> ide_commands(<span class="n">1_234_567</span>, dev=<span class="n">1</span>, write=<span class="k">False</span>):
+    print(f<span class="s">"out 0x{port:03X} &lt;- 0x{value:02X}"</span>)
+</code></pre>
+
+        <div class="trace">
+          <h3 id="h-trace" data-label="The trace">One read through xv6's driver</h3>
+
+          <p>The functions and registers are the book's. The request is this
+          page's: sector 1,234,567 (hexadecimal <span class="val">0x0012D687</span>)
+          on the second drive, read into a buffer <code>b</code>. The register
+          values are the output of the code above, run.</p>
+
+          <ol>
+            <li><b><code>ide_rw(b)</code></b> takes <code>ide_lock</code>, walks
+            to the end of the request queue and appends <code>b</code>. The queue
+            was empty, so it calls <code>ide_start_request(b)</code> itself.</li>
+            <li><b><code>ide_wait_ready</code></b> reads <code>0x1F7</code> until
+            BUSY is clear and READY set. This is the one piece of polling left.</li>
+            <li><b>The registers.</b> <code>0x3F6</code> ← <span class="val">0x00</span>
+            (interrupts on); <code>0x1F2</code> ← <span class="val">0x01</span>
+            (one sector); <code>0x1F3</code>, <code>0x1F4</code>, <code>0x1F5</code>
+            ← <span class="val">0x87</span>, <span class="val">0xD6</span>,
+            <span class="val">0x12</span>, the address's three low bytes;
+            <code>0x1F6</code> ← <span class="val">0xF0</span>, which is 0xE0
+            (LBA mode) with 0x10 for drive 1 and 0 for the address's top four
+            bits; <code>0x1F7</code> ← <span class="val">0x20</span>, READ. No
+            data goes out, since this is a read.</li>
+            <li><b>Back in <code>ide_rw</code></b>, the process sleeps on
+            <code>b</code>, releasing the lock, until the buffer is marked valid
+            and not dirty. The CPU runs other processes; the disk seeks and
+            rotates.</li>
+            <li><b>The interrupt.</b> <code>ide_intr</code> takes the lock and
+            the request at the head of the queue, <code>b</code>. It is a read,
+            so after <code>ide_wait_ready</code> it pulls the sector from the data
+            port <code>0x1F0</code> with <code>insl</code>, 128 four-byte words,
+            512 bytes. It marks <code>b</code> valid, clears dirty, calls
+            <code>wakeup(b)</code>, and, if another request is queued, starts
+            it.</li>
+            <li><b>The reader returns</b> from <code>ide_rw</code> with the
+            sector in <code>b</code>.</li>
+          </ol>
+
+          <p>All four turns of the ratchet are present. The polling is cut
+          down to a readiness check, the wait is an interrupt, and the driver
+          hides the registers from everything above it. Only the copy is still
+          done by the CPU (<code>insl</code>), because this simple driver uses
+          programmed I/O.</p>
+        </div>
+
+        <p>A historical section, drawing on Mark Smotherman's summary, finds the
+        origins blurred. The UNIVAC had some form of interrupt vectoring in the
+        early 1950s, though in which year is unclear. Knuth and others credit
+        DMA to the DYSEAC, a "mobile" machine that could be hauled in a
+        trailer, while others name the IBM SAGE. Some think the Lincoln Labs
+        TX-2 had the first vectored interrupts. The book concludes that
+        "who first?" may be the wrong question. Interrupts and DMA follow
+        directly from fast CPUs and slow devices, and anyone building those
+        machines might have had the same ideas.</p>
+
+        <h3 id="h-disk">Chapter 37: the disk, built up as a model</h3>
+
+        <p><b>The interface.</b> A disk is an array of <b>sectors</b>, 512-byte
+        blocks numbered 0 to <i>n</i> − 1, which is the drive's address space.
+        File systems usually move 4 KB or more at a time, but manufacturers
+        guarantee only that a single 512-byte write is atomic. A power cut can
+        leave a larger write partly done, a <b>torn write</b>. Two further
+        assumptions are not in the interface but are relied on everywhere, the
+        "unwritten contract" in Schlosser and Ganger's phrase. Blocks near each
+        other in the address space are faster to reach together than distant
+        ones. And sequential access is the fastest mode, usually by far.</p>
+
+        <p><b>The parts.</b> A <b>platter</b> is a hard disc, often aluminium,
+        with a thin magnetic coating that holds bits with the power off. Each
+        of its two sides is a <b>surface</b>. Platters are stacked on a
+        <b>spindle</b> turned by a motor at a fixed rate, typically 7,200 to
+        15,000 RPM; at 10,000 RPM one rotation takes 6 ms. Data lies in
+        concentric <b>tracks</b> of sectors, many thousands per surface, with
+        hundreds of tracks across the width of a human hair. One <b>disk
+        head</b> per surface reads and writes, mounted on a <b>disk arm</b>
+        that moves across the surface.</p>
+
+        <p><b>The model, one track at a time.</b> The book builds a toy disk.
+        First, one track of 12 sectors, 0 to 11, with the head over sector 6 and
+        the platter turning so that sectors pass under the head in increasing
+        order. A request for sector 0 must wait half a turn for it to come
+        round, the <b>rotational delay</b>, here <i>R</i>/2. A request for
+        sector 5, which has just gone by, waits nearly a full turn. Then three
+        tracks, 0–11 outermost, 12–23 in the middle and 24–35 inner, with the
+        head on the inner track. A read of sector 11 must first move the arm
+        to the outer track, a <b>seek</b>. A seek has phases: acceleration,
+        coasting at full speed, deceleration, and <b>settling</b>, carefully
+        positioning over the track, which alone often takes 0.5 to 2 ms. The
+        platter keeps turning during the seek, about three sectors' worth in
+        the book's picture, so sector 9 is just arriving when the head is in
+        place, and the drive waits a short rotation for 11. Last comes the
+        <b>transfer</b>, as the sector passes under the head. Seek, then
+        rotation, then transfer: that is a complete I/O.</p>
+
+        <p><b>Details.</b> <b>Track skew</b> offsets the numbering from one track
+        to the next. A sequential read crossing a track boundary needs a moment
+        to move the head, and without skew the next block would already have
+        passed, costing almost a full rotation. Outer tracks are longer, so
+        disks are <b>multi-zoned</b>. A zone is a run of tracks with the same
+        sectors per track, and outer zones hold more. And every drive has a
+        <b>cache</b>, historically the <b>track buffer</b>, usually 8 or 16 MB.
+        On a read it might keep the whole track; on a write it must choose.
+        Acknowledging once the data is in its memory is <b>write-back</b>
+        caching (or immediate reporting). Acknowledging only once it is on the
+        surface is <b>write-through</b>. Write-back makes the drive look
+        faster, and breaks any file system that depends on writes reaching the
+        disk in order, as Part 17 will show.</p>
+
+        <figure id="h-figure">
+          <svg viewBox="0 0 420 256" role="img" aria-labelledby="dk-title dk-desc">
+            <title id="dk-title">The three parts of a disk access</title>
+            <desc id="dk-desc">A platter with three concentric tracks around a
+            spindle. The head, held by an arm from the top right, sits over the
+            middle track. The wanted sector is on the outer track near the
+            bottom. Step 1, seek: the arm moves the head out to the outer track.
+            Step 2, rotation: the platter turns until the sector reaches the
+            head. Step 3, transfer: the sector passes under the head. The I/O
+            time is seek plus rotation plus transfer.</desc>
+            <defs>
+              <marker id="dk-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" class="fig-arrow"/>
+              </marker>
+            </defs>
+            <circle cx="120" cy="125" r="100" class="fig-line"/>
+            <circle cx="120" cy="125" r="72" class="fig-line"/>
+            <circle cx="120" cy="125" r="44" class="fig-line"/>
+            <circle cx="120" cy="125" r="7" class="fig-box-hi"/>
+            <text x="120" y="152" class="fig-sub" text-anchor="middle">spindle</text>
+
+            <line x1="192" y1="119" x2="238" y2="40" class="fig-line" stroke-width="3"/>
+            <circle cx="240" cy="36" r="5" class="fig-box"/>
+            <rect x="186" y="119" width="12" height="12" class="fig-box-hi"/>
+            <text x="180" y="130" class="fig-label" text-anchor="end">3</text>
+
+            <path d="M 200 125 L 219 125" class="fig-flow" marker-end="url(#dk-ah)"/>
+            <text x="209" y="116" class="fig-label" text-anchor="middle">1</text>
+
+            <rect x="80" y="213" width="12" height="12" class="fig-box-hi"/>
+            <path d="M 93.9 229.8 A 108 108 0 0 0 226.4 143.7" class="fig-flow" marker-end="url(#dk-ah)"/>
+            <text x="197" y="221" class="fig-label" text-anchor="middle">2</text>
+
+            <text x="262" y="30" class="fig-label">T(I/O) = seek</text>
+            <text x="262" y="48" class="fig-sub">+ rotation + transfer</text>
+            <text x="262" y="84" class="fig-label">1 · seek</text>
+            <text x="262" y="102" class="fig-sub">arm to the track:</text>
+            <text x="262" y="116" class="fig-sub">accelerate, coast,</text>
+            <text x="262" y="130" class="fig-sub">decelerate, settle</text>
+            <text x="262" y="160" class="fig-label">2 · rotation</text>
+            <text x="262" y="178" class="fig-sub">sector to the head:</text>
+            <text x="262" y="192" class="fig-sub">half a turn, on average</text>
+            <text x="262" y="222" class="fig-label">3 · transfer</text>
+            <text x="262" y="240" class="fig-sub">size ÷ peak rate</text>
+          </svg>
+          <figcaption><b>Figure 1.</b> The book's disk model, drawn for this
+          page. The arm holds the head over the middle track, and the wanted
+          sector (bottom) is on the outer one. The arm seeks out (1), the platter
+          turns until the sector arrives (2), and the sector passes under the
+          head (3). For a small random read, the first two take milliseconds
+          and the third microseconds.</figcaption>
+        </figure>
+
+        <h3 id="h-math">Doing the math</h3>
+
+        <p>The model makes I/O time a sum, <i>T</i><sub>I/O</sub> =
+        <i>T</i><sub>seek</sub> + <i>T</i><sub>rotation</sub> +
+        <i>T</i><sub>transfer</sub>, and the rate of I/O the size of the
+        transfer divided by that time. An aside recommends <b>dimensional
+        analysis</b> from school chemistry: write the units wanted on the left
+        and multiply by known ratios until the units cancel. At 10,000
+        rotations a minute, a minute is 60 s and a second 1,000 ms, so a
+        rotation takes 60,000/10,000 = 6 ms. And 512 KB at 100 MB/s takes 5 ms.</p>
+
+        <p>The book compares two Seagate drives from their data sheets. The
+        <b>Cheetah 15K.5</b> is a 300 GB, 15,000 RPM SCSI drive for performance:
+        4 ms average seek, 125 MB/s maximum transfer, four platters, a 16 MB
+        cache. The <b>Barracuda</b> is a 1 TB, 7,200 RPM SATA drive built for
+        capacity: 9 ms seek, 105 MB/s, four platters, 16 or 32 MB of cache. They
+        stand for the two halves of the market, speed at any price and cost per
+        byte.</p>
+
+        <p>For a <b>random workload</b> of 4 KB reads at random locations, as in
+        a database, the Cheetah's average seek is 4 ms. Its rotation takes 4 ms
+        (15,000 RPM is 250 turns a second), so the average wait is half that, 2
+        ms. Its transfer is 4 KB at 125 MB/s, about 30 µs. That makes about 6
+        ms per read, or about 0.66 MB/s. The Barracuda needs about 13.2 ms, more
+        than twice as long, for about 0.31 MB/s. For a <b>sequential
+        workload</b>, one 100 MB read, there is one seek and one rotation before
+        a long transfer: about 800 ms on the Cheetah and 950 ms on the
+        Barracuda, very nearly their peak rates of 125 and 105 MB/s. This page
+        recomputed these. The random figures come out as the book's (6.03 ms and
+        13.20 ms). The sequential ones, including the positioning time, come to
+        806 and 966 ms, so the book's figures are rounded. The gap between the
+        workloads is almost a factor of 200 on the Cheetah and more than 300 on
+        the Barracuda. Hence what the book calls "the most obvious design tip
+        in the history of computing": use disks sequentially, or at least in
+        large chunks. A second lesson is that performance drives really are
+        much faster than capacity ones, which is why people pay top dollar for
+        them.</p>
+
+        <p>Another aside explains a figure that papers often quote: the average
+        seek is about one third of a full seek. It comes from distance, not
+        time. Over tracks 0 to <i>N</i>, the average of |<i>x</i> − <i>y</i>|
+        over all pairs is the double integral of |<i>x</i> − <i>y</i>| divided
+        by <i>N</i>², which works out to <i>N</i>³/3 over <i>N</i>², or
+        <i>N</i>/3. (This page checked the discrete version. Over 1,001 tracks
+        the average distance is 333.67 against <i>N</i>/3 = 333.33.)</p>
+
+        <h3 id="h-ratchet-2">The ratchet: disk scheduling</h3>
+
+        <p>Because I/O is so expensive, the OS has long chosen the order in
+        which pending requests go to the disk. Unlike CPU scheduling, where a
+        job's length is unknown, a disk request's cost can be estimated from
+        seek and rotation. So a disk scheduler can approximate shortest job
+        first. The turns are the chapter's in its order, numbered on from the
+        first ratchet; the layout is this page's.</p>
+
+        <ol class="ratchet">
+          <li>
+            <h4 id="h-turn-5">Shortest seek time first</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A queue of requests. <b>SSTF</b> (or shortest-seek-first)
+              serves the request on the nearest track next. With the head on the
+              inner track and requests for sector 21 (middle track) and 2 (outer),
+              it serves 21, then 2.</dd>
+              <dt>What breaks</dt>
+              <dd>Two things. The OS cannot see the drive's geometry, only an array
+              of blocks, so it cannot know which track is nearest. And a steady
+              stream of requests near the head <b>starves</b> every other
+              track.</dd>
+              <dt>The fix</dt>
+              <dd>The first problem is easily fixed with <b>nearest block
+              first</b> (NBF), which uses block addresses instead of tracks. The
+              second needs a new crux: SSTF's efficiency without starvation.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Fairness.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-6">The elevator: SCAN and its variants</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>A greedy scheduler that can starve.</dd>
+              <dt>What breaks</dt>
+              <dd>The far tracks, which may never be reached.</dd>
+              <dt>The fix</dt>
+              <dd><b>SCAN</b> sweeps back and forth across the disk, serving
+              requests in track order. A request for a track already passed on
+              this sweep waits for the next sweep, in the other direction.
+              <b>F-SCAN</b>, from Coffman, Klimko and Ryan (1972), freezes the
+              queue during a sweep, so requests arriving meanwhile wait for the
+              next one. That stops late-arriving nearby requests from starving
+              far ones. <b>C-SCAN</b> (circular) sweeps only from outer to inner,
+              then returns to the outside, because plain SCAN passes the middle
+              tracks twice for each visit to the edges and so favours them.
+              It is the <b>elevator algorithm</b>. Going down from floor 10 to
+              floor 1, you would be annoyed if someone got on at 3, pressed 4,
+              and the lift went up to 4 because it was closer. In lifts the
+              algorithm prevents fights; in disks, starvation.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Some seek efficiency, spent on fairness. And it
+              still ignores rotation.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-7">Shortest positioning time first</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>Schedulers that count only seek distance, which follow
+              shortest job first less closely than they could.</dd>
+              <dt>What breaks</dt>
+              <dd>The book's example (its Figure 37.8). The head is over sector
+              30 on the inner track, and requests wait for 16 on the middle track
+              and 8 on the outer. SSTF takes 16, the shorter seek. But if seeking
+              is fast compared with rotation, 16 must then come all the way round,
+              and the longer seek to 8 would have been quicker. Which is right?
+              "It depends", the answer the book calls almost always correct in
+              engineering, and best given together with why. A tip names it
+              <b>Livny's law</b>, after colleague Miron Livny, warning that too
+              much of it stops people asking you anything, even to lunch.</dd>
+              <dt>The fix</dt>
+              <dd><b>SPTF</b> (shortest positioning time first, also SATF,
+              shortest access time first) counts seek <em>and</em> rotation,
+              and serves whichever request can start soonest. On modern drives,
+              seek and rotation are roughly equal, so it pays.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Knowledge the OS lacks: where track boundaries are,
+              and where the head is in its rotation. So SPTF is usually done
+              inside the drive.</dd>
+            </dl>
+          </li>
+          <li>
+            <h4 id="h-turn-8">Who schedules, and when to issue</h4>
+            <dl class="moves">
+              <dt>What we have</dt>
+              <dd>An OS that picks the best request, issues it, waits, and picks
+              again, as in older, simpler systems.</dd>
+              <dt>What breaks</dt>
+              <dd>Modern drives accept many outstanding requests and know their
+              own geometry and head position exactly. The OS cannot match
+              that.</dd>
+              <dt>The fix</dt>
+              <dd>Split the work. The OS picks what it thinks are the best few
+              requests, say 16, and issues them all, and the drive orders them by
+              SPTF internally. The OS still does <b>I/O merging</b>. Given
+              requests for blocks 33, 8 and 34, it merges 33 and 34 into one
+              two-block request before any reordering, which reduces the number of
+              requests and their overhead. And it may deliberately not issue at
+              once. A <b>work-conserving</b> scheduler never leaves the disk
+              idle while a request waits. Research on <b>anticipatory</b>
+              scheduling (Iyer and Druschel, 2001) shows that waiting briefly,
+              being <b>non-work-conserving</b>, can pay, because a better request
+              may be about to arrive.</dd>
+              <dt class="cost">What it costs</dt>
+              <dd class="cost">Deliberate idle time, and the problem of deciding
+              how long to wait.</dd>
+            </dl>
+          </li>
+        </ol>
+
+        <div class="trace">
+          <h3 id="h-trace-2" data-label="The trace">SSTF against SPTF, on the book's three tracks</h3>
+
+          <p>The disk and the requests are the book's: outer track 0–11, middle
+          12–23, inner 24–35, sectors aligned across tracks, the head over 30,
+          requests for 16 and 8. The speeds are this page's: 10,000 RPM, so 6 ms
+          a rotation and 0.5 ms per sector, and two seek speeds. The schedules
+          were simulated.</p>
+
+          <ol>
+            <li><b>Where things are.</b> The head is at angular slot 6 (sector
+            30). Sector 16 is at slot 4, which has just passed, so it is 10
+            slots, <span class="val">5 ms</span>, away by rotation. Sector 8 is
+            at slot 8, 2 slots, <span class="val">1 ms</span>, away. But 16 is
+            one track out and 8 is two.</li>
+            <li><b>Fast seek, 0.25 ms per track.</b> SSTF takes 16: seek
+            0.25 ms, then wait 4.75 ms for it to come round, transfer 0.5 ms,
+            done at 5.5 ms. Then 8: seek 0.25, wait 1.25, transfer 0.5, done at
+            <span class="val">7.5 ms</span>. SPTF sees that 8 can finish at
+            1.5 ms against 16's 5.5 and takes 8 first: seek 0.5, wait 0.5,
+            transfer 0.5. Then 16: seek 0.25, wait 3.25, transfer 0.5, done at
+            <span class="val">5.5 ms</span>. Both requests are served 2 ms
+            sooner.</li>
+            <li><b>Slow seek, 3 ms per track.</b> Now 16 alone would finish at
+            5.5 ms (seek 3, wait 2) and 8 alone at 7.5 (seek 6, wait 1), so SPTF
+            agrees with SSTF and takes 16. The pair finishes at
+            <span class="val">13.5 ms</span>. Here seek dominates, and SSTF is
+            "just fine", as the book says.</li>
+            <li><b>But greedy is not optimal.</b> In the slow case, serving 8
+            first would finish both by <span class="val">11.5 ms</span>,
+            because the head, arriving at the middle track, finds 16 half a
+            millisecond away. Both schedulers pick the best next request, not
+            the best order, which is the question the chapter's homework ends
+            on.</li>
+          </ol>
+        </div>
+
+        <p>The summary calls this "a detailed functional model" that leaves out
+        the physics, electronics and materials science of real drives. Anyone
+        who wants those, the book says, should try a different major, or
+        perhaps a minor.</p>
+
+        <h3 id="h-costs">The cost sheet</h3>
+
+        <div class="table-wrap">
+          <table class="costs">
+            <caption>Each device and disk technique, and what it is paid in</caption>
+            <thead>
+              <tr><th scope="col">Technique</th><th scope="col">Currency</th><th scope="col">Worth paying when</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Polling</th><td class="currency">CPU time spent waiting</td><td>The device is fast, or interrupts flood</td></tr>
+              <tr><th scope="row">Interrupts</th><td class="currency">two switches and a handler per I/O</td><td>The device is slow</td></tr>
+              <tr><th scope="row">Poll, then interrupt</th><td class="currency">a short spin</td><td>Device speed varies</td></tr>
+              <tr><th scope="row">Coalescing</th><td class="currency">latency per completion</td><td>Many small completions</td></tr>
+              <tr><th scope="row">Programmed I/O</th><td class="currency">CPU time per word copied</td><td>Small transfers, simple hardware</td></tr>
+              <tr><th scope="row">DMA</th><td class="currency">a DMA engine; an interrupt</td><td>Large transfers</td></tr>
+              <tr><th scope="row">Device driver layer</th><td class="currency">device-specific abilities (SCSI errors become EIO); driver bugs</td><td>Always: the OS stays device-neutral</td></tr>
+              <tr><th scope="row">Write-back drive cache</th><td class="currency">the order and durability of writes</td><td>Only when nothing depends on write order</td></tr>
+              <tr><th scope="row">SSTF / NBF</th><td class="currency">fairness: far requests starve</td><td>Light, spread-out loads</td></tr>
+              <tr><th scope="row">SCAN, F-SCAN, C-SCAN</th><td class="currency">some seek efficiency</td><td>Starvation must be impossible</td></tr>
+              <tr><th scope="row">SPTF</th><td class="currency">geometry and head position the OS lacks</td><td>Inside the drive</td></tr>
+              <tr><th scope="row">Anticipatory waiting</th><td class="currency">deliberate idle time</td><td>A better nearby request is likely soon</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The two chapters share one number. A random 4 KB read costs about
+        6 ms on a fast disk, enough time for a CPU to run millions of
+        instructions. Interrupts and DMA exist so that the CPU can do something
+        else during those milliseconds. Disk scheduling, and every file-system
+        design in the parts that follow, exists to have fewer of them.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>The devices chapter is a tour, briskly drawn as timelines of 1s, 2s
+        and ps that make the waste visible at a glance. The disk chapter
+        builds its model from a cartoon of 12 sectors, as the virtualization
+        chapters did with tiny address spaces, and keeps its asides for
+        method: dimensional analysis, the one-third seek derived by calculus.
+        The jokes are a professor's: the "three ... err... four" pillars, the
+        Hacker News spike, and the tip that careless random I/O makes users
+        suffer, and then you, knowing what you have wrought.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>The timelines and the I/O arithmetic establish their points
+        exactly, and the arithmetic reproduces. The disk model is presented as
+        a model, and its numbers come from two 2009 data sheets. The claims
+        about drivers (over 70% of code, a far higher bug rate) rest on single
+        cited studies of Linux. The book declines to adjudicate the history of
+        interrupts and DMA and says so. SPTF's advantage is argued from the
+        relative cost of seek and rotation, not measured.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p><b>The anticipatory scheduler is gone from Linux.</b> The chapter
+        suggests reading Linux's implementation of anticipatory scheduling.
+        It was removed in kernel 2.6.33, in 2010. Jens Axboe's commit judged it
+        largely redundant, mostly a subset of the CFQ scheduler that remained
+        (see <a href="https://en.wikipedia.org/wiki/Anticipatory_scheduling">its
+        history</a>). The idea of waiting for a better request survives
+        elsewhere. The code the book points to does not.</p>
+        <p><b>Sectors are no longer 512 bytes underneath.</b> The model's
+        512-byte sector is the interface most drives still present, but from
+        2011 the industry moved to <a href="https://www.seagate.com/tech-insights/advanced-format-4k-sector-hard-drives-master-ti/">Advanced
+        Format</a> drives with 4,096-byte physical sectors, many emulating
+        512-byte ones. On those, a write smaller than 4 KB forces the drive to
+        read, modify and rewrite a whole physical sector. That changes what a
+        torn write and an atomic write mean on such hardware.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Devices are driven through registers, by special instructions or
+        memory mapping. Interrupts let the CPU work while a device does, unless
+        the device is fast or the interrupts flood, and DMA lets the copying
+        happen without the CPU. Drivers hide all of this behind a block
+        interface. A disk access is seek plus rotation plus transfer, and for
+        small random reads the first two dominate, by a factor of 200 to 300
+        against sequential access. Only a 512-byte write is atomic. Write-back
+        caches can reorder writes. Schedulers trade seek efficiency for
+        fairness, and the best ones live in the drive. Part 14 combines many
+        disks into one: RAID.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="12-concurrency-bugs-and-events.html"><span class="dir">Previous</span><span class="lbl">Part 12 · Concurrency bugs and events</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
