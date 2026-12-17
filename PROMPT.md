@@ -67,3 +67,5 @@ Deliverable summary in [memory/2026-08-25.md](memory/2026-08-25.md).
   security chapters 52–57 left out as recommended.)
 - Plan to add the book - designing data-intensive applications. Don't start
   the work yet.
+- Go with the first edition for now. We'll supply the second edition later
+  and update the prose accordingly.
