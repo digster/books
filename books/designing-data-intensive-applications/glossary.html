@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~18 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~21 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -76,6 +76,9 @@
           <dt id="g-branching-factor">Branching factor</dt>
           <dd>The number of child references in one B-tree page, several hundred in practice. Four levels of 4&nbsp;KB pages with a branching factor of 500 hold up to 256&nbsp;TB. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-cdc">Change data capture</dt>
+          <dd>Reading a database's logical replication log so that outside systems, such as warehouses, caches and indexes, receive every change. Introduced here, developed in chapter 11. See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
+
           <dt id="g-clustered-index">Clustered, nonclustered and covering index</dt>
           <dd>Whether an index stores the row itself (clustered, as InnoDB's primary key), only a reference into a heap file (nonclustered), or some of the row's columns (covering). See <a href="03-storage-and-retrieval.html#h-other">Part&nbsp;3</a>.</dd>
 
@@ -87,6 +90,9 @@
 
           <dt id="g-compaction">Compaction and merging</dt>
           <dd>Rewriting log segments to keep only each key's latest value, and combining several segments into one new file, in the background. See <a href="03-storage-and-retrieval.html#h-turn-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-consistent-prefix">Consistent prefix reads</dt>
+          <dd>The guarantee that writes are seen in the order they happened, so no one sees an answer before its question. Mostly a problem of partitioned databases. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
 
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
@@ -131,6 +137,9 @@
           <dt id="g-encoding">Encoding and decoding</dt>
           <dd>Turning in-memory structures into a self-contained byte sequence for a file or the network, and back. Also called serialization or marshalling, words the book avoids because chapter 7 uses serialization for something else. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-eventual-consistency">Eventual consistency</dt>
+          <dd>The property that followers catch up if writes stop. The word eventually is deliberately vague: there is no bound on the lag. Coined by Douglas Terry and colleagues, popularized by Werner Vogels. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
           <dt id="g-evolvability">Evolvability</dt>
           <dd>How easily a whole data system can be changed as requirements
           change. It is agility at the level of several services rather than
@@ -140,6 +149,9 @@
 
           <dt id="g-etl">Extract–transform–load (ETL)</dt>
           <dd>The process of copying data out of OLTP systems, reshaping and cleaning it, and loading it into a data warehouse. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-failover">Failover</dt>
+          <dd>Promoting a follower to leader when the leader fails, and pointing clients and other followers at it. Hazards: lost unreplicated writes, split brain, and choosing the timeout. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
 
           <dt id="g-fan-out">Fan-out</dt>
           <dd>Borrowed from electronics, where it counts the gate inputs one
@@ -161,6 +173,9 @@
           as a machine crashing. Also called resilient. Only certain kinds of
           fault can be tolerated, never all. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fencing">Fencing, STONITH</dt>
+          <dd>Shutting down or cutting off a node believed to be a stale leader. The book's emphatic synonym is Shoot The Other Node In The Head. Badly designed, it can shut down both nodes. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
 
           <dt id="g-field-tag">Field tag</dt>
           <dd>The number that stands for a field in a Thrift or Protocol Buffers encoding, instead of its name. A field may be renamed, but its tag can never change or be reused. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
@@ -202,6 +217,9 @@
           interchangeably, and the book keeps them apart. See
           <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-leader-follower">Leader and follower</dt>
+          <dd>In leader-based (active/passive, master–slave) replication, the leader accepts all writes and sends a replication log; followers (read replicas, secondaries, hot standbys) apply it in order and may serve reads. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-1">Part&nbsp;5</a>.</dd>
+
           <dt id="g-load-parameters">Load parameters</dt>
           <dd>The few numbers that describe a system's current load, such as
           requests per second, the ratio of reads to writes, active users or
@@ -214,6 +232,9 @@
 
           <dt id="g-log">Log</dt>
           <dd>In the book's general sense, an append-only sequence of records, not necessarily readable by people. The structure under write-ahead logs, log-structured engines, replication and message brokers. In the book's glossary. See <a href="03-storage-and-retrieval.html#h-log">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-lsn">Log sequence number</dt>
+          <dd>PostgreSQL's name for a position in the replication log; MySQL's is binlog coordinates. A new follower needs the position its snapshot corresponds to. See <a href="05-leaders-and-followers.html#h-turn-3">Part&nbsp;5</a>.</dd>
 
           <dt id="g-lsm-tree">LSM-tree</dt>
           <dd>Log-Structured Merge-Tree: a cascade of SSTables merged in the background, fed by an in-memory memtable and protected by a log. The design of LevelDB, RocksDB, Cassandra and HBase. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
@@ -235,6 +256,12 @@
 
           <dt id="g-message-broker">Message broker</dt>
           <dd>An intermediary that stores messages briefly on their way between processes: it buffers, redelivers, hides addresses, fans out and decouples. Also called a message queue or message-oriented middleware. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-monotonic-reads">Monotonic reads</dt>
+          <dd>The guarantee that a user who has seen newer data never then sees older data. Achieved by routing each user's reads to one replica, for example by a hash of the user ID. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-node">Node</dt>
+          <dd>One instance of the database software on one machine, communicating with others over the network. In the book's glossary. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
 
           <dt id="g-normalized">Normalized</dt>
           <dd>Structured without duplication, so a fact changed in one place is changed everywhere; references by ID rather than repeated text are the usual means. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
@@ -264,6 +291,9 @@
           <dt id="g-query-optimizer">Query optimizer</dt>
           <dd>The part of a database that decides how to execute a declarative query: which indexes, which join methods, in what order. The book's key insight: built once, it serves every application. See <a href="02-data-models-and-query-languages.html#h-rel">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-read-your-writes">Read-after-write consistency</dt>
+          <dd>Also read-your-writes: a user always sees the updates they made themselves, with no promise about other users'. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
+
           <dt id="g-reliability">Reliability</dt>
           <dd>The first of the book's three concerns: continuing to work
           correctly, including performing well enough under the expected
@@ -272,6 +302,12 @@
 
           <dt id="g-rpc">Remote procedure call (RPC)</dt>
           <dd>Making a network request look like a local function call, called location transparency. The book calls the abstraction fundamentally flawed: requests are lost, time out, repeat on retry, vary in latency and must encode their arguments. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-replication">Replication</dt>
+          <dd>Keeping a copy of the same data on several nodes, for availability, latency and read throughput. Done by one of three schemes: single-leader, multi-leader, leaderless. In the book's glossary. See <a href="05-leaders-and-followers.html#h-chapter">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-replication-lag">Replication lag</dt>
+          <dd>How far a follower is behind the leader: usually a fraction of a second, unbounded under load or network trouble. See <a href="05-leaders-and-followers.html#h-turn-6">Part&nbsp;5</a>.</dd>
 
           <dt id="g-rest">REST and SOAP</dt>
           <dd>Two philosophies of web service. REST is a design philosophy built on HTTP's own features, with URLs for resources. SOAP is an XML protocol with the WS-* standards and WSDL descriptions, dependent on tooling. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
@@ -313,6 +349,9 @@
           <dt id="g-soa">Service-oriented architecture, microservices</dt>
           <dd>Splitting an application into services that call each other over the network, each owned by one team and deployed independently. Microservices is the more recent, refined name. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
 
+          <dt id="g-shared-memory">Shared-memory and shared-disk</dt>
+          <dd>Two ways to scale up rather than out: many processors and memory under one operating system, or separate machines sharing an array of disks. Contrasted with shared-nothing. See <a href="05-leaders-and-followers.html#h-opener">Part&nbsp;5</a>.</dd>
+
           <dt id="g-shared-nothing">Shared-nothing</dt>
           <dd>An architecture of independent nodes, each with its own
           processors, memory and disks, coordinating only over an ordinary
@@ -323,11 +362,20 @@
           <dt id="g-sparql">SPARQL</dt>
           <dd>The query language for RDF triple-stores, pronounced "sparkle". It predates Cypher, which borrowed its pattern matching. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-split-brain">Split brain</dt>
+          <dd>Two nodes both believing they are the leader. Without conflict resolution, data is lost or corrupted. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-4">Part&nbsp;5</a>.</dd>
+
           <dt id="g-sstable">SSTable</dt>
           <dd>Sorted String Table: a segment file sorted by key, each key once. Mergeable like mergesort, searchable with a sparse index, compressible by block. See <a href="03-storage-and-retrieval.html#h-turn-3">Part&nbsp;3</a>.</dd>
 
           <dt id="g-star-schema">Star schema</dt>
           <dd>The usual warehouse layout: a fact table of events in the middle, with foreign keys to dimension tables for who, what, where, when, how and why. A snowflake schema splits dimensions further. See <a href="03-storage-and-retrieval.html#h-olap">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-replication-log-formats">Statement-based, WAL shipping, logical log</dt>
+          <dd>Three forms of the replication log: the SQL statements (fragile under nondeterminism), the storage engine's write-ahead log (exact but tied to one software version), or row-level change records (decoupled, and readable by other systems). See <a href="05-leaders-and-followers.html#h-turn-5">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-async">Synchronous and asynchronous replication</dt>
+          <dd>Whether the leader waits for a follower to confirm a write before reporting success. Synchronous guarantees an up-to-date copy but blocks writes when that follower fails; asynchronous never blocks but can lose confirmed writes at failover. One synchronous follower with the rest asynchronous is called semi-synchronous. In the book's glossary. See <a href="05-leaders-and-followers.html#h-turn-2">Part&nbsp;5</a>.</dd>
 
           <dt id="g-tail-latency">Tail latency, and its amplification</dt>
           <dd>Tail latencies are the high percentiles of response time. When
