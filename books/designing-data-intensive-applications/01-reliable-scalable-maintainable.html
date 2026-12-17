@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 1 · Reliable, scalable and maintainable — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The preface and chapter 1 of Designing Data-Intensive Applications: the three concerns a data system is judged on, made precise, and walked through Twitter's home timeline.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 1 of 17</span><span>claim</span><span>covers the preface, the Part I opener and chapter 1</span><span>~35 min</span>
+      </p>
+
+      <h1 id="h-title">Three words that mean something, once you measure them</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>The beginning. This part covers everything before the first piece
+        of machinery: the preface, the one-page opening of the book's Part I,
+        and chapter 1. The chapter has no algorithms in it. It fixes the
+        three words the rest of the book uses to judge every design:
+        reliable, scalable and maintainable. Nothing is assumed beyond the
+        <a href="index.html#h-orientation">orientation</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-preface">The preface: underneath the buzzwords</a></li>
+            <li><a href="#h-system">Chapter 1: you are a data system designer</a></li>
+            <li><a href="#h-joints">The joint map: three concerns</a></li>
+            <li><a href="#h-reliability">Reliability: faults that must not become failures</a></li>
+            <li><a href="#h-scalability">Scalability: load first, then performance</a></li>
+            <li><a href="#h-percentiles">Percentiles, and the slow request that matters</a></li>
+            <li><a href="#h-coping">Coping with load</a></li>
+            <li><a href="#h-maintainability">Maintainability: operability, simplicity, evolvability</a></li>
+            <li><a href="#h-walk">The case walked: Twitter's home timeline</a></li>
+            <li><a href="#h-contrast">The contrast: the first version of the same system</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-preface">The preface: underneath the buzzwords</h3>
+
+        <p>The preface starts with a barrage. Anyone who has worked on
+        server-side systems lately, it says, has been hit with NoSQL, Big
+        Data, web-scale, sharding, eventual consistency, ACID, the CAP
+        theorem, cloud services, MapReduce and real-time, usually with
+        exclamation marks. The book does not mock the words. It reads them
+        as a sign of real enthusiasm, produced by real changes, and lists six
+        of those changes. Internet companies such as Google, Yahoo!, Amazon,
+        Facebook, LinkedIn, Microsoft and Twitter were handling so much data
+        and traffic that they had to invent new tools. Businesses wanted to
+        test ideas cheaply, which meant short development cycles and data
+        models that could change. Free and open-source software had become
+        the default choice in many places. Processor clock speeds had stopped
+        rising while cores multiplied and networks got faster, so parallelism
+        could only grow. Rented infrastructure such as Amazon Web Services
+        let a small team run a system across machines and even regions. And
+        users had come to expect services that never go down, even for
+        maintenance.</p>
+
+        <p>Against that churn the book makes its one methodological bet:
+        behind the products there are principles that stay true whatever
+        version of a tool you run, and an engineer who has them can see where
+        each tool fits. It defines its territory by contrast. An application
+        is <b>data-intensive</b> when data is its main challenge, through its
+        quantity, its complexity or its speed of change. It is
+        <b>compute-intensive</b> when the processor is the bottleneck. The
+        tools of the first kind are not only databases, the "NoSQL" ones
+        included. They are also message queues, caches, search indexes, and
+        batch and stream processing frameworks, and most applications use
+        several at once.</p>
+
+        <p>The preface is also frank about what the book is not. It does not
+        teach any one product's installation or API. It leaves out
+        deployment, operations, security and management, which it says
+        deserve books of their own rather than superficial side notes. It
+        refuses the term "Big Data" as too overused to be useful, and uses
+        plainer distinctions: single-node against distributed, online and
+        interactive against offline and batch. It leans toward free and
+        open-source software, because reading the source of a system is a
+        good way to learn how it works and because open platforms reduce
+        lock-in, but it discusses proprietary and in-house systems where they
+        matter. And it anticipates an objection. A reader may have heard:
+        you are not Google or Amazon, so stop worrying about scale and use a
+        relational database. The book grants the point. Building for scale
+        you do not need is premature optimization and can lock you into an
+        inflexible design. But it adds that choosing the right tool still
+        matters, and that relational databases, important as they are, are
+        "not the final word" on data.</p>
+
+        <p>Two more things in the front matter set the tone. The book says
+        nearly everything in it has been said before, in papers, talks,
+        blog posts, bug trackers and mailing lists, and that its job is to
+        gather and systematize. Each chapter ends with a long reference list,
+        and the acknowledgments count more than eight hundred references in
+        all. And the opening of the book's Part I is a one-page outline. It
+        says the first four chapters cover ideas true of every data system,
+        whether it runs on one machine or a cluster. Chapter 1 sets out the
+        terms. Chapter 2 is data models, the most visible difference between
+        databases from a developer's chair. Chapter 3 is storage engines,
+        where the right choice for a workload can change performance
+        enormously. Chapter 4 is encoding and how schemas change over
+        time.</p>
+
+        <h3 id="h-system">Chapter 1: you are a data system designer</h3>
+
+        <p>The chapter begins by naming the building blocks a data-intensive
+        application is assembled from. There are <b>databases</b> to store
+        data and find it again, and <b>caches</b> to remember expensive
+        results. <b>Search indexes</b> look data up by keyword or filter.
+        <b>Stream processing</b> sends messages to other processes to be
+        handled asynchronously, and <b>batch processing</b> crunches large
+        accumulated datasets now and then. This sounds obvious, the book
+        says, only because these abstractions work so well that nobody
+        thinks about them. Few engineers would dream of writing a storage
+        engine. But there are many databases, many caching strategies and
+        many ways to build an index, because applications need different
+        things, and choosing among them is real work.</p>
+
+        <p>Then comes the move that justifies the book's title. Databases,
+        queues and caches look like different categories, and they have very
+        different access patterns and so different implementations. Yet the
+        book groups them under one term, <b>data systems</b>, for two reasons.
+        First, the categories are blurring. Redis is a datastore that is also
+        used as a message queue, and Apache Kafka is a message queue with
+        database-like durability. Second, many applications now need more
+        than any one tool can do, so they split the work among several tools
+        and stitch them together with application code. A cache such as
+        Memcached, or a search server such as Elasticsearch or Solr, kept
+        beside the main database is usually the application's job to keep in
+        step. Figure 1-1 in the book shows one arrangement. Application code
+        behind an API checks an in-memory cache before the primary database,
+        sends searches to a full-text index, and hands asynchronous work,
+        such as sending email, to a message queue. More application code
+        captures changes from the database and uses them to update the cache
+        and the index. Behind the API those parts are now one system with
+        guarantees of its own, for instance that the cache is invalidated or
+        updated on every write. Its
+        author has become, the book says, a data system designer as well as
+        an application developer.</p>
+
+        <p>That designer faces many questions: keeping data correct when
+        things break, keeping performance good when parts are degraded,
+        coping with growth, shaping the API. Many outside factors bear on the
+        answers, including the skills of the people involved, legacy
+        dependencies, deadlines, the organization's appetite for risk, and
+        regulation. The book sets those aside as dependent on the situation
+        and narrows its focus to three concerns, which it says matter in most
+        software systems.</p>
+
+        <h3 id="h-joints">The joint map: three concerns</h3>
+
+        <p>The book states its own three concerns, so these are the joints,
+        in its order and under its names. The numbering is this page's. The
+        book also gives each concern its own internal structure, and that is
+        kept below.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">Reliability</span>
+            <p>The system keeps working correctly, meaning it performs the
+            right function at the required level of performance, even when
+            hardware or software faults occur, or people make mistakes. The
+            book breaks the threats into three kinds: hardware faults,
+            software errors and human errors.</p>
+          </li>
+          <li id="j2">
+            <span class="joint-name">Scalability</span>
+            <p>As the system grows, in data volume, traffic or complexity,
+            there are reasonable ways of coping with the growth. The book
+            makes this precise in two steps: describe the load with a few
+            numbers, then describe performance under that load.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">Maintainability</span>
+            <p>Over time, many people will work on the system, both keeping
+            it running and adapting it to new uses, and all of them should be
+            able to work productively. The book's three design principles for
+            this are operability, simplicity and evolvability.</p>
+          </li>
+        </ol>
+
+        <p>The book does not say whether the three are conjunctive, meaning a
+        system must have all of them, or a list from which you choose. Its
+        own exceptions answer the question. It allows a team to give up some
+        reliability for a prototype in an unproven market, or for a service
+        with a very thin profit margin. It says an early-stage start-up
+        should usually iterate on features rather than scale for load it may
+        never see. So, on this page's reading, the three are conjunctive as
+        aims and separable as decisions. Any one of them may be traded away,
+        but only on purpose; the book's phrase is that one must be
+        "very conscious of when we are cutting corners".</p>
+
+        <p class="joint-verdict"><strong>On this page's reading, scalability
+        is the joint that carries the book.</strong> It is not the one that
+        matters most to every system, and the book says as much for
+        start-ups. But it is the one the chapter turns into numbers. Its
+        definition, which ties scalability to the load parameters of one
+        particular application, is the test the book applies to every design
+        that follows: which operations does this design make cheap, and which
+        does it make expensive? Reliability recurs as fault tolerance
+        throughout Part II and maintainability as evolvability in chapters 4
+        and 12. But the habit of asking what the load actually is, then
+        choosing where to do the work, is the one every later chapter
+        assumes.</p>
+
+        <h3 id="h-reliability">Reliability: faults that must not become failures</h3>
+
+        <p>The book starts from what users expect. An application should do
+        what they asked, tolerate their mistakes, perform well enough under
+        the expected load and data volume, and keep out unauthorized access.
+        If that is "working correctly", reliability is roughly continuing to
+        work correctly when things go wrong. Things going wrong are
+        <b>faults</b>, and systems that cope with them are
+        <b>fault-tolerant</b> or resilient. The book finds the first term
+        slightly misleading, because no system tolerates every fault. If a
+        black hole swallowed the Earth, tolerating that would need hosting in
+        space, and the book adds "good luck getting that budget item
+        approved". So one only ever tolerates certain kinds of fault.</p>
+
+        <p>The distinction it then draws is the one the rest of the book
+        depends on, taken from a 1992 Carnegie Mellon report by Heimerdinger
+        and Weinstock. A <b>fault</b> is one component deviating from its
+        specification. A <b>failure</b> is the system as a whole no longer
+        giving the user the required service. Faults cannot be brought to
+        zero, so the work is to stop faults from turning into failures, which
+        is building reliable systems from unreliable parts. That leads to a
+        counterintuitive practice. It can make sense to cause faults on
+        purpose, for instance by killing processes at random, because many
+        critical bugs live in error handling that rarely runs. Netflix's
+        Chaos Monkey does this to keep the recovery machinery exercised. The
+        book prefers tolerance to prevention, with one exception: security.
+        Once an attacker has read sensitive data, nothing can undo it.</p>
+
+        <p><b>Hardware faults</b> come first: crashed disks, bad memory,
+        power cuts, the wrong cable unplugged. Hard disks are reported to
+        have a mean time to failure of about 10 to 50 years, so a storage
+        cluster of 10,000 disks should expect about one dead disk a day.
+        The usual answer has been redundancy inside each machine: RAID for
+        disks, dual power supplies and hot-swappable processors for servers,
+        batteries and diesel generators for datacentres. That made total loss
+        of a machine rare, and as long as a backup could be restored quickly,
+        most applications did not need more. Two changes moved the field. As
+        applications used more machines, faults became proportionally more
+        frequent. And on some cloud platforms, Amazon Web Services among
+        them, virtual machines can disappear without warning, because the
+        platform values flexibility over the reliability of any single
+        machine. So systems are moving to tolerate the loss of whole machines
+        in software. That also helps operations: a system that survives a
+        missing machine can be patched one node at a time, a <b>rolling
+        upgrade</b>, with no planned downtime.</p>
+
+        <aside class="note">
+          <p class="note-label">Note</p>
+          <p>Drives have become more reliable than the book's range. Backblaze,
+          one of the book's two sources for disk lifetimes, reported an
+          annualized failure rate of 1.36% across its fleet for 2025, which
+          works out at about 136 failures a year on 10,000 disks, one every
+          two to three days rather than one a day. The argument for
+          tolerating the loss of whole machines does not depend on the
+          exact rate.</p>
+        </aside>
+
+        <p><b>Software errors</b> are a different kind of fault. Hardware
+        faults are mostly random and independent: one disk failing says
+        little about the next. A software fault is systematic. It sits in
+        every copy of the program, so it is correlated across nodes, which is
+        why it causes far more system failures. The book gives four
+        examples. One is a bug that crashes every application server on a
+        particular bad input, as when the leap second of 30 June 2012 made
+        many applications hang at once through a bug in the Linux kernel.
+        Another is a runaway process that eats a shared resource, such as
+        processor time, memory, disk or bandwidth. A third is a dependency
+        that slows down, stops answering or returns corrupted data. The last
+        is a cascade, where one small fault triggers another, then more.
+        Such bugs often lie dormant until an unusual circumstance breaks an
+        assumption the software made about its environment. There is no
+        single cure. The book lists small helps: thinking hard about
+        assumptions and interactions, testing, isolating processes, letting
+        them crash and restart, and measuring behaviour in production. A
+        system can also check its own guarantees as it runs. A message queue
+        that promises as many messages out as in can count both and raise an
+        alarm when they differ.</p>
+
+        <p><b>Human errors</b> are the third kind, and the book cites a 2003
+        study of large internet services, by Oppenheimer, Ganapathi and
+        Patterson, which found operators' configuration errors to be the
+        leading cause of outages. Hardware faults played a part in only 10 to
+        25% of them. The book lists six defences. Design interfaces that make
+        the right thing easy, though not so restrictive that people work
+        around them. Give people a full sandbox with real data where mistakes
+        cannot reach users. Test at every level, from unit tests to whole
+        systems. Make recovery fast: quick rollback of configuration, gradual
+        rollout of new code, and tools to recompute data when an old
+        computation proves wrong. Monitor in detail, which other engineering
+        fields call telemetry; once a rocket has left the ground, telemetry
+        is how anyone knows what is happening to it. And manage and train
+        people well, which the book leaves to other books.</p>
+
+        <p>Why bother, outside nuclear plants and air traffic control?
+        Because ordinary software has consequences too: lost productivity and
+        legal exposure from bugs in business software, lost revenue and
+        reputation from outages of shops. The book's example is a parent who
+        has stored every picture and video of their children in your photo
+        application. How would they feel if the database were corrupted, and
+        would they know how to restore a backup? Sometimes cutting
+        reliability to save development or operating cost is the right call,
+        the book says. It only has to be a conscious one.</p>
+
+        <h3 id="h-scalability">Scalability: load first, then performance</h3>
+
+        <p>A system that works today may not work tomorrow, and the commonest
+        reason is more load: ten thousand concurrent users becoming a hundred
+        thousand, or a million becoming ten million, or far more data. The
+        book's first point about scalability is that it is not a label. It is
+        meaningless to say a system "is scalable" or "doesn't scale". The
+        real questions are what options you have if the system grows in a
+        particular way, and how you add resources to handle the extra
+        load.</p>
+
+        <p>To ask them you must first describe the current load, with a few
+        numbers the book calls <b>load parameters</b>. Which numbers depends
+        on the system. It might be requests per second to a web server, the
+        ratio of reads to writes in a database, the number of users active
+        at once in a chat room, or the hit rate of a cache. Sometimes the
+        average is what matters, and sometimes a few extreme cases dominate.
+        The book's worked example, Twitter's home timeline, is walked through
+        all three joints <a href="#h-walk">below</a>. Its lesson for this
+        joint is that the key load parameter was not the obvious one.</p>
+
+        <p>Once load is described, performance can be asked about in two
+        ways. If load rises and resources stay the same, how does
+        performance change? And if load rises, how much must resources grow
+        to keep performance the same? For a batch system such as Hadoop the
+        usual measure is <b>throughput</b>, records per second or the time a
+        job takes on a dataset of given size. For online systems it is
+        <b>response time</b>, the time from a client sending a request to
+        receiving the answer. The book is careful with words here. Response
+        time is what the client sees. It includes the <b>service time</b>
+        spent processing plus network and queueing delays. <b>Latency</b>,
+        strictly, is only the time a request spends waiting, latent, to be
+        handled.</p>
+
+        <h3 id="h-percentiles">Percentiles, and the slow request that matters</h3>
+
+        <p>Response time is not a number but a distribution. The same request
+        repeated gives a slightly different time on every try, and in a real
+        system with varied requests the spread is wide. Some slow requests
+        are slow because they do more work. Others are slow by accident, for
+        instance a context switch to a background process, a lost packet and
+        a TCP retransmission, a garbage-collection pause, a page fault that
+        reads from disk, or, in one case the book cites, mechanical vibration
+        in the server rack.</p>
+
+        <p>So the book recommends <b>percentiles</b> over the mean. The mean
+        hides how many users actually waited that long. Sort the response
+        times, and the <b>median</b>, also called the 50th percentile or p50,
+        is the halfway point. If the median is 200 milliseconds, half of
+        requests finish faster. The median describes one request, and the
+        book points out that a user who makes several requests in a session,
+        or loads a page with several resources, has much more than an even
+        chance of hitting at least one slower than the median. To see the
+        outliers you look higher, at p95, p99 and p999. If p95 is 1.5
+        seconds, then 95 requests in 100 take less and 5 take 1.5 seconds or
+        more. These high percentiles are <b>tail latencies</b>.</p>
+
+        <p>Tails matter because of who sits in them. Amazon states the
+        response-time requirements of its internal services at the 99.9th
+        percentile, even though that affects one request in a thousand,
+        because the slowest requests often belong to the customers with the
+        most data on their accounts, which is to say those who have bought
+        the most. The book reports that Amazon observed a 100-millisecond
+        slowdown cutting sales by 1%, and that others report a one-second
+        slowdown cutting a customer-satisfaction measure by 16%. But Amazon
+        judged the 99.99th percentile too expensive to optimize. At that depth
+        response times are at the mercy of random events, and returns
+        diminish.</p>
+
+        <p>Percentiles also write contracts. A service level objective or
+        agreement (SLO, SLA) might count a service as up only if its median
+        response is under 200 milliseconds and its p99 under one second, and
+        require it to be up 99.9% of the time. By this page's arithmetic,
+        that allows under nine hours of downtime a year. Behind the tail,
+        the book says, is often queueing. A server does only a few things at
+        once, so a few slow requests hold up the fast ones behind them, which
+        is <b>head-of-line blocking</b>. The fast requests are quick on the
+        server and slow for the client, so response time must be measured at
+        the client. A load test has to keep sending requests without waiting
+        for answers. A test client that waits for each reply keeps the queues
+        artificially short and flatters the results.</p>
+
+        <p>The effect compounds when one user request fans out to many
+        backend calls. Even in parallel, the request waits for the slowest
+        call, so one slow call makes the whole request slow. That is
+        <b>tail latency amplification</b>, which the book takes from Dean and
+        Barroso's paper "The Tail at Scale". The book gives no number for
+        it. By this page's arithmetic, if each call is slow one time in a
+        hundred, a request that makes one call is slow 1% of the time, one
+        that makes 10 is slow 9.6% of the time, and one that makes 100 is
+        slow 63% of the time. A tail that looked negligible for one service
+        becomes typical for its users.</p>
+
+        <p>Last, the practical problem of computing percentiles continuously
+        for a dashboard, say over a rolling ten-minute window recomputed each
+        minute. The simple way is to keep every response time in the window
+        and sort it every minute. Cheaper approximations exist, and the book
+        names forward decay, t-digest and HdrHistogram. It also gives a
+        warning that is easy to ignore: averaging percentiles, whether over
+        time or across machines, is mathematically meaningless. The right way
+        to combine response-time data is to add the histograms and read the
+        percentile from the sum.</p>
+
+        <h3 id="h-coping">Coping with load</h3>
+
+        <p>With load and performance described, the book turns to keeping
+        performance good as load grows. Its first claim is blunt: an
+        architecture suited to one level of load will probably not cope with
+        ten times as much, so a fast-growing service should expect to rethink
+        its architecture at each order of magnitude, or more often. The
+        familiar choice between <b>scaling up</b> (vertical scaling, a bigger
+        machine) and <b>scaling out</b> (horizontal scaling, spreading load
+        over many machines, also called a <b>shared-nothing</b> architecture)
+        is less of a dichotomy than it sounds. One machine is simpler, but
+        high-end machines are expensive. A few fairly powerful machines can
+        be simpler and cheaper than a swarm of small virtual ones. Some
+        systems are <b>elastic</b> and add resources automatically when they
+        detect more load. Others are scaled by hand. Elasticity helps when
+        load is unpredictable, but manual scaling is simpler and surprises
+        operators less.</p>
+
+        <p>State is the hard part. Spreading stateless services over many
+        machines is easy, and the book says the common wisdom until recently
+        was to keep the database on one node and scale it up until cost or
+        availability forced otherwise. It expects that wisdom may change as
+        distributed tools improve, perhaps to the point where distributed data
+        systems become the default even for modest workloads. That is why
+        the rest of the book judges each distributed design on ease of use
+        and maintainability as well as scale.</p>
+
+        <p>Then comes the chapter's most quotable warning. There is no
+        generic architecture for scale, what the book calls informally
+        "magic scaling sauce". The problem might be the volume of reads,
+        of writes or of stored data, the data's complexity, the required
+        response time, the access patterns, or, usually, a mix. Its example
+        is two systems with the same throughput that look nothing alike.
+        One handles 100,000 requests a second of 1 kilobyte each, the other
+        3 requests a minute of 2 gigabytes each. Both move 100 megabytes a
+        second, a figure this page has checked. A scalable architecture is
+        built on assumptions about which operations will be common and which
+        rare, and those assumptions are the load parameters. If they are
+        wrong, the scaling work is at best wasted and at worst harmful,
+        which is why an early-stage start-up or an unproven product should
+        put iterating quickly ahead of scaling for imagined load. What makes
+        the subject teachable anyway is that even very specific scalable
+        architectures are built from general-purpose building blocks arranged
+        in familiar patterns, and those blocks and patterns are the rest of
+        the book.</p>
+
+        <h3 id="h-maintainability">Maintainability: operability, simplicity, evolvability</h3>
+
+        <p>Most of the cost of software, the book says, comes after it is
+        first written. It goes on fixing bugs, keeping it running,
+        investigating failures, porting it, adapting it, repaying technical
+        debt and adding features. People dislike maintaining legacy systems,
+        and every legacy system, the book says, is unpleasant in its own way,
+        which is why general advice is hard. But a new system can be designed so as not to become
+        one. The book names three design principles for that.</p>
+
+        <p><b>Operability</b> means making life easy for operations. The book
+        cites a 2012 post by Jay Kreps for the observation that good
+        operations can often work around bad software, but good software
+        cannot run reliably under bad operations. Its account of what an
+        operations team does follows James Hamilton's paper on running
+        internet-scale services, and runs from watching health and restoring
+        service, through diagnosis, patching and capacity planning, to
+        migrations, security under changing configuration, and keeping the
+        organization's knowledge of the system alive as people leave. A data
+        system cannot do that work, but it can make the routine parts of it
+        easy. It can show what it is doing inside, and fit the standard
+        tools for automation. It can survive any one machine being taken
+        down. It can have an operational model simple enough to state as
+        "If I do X, Y will happen". And it can be predictable: sensible
+        defaults that an administrator may override, self-healing that an
+        administrator may take over by hand.</p>
+
+        <p><b>Simplicity</b> means managing complexity. Small projects can be
+        delightful. Large ones often become what Foote and Yoder named a
+        <b>big ball of mud</b>. The symptoms are an exploding state space,
+        tight coupling, tangled dependencies, inconsistent names, performance
+        hacks, and special cases to work around problems elsewhere.
+        Complexity overruns budgets and makes every change riskier, because
+        hidden assumptions get missed. The key idea comes from Moseley and
+        Marks's essay "Out of the Tar Pit". Complexity is <b>accidental</b>
+        when it is not part of the problem the software solves, as users see
+        it, but arises only from the implementation. Removing it need not
+        remove function. The best tool for that is <b>abstraction</b>, a clean
+        surface over a great deal of hidden detail. High-level languages hide
+        machine code, registers and system calls. SQL hides on-disk and
+        in-memory data structures, concurrent clients, and the inconsistencies
+        a crash leaves behind. Good abstractions are hard to find, the book
+        admits, and in distributed systems in particular it is unclear how to
+        package the good algorithms into abstractions that keep complexity
+        manageable. The book promises to keep looking for them.</p>
+
+        <p><b>Evolvability</b> means making change easy, because requirements
+        never stay still. New facts and use cases emerge, priorities shift,
+        users ask for features, platforms are replaced, laws change, and
+        growth forces architectural change. Agile methods, test-driven
+        development and refactoring help, but mostly at the scale of a few
+        source files. The book wants the same agility at the scale of a whole
+        data system of several applications and services. It asks how you
+        would "refactor" Twitter's timeline architecture from one design to
+        the other, and gives that system-level agility its own name,
+        evolvability.</p>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">Twitter's home timeline, joint by joint</h3>
+          <p>This is the book's own case, from figures Raffi Krikorian
+          presented at QCon San Francisco in November 2012. The
+          book uses it for scalability and, in one question, for
+          evolvability. Running it through all three joints, and the
+          arithmetic marked as the page's, are this page's.</p>
+          <ol>
+            <li><strong>The load, as the book gives it.</strong> Two
+            operations matter. Posting a tweet runs at
+            <span class="val">4.6k requests/s</span> on average and over
+            <span class="val">12k/s</span> at peak. Reading the home
+            timeline, the tweets of everyone a user follows, runs at
+            <span class="val">300k requests/s</span>. Twelve thousand writes
+            a second would be easy. The difficulty is <b>fan-out</b>, a term
+            borrowed from electronics for how many inputs one output must
+            drive. Each user follows many people and is followed by many.</li>
+            <li><strong>Approach 1: work at read time.</strong> Posting
+            inserts the tweet into one global collection. Reading a timeline
+            looks up everyone the user follows, fetches their tweets and
+            merges them by time: in relational terms, a join of tweets,
+            users and follows. Every follow is one follower for one person
+            and one followee for another, so the average number followed
+            equals the average number of followers, 75. By this page's
+            arithmetic that is about
+            <span class="val">300k × 75 = 22.5 million</span> per-followee
+            lookups a second.</li>
+            <li><strong>Joint 1, reliability: approach 1 fails.</strong>
+            Twitter's first version used approach 1, and the book says its
+            systems "struggled to keep up" with timeline reads. By the book's
+            own definition, performing well enough under the expected load is
+            part of working correctly. A timeline that cannot be served in
+            time is a reliability failure caused by load. That is the book's
+            link between the joints: in a scalable system, it says, you add
+            capacity to stay reliable under high load.</li>
+            <li><strong>Approach 2: work at write time.</strong> Keep a cache
+            of each user's home timeline, like a mailbox. When someone posts,
+            look up their followers and insert the tweet into each of their
+            timeline caches. A read is now cheap, because its result was
+            computed in advance. This wins because tweets are posted about
+            <span class="val">65 times</span> less often than timelines are
+            read: the book's "almost two orders of magnitude".</li>
+            <li><strong>Joint 2, scalability: the real load parameter.</strong>
+            Approach 2 turns <span class="val">4.6k tweets/s × 75 followers
+            = 345k cache writes/s</span>, the book's figure. At the 12k
+            peak it would be <span class="val">900k</span> by this page's
+            arithmetic. But the average hides the spread. Some users have
+            more than <span class="val">30 million</span> followers, so one
+            tweet can mean over 30 million writes, against Twitter's target
+            of delivery within five seconds. By this page's arithmetic, that
+            one tweet needs <span class="val">6 million writes/s</span> for
+            five seconds, about 17 times the whole average fan-out rate. So
+            the load parameter that decides scalability is not tweets per
+            second. It is the distribution of followers per user, which the
+            book says might be weighted by how often each user tweets.</li>
+            <li><strong>The hybrid.</strong> With approach 2 working,
+            Twitter was moving to a mix, the book reports. Most users' tweets
+            are still fanned out when posted. A small number with huge
+            followings, celebrities, are exempt. Their tweets are fetched
+            separately and merged in at read time, as in approach 1. The
+            book says this gives consistently good performance.</li>
+            <li><strong>Joint 3, maintainability: changing the design.</strong>
+            The book asks, under evolvability, how one would refactor the
+            architecture from approach 1 to approach 2. The case shows why
+            the question matters. The system had to change shape twice as its
+            load grew: from reading to writing, then to a mix chosen per
+            user. The book promises to return to the example in chapter 12.</li>
+          </ol>
+          <p>The outcome follows from the joints. The design that survived is
+          the one fitted to the load parameter that dominates, which is the
+          skew in followers, not the volume of tweets. Its cost is extra work
+          at write time and the complexity of two code paths.</p>
+        </div>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">Twitter's first version: every joint but scalability</h3>
+          <p>The book sets up no separate control case. This contrast is the
+          page's, built from the book's own material: the system as it first
+          was. Approach 1 was a natural design. It is a plain join,
+          normalized, easy to understand and easy to change, so on this
+          page's reading joint 3 was present. It did what users asked, so
+          joint 1 was present at the load it was built for. What it lacked
+          was any fitting to the load that came. Every read paid for the
+          fan-out, at the rate of 300,000 reads a second.</p>
+          <p>The claim predicts that a design without joint 2 works until its
+          load parameters change and then fails, not gradually but at an
+          order of magnitude. The record agrees: the book says the system
+          struggled with timeline queries and the company changed approach.
+          The contrast also shows why the preface's imagined objection,
+          "You're not Google or Amazon", is half right. Starting with approach 1 was not a
+          mistake. Twitter did not yet know its load parameters, and the
+          book advises a start-up to iterate on features, not scale. What
+          made the change survivable was joint 3, a system plain enough to
+          rebuild. So removing scalability early is safe only while
+          maintainability is kept. That is the most practical thing the
+          chapter says about how the three joints relate.</p>
+        </div>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <p>A chapter of definitions is supported less by evidence than by
+        the use it can be put to. Each joint still makes empirical claims
+        along the way, and the book cites them, as the table shows.</p>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>Fault and failure defined after a 1992 CMU report. Disk lifetimes from a 2010 OSDI study of globally distributed storage and Backblaze's 2014 data. The 2012 leap second. One 2003 study of large internet services for human error.</td><td class="evidence">definition; field data; incident; single study</td><td>The definitions are sound. The disk figures were measured in large fleets. The human-error ranking rests on one study more than a decade old by 2017.</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>Twitter's 2012 conference figures. Amazon's Dynamo paper on the 99.9th percentile. A 2006 slide deck for the 100 ms figure and two blog posts for the 16%. Dean and Barroso on tail amplification.</td><td class="evidence">case; practitioner reports</td><td>Strong on method. The business figures (1%, 16%) are anecdotes from practitioner talks and posts, not studies.</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>Hamilton's LISA paper on operations. Foote and Yoder, Brooks, Moseley and Marks, Hickey on complexity. A 2008 paper for the word evolvability.</td><td class="evidence">practitioner essays; argument</td><td>Received wisdom of the field. Persuasive and widely shared, not measured.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><b>How the cases were selected.</b> There is one worked case, and
+        it is a success story told by the company itself at a conference.
+        It shows the method of describing load, not that the method reliably
+        picks the right design. A failure that load parameters did not
+        predict would not appear in such a talk. <b>What the claim buys and
+        pays.</b> The three concerns buy a vocabulary precise enough to
+        argue with. Whether a system is scalable becomes a question about
+        which load parameter dominates, and what happens to p99 when it
+        doubles. They pay in reach:
+        the chapter can say how to describe a system but not which design to
+        pick. The book admits as much: there is no easy fix, only patterns,
+        and the rest of the book is those patterns.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Conversational, second person, and dry. The book addresses "you",
+        the engineer choosing tools, and jokes with a straight face: the
+        black-hole budget line, the magic scaling sauce, and a line on legacy
+        systems that echoes the opening of <i>Anna Karenina</i>. Its arguments move by worked number rather
+        than by assertion. Twitter's fan-out and the 10,000 disks are there
+        to make an abstraction concrete. It names its sources constantly,
+        down to a single tweet about a rattling server rack, which makes the
+        text read as a guided tour of other people's findings. The epigraph
+        is Alan Kay on the internet as so well made that people mistake it
+        for a natural resource.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>It establishes a vocabulary: fault against failure, load
+        parameters, response time against latency, percentiles over means,
+        accidental complexity. It also establishes a way of asking questions,
+        and these are the chapter's lasting contribution. It asserts more
+        than it shows about what matters most: the leading role of human
+        error, the business value of the tail, the coming of distributed
+        databases as a default. Each is reasonable and each rests on thin
+        support. Its one case shows the method in use, not that it works.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>The leap second has since been scheduled out of existence. In
+        2022 the General Conference on Weights and Measures decided to
+        increase the permitted gap between astronomical time and UTC in or
+        before 2035, the step widely reported as ending leap seconds. The
+        class of bug the book describes, an assumption about time that holds
+        until it does not, is the subject of its chapter 8, and needs no
+        leap second to occur.</p>
+        <p>The book's prediction that distributed data systems may become
+        the default even for small workloads was a forecast in 2017, not a
+        finding, and is assessed in the afterword rather than here.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>Three joints that every later part reuses. <a href="#j1">Reliability</a>,
+        with fault distinct from failure. <a href="#j2">Scalability</a>, which
+        means asking which load parameter dominates and where to do the work.
+        <a href="#j3">Maintainability</a>, made of operability, simplicity and
+        evolvability. Keep also the vocabulary: p50, p99, tail latency and
+        its amplification under fan-out, scaling up against scaling out, and
+        the rolling upgrade, which chapter 4 depends on. Keep Twitter's
+        choice between doing work at write time and at read time. It returns
+        as the trade-off between indexes and scans in chapter 3, and in
+        chapter 12 as the book's whole argument about derived data. Next,
+        chapter 2 asks what shape the data itself should take.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="index.html"><span class="dir">Previous</span><span class="lbl">Book index</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>

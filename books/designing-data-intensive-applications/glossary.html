@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glossary — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The vocabulary of Designing Data-Intensive Applications, as the book uses it: faults and failures, load parameters and percentiles, and the machinery of storage, replication, partitioning, transactions, consensus and dataflow.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part">
+      <p class="eyebrow">
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~6 min</span>
+      </p>
+
+      <h1 id="h-title">Glossary</h1>
+
+      <section id="using">
+        <h2 id="h-using">How to use this</h2>
+        <p>The book's vocabulary is mostly the field's, and the book takes
+        care to pin each word down, often against a looser everyday use. It
+        also has a short glossary of its own, about sixty terms. This page
+        retells those entries in its own words and marks them "In the book's
+        glossary". Around them it adds the other terms the book defines in
+        passing. Each entry says what the book means by the word and where
+        in this readthrough it first does work. The page is written
+        alongside the parts, so it covers only the parts that exist.</p>
+      </section>
+
+      <section id="vocabulary">
+        <h2 id="h-vocabulary">The vocabulary</h2>
+        <dl>
+          <dt id="g-abstraction">Abstraction</dt>
+          <dd>A clean interface over a great deal of hidden detail, as SQL
+          hides on-disk structures, concurrent clients and the mess a crash
+          leaves. The book's chief tool against accidental complexity. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-accidental-complexity">Accidental complexity</dt>
+          <dd>Complexity that is not part of the problem the software solves,
+          as its users see it, but comes only from how it was built. The term
+          is Moseley and Marks's. Removing it need not remove any function.
+          See <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-data-intensive">Data-intensive</dt>
+          <dd>Said of an application whose main challenge is its data: the
+          quantity, the complexity or the speed of change. The opposite is
+          compute-intensive, where processor cycles are the bottleneck. See
+          <a href="01-reliable-scalable-maintainable.html#h-preface">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-data-system">Data system</dt>
+          <dd>The book's umbrella term for databases, queues, caches, search
+          indexes and processing frameworks, whose categories are blurring.
+          It also covers the composite system an application builds by
+          stitching several of them together behind its own API. See
+          <a href="01-reliable-scalable-maintainable.html#h-system">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-elastic">Elastic</dt>
+          <dd>Able to add computing resources automatically when load rises,
+          as against being scaled by hand. Useful when load is unpredictable;
+          manual scaling is simpler. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-evolvability">Evolvability</dt>
+          <dd>How easily a whole data system can be changed as requirements
+          change. It is agility at the level of several services rather than
+          a few source files, and the third of the book's principles of
+          maintainability. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fan-out">Fan-out</dt>
+          <dd>Borrowed from electronics, where it counts the gate inputs one
+          output drives. Here it is the number of requests to other services,
+          or writes to other places, needed to serve one incoming request.
+          Twitter's fan-out from a posted tweet to followers' timelines is the
+          book's first example. See
+          <a href="01-reliable-scalable-maintainable.html#h-walk">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fault">Fault and failure</dt>
+          <dd>A fault is one component deviating from its specification. A
+          failure is the system as a whole no longer providing its service.
+          Faults cannot be eliminated, so reliability means keeping faults
+          from becoming failures. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-fault-tolerant">Fault-tolerant</dt>
+          <dd>Able to recover automatically when something goes wrong, such
+          as a machine crashing. Also called resilient. Only certain kinds of
+          fault can be tolerated, never all. In the book's glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-hol-blocking">Head-of-line blocking</dt>
+          <dd>Fast requests made slow by waiting in a queue behind slow
+          ones. It is why response time must be measured at the client, and
+          why it accounts for much of the tail. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-latency">Latency and response time</dt>
+          <dd>Response time is what the client sees: service time plus
+          network and queueing delays. Latency, strictly, is only the time a
+          request spends waiting to be handled. The two are often used
+          interchangeably, and the book keeps them apart. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-load-parameters">Load parameters</dt>
+          <dd>The few numbers that describe a system's current load, such as
+          requests per second, the ratio of reads to writes, active users or
+          cache hit rate. Which ones matter depends on the architecture.
+          Scalability can only be discussed once they are fixed. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-maintainability">Maintainability</dt>
+          <dd>The third of the book's three concerns: everyone who works on
+          the system over time can do so productively. Made of operability,
+          simplicity and evolvability. See
+          <a href="01-reliable-scalable-maintainable.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-operability">Operability</dt>
+          <dd>How easy a system makes routine operations: visibility into its
+          workings, support for automation, no dependence on any one machine,
+          and predictable behaviour. See
+          <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-percentile">Percentile</dt>
+          <dd>A threshold below which a given share of values falls. The 95th
+          percentile response time (p95) is the time that 95% of requests
+          beat. The median is p50. High percentiles such as p99 and p999 are
+          the tail. In the book's glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-reliability">Reliability</dt>
+          <dd>The first of the book's three concerns: continuing to work
+          correctly, including performing well enough under the expected
+          load, when hardware, software or people go wrong. See
+          <a href="01-reliable-scalable-maintainable.html#j1">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-rolling-upgrade">Rolling upgrade</dt>
+          <dd>Deploying a new version a few nodes at a time, so a system that
+          tolerates the loss of a machine never has to stop as a whole. See
+          <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-scalability">Scalability</dt>
+          <dd>The second of the book's three concerns: having reasonable ways
+          to cope as data, traffic or complexity grow. The book insists it is
+          not a label a system has or lacks. It is a question asked relative
+          to particular load parameters. See
+          <a href="01-reliable-scalable-maintainable.html#j2">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-scaling-up-out">Scaling up and scaling out</dt>
+          <dd>Scaling up, or vertical scaling, means moving to a more powerful
+          machine. Scaling out, or horizontal scaling, means spreading load
+          over many machines. The book calls the dichotomy overdrawn: good
+          architectures usually mix the two. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-shared-nothing">Shared-nothing</dt>
+          <dd>An architecture of independent nodes, each with its own
+          processors, memory and disks, coordinating only over an ordinary
+          network. Chapter 1 equates it with scaling out. In the book's
+          glossary. See
+          <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-sla">Service level objective and agreement (SLO, SLA)</dt>
+          <dd>Statements of expected performance and availability, often in
+          percentiles. The book's example: median under 200 ms, p99 under one
+          second, up 99.9% of the time. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-tail-latency">Tail latency, and its amplification</dt>
+          <dd>Tail latencies are the high percentiles of response time. When
+          one request fans out to many backend calls and waits for the
+          slowest, a rare slow call becomes a common slow request. That is
+          tail latency amplification. See
+          <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-throughput">Throughput</dt>
+          <dd>Work done per unit time, such as records per second. It is the
+          usual measure for batch systems, where online systems are measured
+          by response time. See
+          <a href="01-reliable-scalable-maintainable.html#h-scalability">Part&nbsp;1</a>.</dd>
+        </dl>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
