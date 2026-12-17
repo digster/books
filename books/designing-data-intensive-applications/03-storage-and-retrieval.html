@@ -517,8 +517,11 @@ print(len(db.log), db.index)   # 124 {'123456': 0, '42': 64}</code></pre>
         but is useless for a first name alone. <b>Multi-dimensional
         indexes</b> answer range queries on several columns at once.
         Geospatial search is the usual case: the restaurants inside the map
-        rectangle a user is looking at, bounded by latitude and longitude. A
-        space-filling curve can turn two dimensions into one key for an
+        rectangle a user is looking at, bounded by latitude and longitude. An
+        ordinary B-tree or LSM-tree index cannot answer that efficiently: on
+        one column it returns every restaurant in the latitude band at any
+        longitude, or every one in the longitude band from pole to pole, never
+        both at once. A space-filling curve can turn two dimensions into one key for an
         ordinary B-tree, but specialized <b>R-trees</b> are more common; PostGIS
         builds them on PostgreSQL's Generalized Search Tree. The idea goes
         beyond maps. An index on (red, green, blue) can find products in a
