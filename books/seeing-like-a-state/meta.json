@@ -9,17 +9,17 @@
     "Development",
     "History"
   ],
-  "parts": 1,
+  "parts": 2,
   "parts_planned": 11,
   "kinds": {
-    "claim": 0,
+    "claim": 1,
     "mechanism": 1,
     "terrain": 0
   },
-  "words": 7265,
-  "reading_minutes": 42,
+  "words": 11112,
+  "reading_minutes": 63,
   "chapters_covered": {
-    "full": 1,
+    "full": 2,
     "condensed": 0,
     "folded": 0,
     "read_it": 0
@@ -30,5 +30,5 @@
   "related": [],
   "status": "draft",
   "published": "2026-12-16",
-  "updated": "2026-12-16"
+  "updated": "2026-12-17"
 }
