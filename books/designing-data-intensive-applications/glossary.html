@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~48 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~49 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -166,6 +166,9 @@
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-data-integration">Data integration</dt>
+          <dd>Combining several specialized data systems into one application so that data ends up in the right form in all the right places, which the book argues is best done by deriving data from an ordered log. See <a href="15-unbundling-the-database.html#h-integration">Part&nbsp;15</a>.</dd>
+
           <dt id="g-data-lake">Data lake</dt>
           <dd>Collecting an organization's data in raw form, interpreting it later (schema-on-read), as Hadoop made possible; also called an enterprise data hub. Its slogan was the sushi principle: raw data is better. See <a href="13-batch-processing.html#h-mpp">Part&nbsp;13</a>.</dd>
 
@@ -279,6 +282,9 @@
           fault can be tolerated, never all. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-federated">Federated database, polystore</dt>
+          <dd>One query interface over several storage engines, such as PostgreSQL's foreign data wrappers: unifying reads. See <a href="15-unbundling-the-database.html#h-unbundling">Part&nbsp;15</a>.</dd>
+
           <dt id="g-fencing-token">Fencing token</dt>
           <dd>A number that rises with each grant of a lock or lease, sent with every write so the resource can reject writes from a holder whose grant has been superseded. ZooKeeper's zxid or cversion can serve. See <a href="10-the-trouble-with-distributed-systems.html#h-walk">Part&nbsp;10</a>.</dd>
 
@@ -347,6 +353,9 @@
 
           <dt id="g-key-range-partitioning">Key range partitioning</dt>
           <dd>Assigning each partition a continuous range of keys, like encyclopedia volumes. Range scans are easy; sequential keys such as timestamps make hot spots. See <a href="07-partitioning-and-sharding.html#h-turn-1">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-lambda">Lambda architecture</dt>
+          <dd>Running a stream processor for fast approximate views and a batch processor for later corrected ones over the same immutable events. The book credits the idea and criticizes the duplicated logic, the merging and the incremental batches; unified engines replace it. See <a href="15-unbundling-the-database.html#h-batch-stream">Part&nbsp;15</a>.</dd>
 
           <dt id="g-lamport-timestamp">Lamport timestamp</dt>
           <dd>A (counter, node ID) pair; every node and client carries the largest counter seen and a node jumps its counter to any larger value it receives, giving a total order consistent with causality. More compact than version vectors, but cannot tell concurrent from ordered operations. From Lamport's 1978 paper. See <a href="11-linearizability-and-ordering.html#h-turn-5">Part&nbsp;11</a>.</dd>
@@ -463,6 +472,9 @@
 
           <dt id="g-ntp">NTP, clock drift and slewing</dt>
           <dd>The Network Time Protocol sets a computer's clock from a group of servers. Quartz drifts (Google assumes 200 ppm, 17 seconds a day), and NTP's accuracy is limited by network delay. Slewing corrects a clock by running it up to 0.05% fast or slow instead of jumping it. See <a href="10-the-trouble-with-distributed-systems.html#h-clocks">Part&nbsp;10</a>.</dd>
+
+          <dt id="g-offline-first">Offline-first</dt>
+          <dd>Applications that work against a local database on the device and sync with servers in the background, treating on-device state as a cache of server state. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
 
           <dt id="g-offset">Offset, consumer offset</dt>
           <dd>A message's sequence number within a log partition; a consumer's offset marks how far it has read, everything below processed. Like a replication log sequence number. See <a href="14-stream-processing.html#h-turn-3">Part&nbsp;14</a>.</dd>
@@ -741,6 +753,9 @@
           <dt id="g-2pl">Two-phase locking (2PL)</dt>
           <dd>Serializability by locks held to the end: reads take a lock in shared mode, writes in exclusive mode, and nothing is released until commit or abort. Writers block readers as well as writers. The serializable level of MySQL's InnoDB and SQL Server. Not two-phase commit. In the book's glossary (with <em>lock</em>). See <a href="09-serializability.html#h-turn-3">Part&nbsp;9</a>.</dd>
 
+          <dt id="g-unbundling">Unbundling the database</dt>
+          <dd>Taking a database's internal features, indexes, materialized views, replication, and providing them as separate systems kept in step by change logs and stream processors: unifying writes. Also called the database inside-out. See <a href="15-unbundling-the-database.html#h-unbundling">Part&nbsp;15</a>.</dd>
+
           <dt id="g-unix-philosophy">Unix philosophy</dt>
           <dd>Programs that do one thing well and compose through a uniform interface (files, pipes, text records), with logic separate from wiring and inputs treated as immutable. The book carries it into MapReduce. See <a href="13-batch-processing.html#h-turn-1">Part&nbsp;13</a>.</dd>
 
@@ -758,6 +773,9 @@
 
           <dt id="g-write-amplification">Write amplification</dt>
           <dd>One write to the database becoming several writes to disk over the data's life, through logs, page rewrites or compaction. It costs throughput and SSD wear. See <a href="03-storage-and-retrieval.html#h-compare">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-write-read-path">Write path and read path</dt>
+          <dd>The work done eagerly when data arrives (deriving indexes, caches, views) against the work done lazily when someone asks. Caches, indexes and materialized views move the boundary between them. See <a href="15-unbundling-the-database.html#h-observing">Part&nbsp;15</a>.</dd>
 
           <dt id="g-write-skew">Write skew</dt>
           <dd>Two transactions read the same objects, each decides on what it read, and each updates different objects, so the premise of each decision no longer holds, as with two doctors both going off call. Only serializable isolation prevents it in general. See <a href="08-acid-and-weak-isolation.html#h-skew">Part&nbsp;8</a>.</dd>

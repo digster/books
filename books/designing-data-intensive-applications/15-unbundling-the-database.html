@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Part 15 · Unbundling the database — Designing Data-Intensive Applications</title>
+  <meta name="description" content="The first section of chapter 12 of Designing Data-Intensive Applications: the author's case for integrating data systems through logs and derived data instead of distributed transactions, unbundling the database, and building applications, clients and even reads around dataflow.">
+  <link rel="stylesheet" href="../../assets/style.css">
+  <script src="../../assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <a href="../../index.html">The Understudy</a> /
+    <a href="index.html">Designing Data-Intensive Applications</a>
+    <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" hidden>Dark<span class="theme-switch"></span></button>
+  </header>
+
+  <main id="main">
+    <article class="part" data-kind="claim">
+      <p class="eyebrow">
+        <span>Part 15 of 17</span><span>claim</span><span>covers chapter 12 to p. 515</span><span>~29 min</span>
+      </p>
+
+      <h1 id="h-title">Unbundling the database: one log, many derived views</h1>
+
+      <section id="where">
+        <h2 id="h-where">Where we are</h2>
+        <p>Parts 1 to 14 described how things are. Chapter 12 turns to how
+        the author thinks they should be, in the first person, and this part
+        covers its first half: integrating many data systems by deriving data
+        from logs. It assumes change data capture, event sourcing and stream
+        joins from <a href="14-stream-processing.html">Part 14</a>, batch
+        processing from <a href="13-batch-processing.html">Part 13</a>, and the
+        verdict on distributed transactions in
+        <a href="12-distributed-transactions-and-consensus.html">Part 12</a>.</p>
+      </section>
+
+      <section id="read">
+        <h2 id="h-read">The readthrough</h2>
+
+        <nav class="toc" aria-labelledby="h-toc">
+          <h2 id="h-toc">On this page</h2>
+          <ol>
+            <li><a href="#h-opinion">A chapter of opinion</a></li>
+            <li><a href="#h-joints">The joint map: why derive instead of transact</a></li>
+            <li><a href="#h-integration">Data integration, joint by joint</a></li>
+            <li><a href="#h-batch-stream">Batch and stream, together</a></li>
+            <li><a href="#h-unbundling">Unbundling the database</a></li>
+            <li><a href="#h-dataflow">Designing applications around dataflow</a></li>
+            <li><a href="#h-observing">Observing derived state: write path and read path</a></li>
+            <li><a href="#h-walk">The case walked: a search index</a></li>
+            <li><a href="#h-contrast">The contrast: when one product will do</a></li>
+            <li><a href="#h-support">The support ledger</a></li>
+          </ol>
+        </nav>
+
+        <h3 id="h-opinion">A chapter of opinion</h3>
+
+        <p>The epigraph is from Thomas Aquinas's <i>Summa Theologica</i>,
+        usually rendered as: a captain whose highest aim was to preserve his
+        ship would never leave port. The ship exists for the voyage. The book
+        has so far described things as they are; this last chapter proposes how
+        they should be, and the author switches to the first person for his
+        opinions, inviting disagreement. The aim, he says, is applications better than today's, robust, correct and evolvable, and "ultimately beneficial to humanity". This page keeps the first-person views attributed to the book;
+        where it says the book argues something, it means the author's stated
+        opinion.</p>
+
+        <h3 id="h-joints">The joint map: why derive instead of transact</h3>
+
+        <p>The book does not set out its case for log-based integration as a
+        list of conditions. The four joints below are this page's
+        decomposition of that case, taken in the order the chapter argues
+        them, and the numbering is the page's.</p>
+
+        <ol class="joints">
+          <li id="j1">
+            <span class="joint-name">No single tool fits</span>
+            <p>Data in a nontrivial application is used in several ways, each
+            best served by a different system, so several systems must hold
+            copies of it.</p>
+          </li>
+          <li id="j2">
+            <span class="joint-name">One total order, decided in one place</span>
+            <p>If every write passes through one system that fixes its order,
+            such as a system of record with change data capture, or an event
+            log, every other representation can be derived by applying the
+            writes in that order.</p>
+          </li>
+          <li id="j3">
+            <span class="joint-name">Asynchronous derivation contains faults</span>
+            <p>Deriving data asynchronously, by deterministic and idempotent
+            consumers of a durable log, isolates a failing component, where
+            distributed transactions spread its failure; and no good
+            heterogeneous transaction protocol exists or is coming soon.</p>
+          </li>
+          <li id="j4">
+            <span class="joint-name">Derivation is application code</span>
+            <p>The functions that turn one dataset into another are often
+            application-specific, and run better outside the database, composed
+            like Unix tools, than inside it.</p>
+          </li>
+        </ol>
+
+        <p>On this page's reading the joints are <b>conjunctive</b>: the
+        conclusion, unbundle the database and integrate through logs, needs all
+        four. Without the first there is nothing to integrate; without the
+        second derived systems drift apart; without the third distributed
+        transactions would serve; without the fourth the database's built-in
+        features would. The load-bearing joint, again the page's judgment, is
+        <b>the first</b>, and it is the one the book itself names as the
+        condition: if one product does everything you need, it says, use it.
+        The contrast case runs that removal.</p>
+
+        <h3 id="h-integration">Data integration, joint by joint</h3>
+
+        <p><b>Joint 1.</b> Every problem in the book has had several solutions
+        with different trade-offs, log-structured storage against B-trees
+        against columns, single-leader against multi-leader against leaderless.
+        A piece of software has to choose one approach and make it robust;
+        trying to do everything in one product almost guarantees doing it
+        badly, so even a "general-purpose" database is built for particular
+        patterns. Vendors, understandably, do not say where theirs is weak.
+        Even someone who knows which tool fits which circumstance faces a
+        second problem: complex applications use the same data in several
+        ways, so they must combine tools. An OLTP database often needs a
+        full-text index; PostgreSQL's built-in full-text search may suffice
+        for simple cases, but sophisticated search needs specialist tools, and
+        search indexes make poor systems of record. Beyond those come
+        warehouses, batch and stream systems, caches, denormalized objects,
+        machine learning, ranking and recommendation, and notifications. The
+        book is sceptical of engineers who say "99% of people only need X",
+        which it reads as describing the speaker's experience rather than the
+        technology, since what is obscure to one team is central to another.
+        The need for integration shows only when you look at dataflows across
+        a whole organization.</p>
+
+        <p><b>Joint 2.</b> With several copies, be explicit about what flows where: which system receives each write first, and which views are computed from which?
+        Write first to a system of record, capture its changes, and apply them
+        to the index in the same order. If CDC is the only way the index is
+        updated, it is wholly derived from the database and consistent with it,
+        bugs aside. Letting the application write both reintroduces Part 14's
+        Figure 11-4 race, with neither system in charge of order. Funnelling
+        all input through one system that decides an order is state machine
+        replication again, and whether that system is a database with CDC or an
+        event-sourced log matters less than the principle of a single total
+        order. Derived systems updated from such a log can usually be made
+        deterministic and idempotent, which makes faults easy to recover
+        from.</p>
+
+        <p>The book is frank about where joint 2 strains. A totally ordered log
+        is easy for small systems, as every single-leader database shows. At
+        scale it breaks four ways. Throughput beyond one machine forces
+        partitioning, and order across partitions is ambiguous.
+        Geographically distributed data centres usually each have a leader,
+        since synchronous coordination across them is slow, so events from
+        different data centres have no defined order. Microservices that each
+        keep their own durable state give events from different services no
+        order. And clients that update local state immediately, even offline,
+        see events in a different order from the server. Deciding a total order
+        is total order broadcast, equivalent to consensus, and consensus
+        algorithms are designed for event streams one node can handle; scaling
+        them beyond that, and across regions, is an open research problem.</p>
+
+        <p>Without total order, causality is what matters, and it hides. Most
+        cases are easy: concurrent events can go in any order, and updates to
+        one object can be ordered by routing them to one partition. The book's hard case: two users who had been a couple have just split up.
+        One removes the other as a friend, then sends their remaining friends a
+        message complaining about the ex, intending the ex not to see it. If
+        friendships and messages are stored in different places, the ordering
+        between the unfriend and the message can be lost, and a notification
+        service handling the message first notifies the ex. Notifications are
+        in effect a join of messages with friend lists, which brings back Part
+        14's time-dependent joins, and the book admits there is no simple
+        answer. It offers starting points: logical timestamps, which order
+        without coordination but make recipients handle out-of-order delivery
+        and carry metadata; logging an event recording what the user saw before
+        deciding, with an ID that later events cite; and conflict resolution,
+        which helps with state but not with external side effects such as a
+        sent notification. Perhaps, it hopes, patterns will emerge that capture
+        causality efficiently without funnelling everything through total
+        order broadcast.</p>
+
+        <p><b>Joint 3.</b> How does derived data compare with distributed
+        transactions, the classic way of keeping systems consistent? At an
+        abstract level they do the same thing by different means: transactions
+        order writes with locks and apply them once with atomic commit; logs
+        order writes by position and apply them once by deterministic retry and
+        idempotence. The big difference is that transactions usually give
+        linearizability, and with it read-your-writes, while derived systems
+        are typically asynchronous and give no such timing guarantees.
+        Transactions have worked where people will pay for them, but the book
+        judges XA poor in fault tolerance and performance, thinks a better
+        protocol possible but unlikely to be adopted soon, and so considers
+        log-based derived data the most promising way to integrate systems. It
+        refuses, though, to tell everyone that eventual consistency is
+        inevitable and they must "suck it up", without good guidance, and
+        promises a middle ground in the next section, Part 16 here. The fault
+        argument is that asynchrony contains failure, whereas distributed
+        transactions abort when any participant fails and so amplify it; the
+        same is true of secondary indexes that cross partitions, which are most
+        reliably maintained asynchronously.</p>
+
+        <h3 id="h-batch-stream">Batch and stream, together</h3>
+
+        <p>Data integration, the book says, means making sure data ends up "in the right form in all the right places": consuming, transforming, joining,
+        filtering, aggregating, training and evaluating models, writing outputs. Batch and stream processors do this work, differing mainly in
+        bounded against unbounded input, and the distinction is blurring:
+        Spark runs streams as microbatches on a batch engine, Flink runs batches
+        on a stream engine, though emulation has costs, microbatching handling
+        hopping and sliding windows poorly. Both have a functional flavour,
+        deterministic pure functions over immutable inputs with append-only
+        outputs, stream processing adding managed, fault-tolerant state; and
+        thinking of every derived dataset, index, model or cache, as a pipeline
+        of such functions simplifies reasoning about an organization's
+        dataflow.</p>
+
+        <p>Stream processing reflects input changes in derived views quickly;
+        batch processing reprocesses history to derive new views. Reprocessing
+        is what makes evolution possible beyond simple schema changes such as an
+        optional field: a dataset can be restructured into a different model
+        entirely. The book's sidebar on railways shows the method. In
+        nineteenth-century England, competing track gauges kept trains of one
+        from running on another; after a standard was chosen in 1846, lines were
+        converted gradually by adding a third rail, so trains of both gauges
+        could use them, and the old rail was removed once every train had
+        changed. It was costly, which is why nonstandard gauges survive, the
+        San Francisco Bay Area's BART among them. Derived views allow the same:
+        keep old and new schemas as two views of the same data, move a few users
+        to the new one, then more, then drop the old, with every step reversible,
+        which lets you move faster.</p>
+
+        <p>How to combine batch reprocessing with fresh stream results? The
+        <b>lambda architecture</b>, from Nathan Marz, records incoming data as
+        immutable events and derives views by running two systems in parallel:
+        a stream processor such as Storm producing quick, approximate updates,
+        and a batch processor such as Hadoop MapReduce later producing corrected
+        ones, on the theory that batch is simpler and stream processors less
+        reliable. The book credits it with popularizing views derived from
+        immutable events and reprocessing, and lists its problems. The same logic
+        must be maintained in two frameworks; libraries such as Summingbird
+        abstract the code but not the operational burden of two systems. The two
+        outputs must be merged for queries, easy for a tumbling-window
+        aggregate, hard for joins, sessionization or anything not a time series.
+        And full reprocessing is expensive, so the batch layer is often made
+        incremental, which brings back stragglers and windows crossing batch
+        boundaries and makes the simple layer as complicated as the streaming
+        one. More recent work gets the benefits in one system, which needs
+        three things: replaying history through the same engine as live events,
+        from log brokers or HDFS; exactly-once semantics in the stream
+        processor; and windowing by event time, as Apache Beam expresses for
+        Flink or Google Cloud Dataflow to run.</p>
+
+        <h3 id="h-unbundling">Unbundling the database</h3>
+
+        <p>Databases, Hadoop and operating systems all store data and let you
+        process and query it; they differ in philosophy. Unix offered
+        programmers a thin, low-level abstraction of hardware, pipes and files
+        of bytes; relational databases offered a high-level one, SQL and
+        transactions, hiding disk structures, concurrency and recovery. Each is
+        "simpler" in its own sense, and the tension, dating from the early
+        1970s when both appeared, is unresolved; the book reads the NoSQL
+        movement as applying Unix-style low-level abstractions to distributed
+        OLTP. (Practical differences remain: many filesystems choke on a
+        directory of 10 million small files, a routine number of records for a
+        database.) The book tries to reconcile the two.</p>
+
+        <p>Its starting observation is that features built into databases,
+        secondary indexes, materialized views, replication logs, full-text
+        indexes, reappear as derived data systems built with batch and stream
+        processors. Consider <code>CREATE INDEX</code>: the database scans a
+        consistent snapshot of the table, extracts and sorts the indexed values,
+        writes the index, processes the writes that arrived meanwhile, and then
+        keeps the index current with every transaction. That is how a new
+        follower is set up, and how CDC is bootstrapped: reprocessing existing
+        data to derive a new view. Seen this way, the dataflow of a whole
+        organization looks like one huge database. Batch, stream and ETL jobs
+        play the part of triggers, stored procedures and view maintenance, and
+        the derived systems are its index types, spread across products,
+        machines and teams instead of built into one product.</p>
+
+        <p>The book speculates on two ways of composing them. <b>Federated
+        databases</b>, or polystores, unify reads: one query interface over many
+        storage engines, as with PostgreSQL's foreign data wrappers, in the
+        relational tradition of an elegant language over a complicated
+        implementation. <b>Unbundled databases</b> unify writes: they make sure
+        every change reaches every system despite faults, through CDC and event
+        logs, taking a database's index maintenance apart so it works across
+        technologies, in the Unix tradition of small tools, a uniform low-level
+        interface and a composing language. Federation is the more manageable
+        problem; synchronizing writes is the harder one, and the one the book
+        pursues. Its answer is not heterogeneous distributed transactions, which
+        it calls the wrong solution, but an asynchronous log of events, written idempotently. Transactions work inside one system, even inside
+        stream processors for exactly-once processing, but across systems built
+        by different groups there is no standard protocol, whereas an ordered
+        log with idempotent consumers is a far simpler abstraction to implement
+        everywhere. Its big advantage is loose coupling, at two levels. In the
+        system, a slow or failing consumer is buffered by the log, others carry
+        on, and it catches up without losing data, where synchronous
+        transactions escalate local faults. Among people, separate teams can
+        build and improve components independently behind an interface strong
+        enough for useful consistency and general enough for almost any
+        data.</p>
+
+        <p>Unbundling will not replace databases, which still hold stream
+        processors' state and serve batch and stream outputs, and specialized
+        engines such as MPP warehouses stay best at their workloads. Several
+        pieces of infrastructure each have a learning curve and quirks, so run
+        as few as possible; an integrated product may perform better and more
+        predictably on its intended workloads; and building for scale you do not
+        need is premature optimization. Unbundling is about breadth, a wider
+        range of workloads than any one product covers, not depth on one. What
+        is missing, the book says, is the unbundled equivalent of the Unix
+        shell, a high-level declarative language for composing storage and
+        processing. It would like to write <code>mysql | elasticsearch</code>
+        as the unbundled <code>CREATE INDEX</code>: index every MySQL document
+        in Elasticsearch and keep applying changes, with no custom code. It
+        would like to declare caches as materialized views of complex queries,
+        recursive graph queries and application logic included, and it points to
+        early research such as differential dataflow.</p>
+
+        <h3 id="h-dataflow">Designing applications around dataflow</h3>
+
+        <p>The approach is also called the "database inside-out", after the
+        title of the author's 2014 talk, though he calls "new architecture" too
+        grandiose and prefers "design pattern", and stresses that the ideas are
+        others': dataflow languages such as Oz and Juttle, functional reactive
+        languages such as Elm, logic languages such as Bloom, and the word
+        "unbundling", which he credits to Jay Kreps. Spreadsheets, the book
+        says, are miles ahead of most programming languages at dataflow: change
+        an input and every formula depending on it recalculates. Data systems
+        should behave like that, with indexes, caches and aggregates refreshed
+        automatically when a record changes, and still learn from what VisiCalc
+        did in 1979, while adding fault tolerance, scale, durability and the
+        integration of technologies written by different people over time.</p>
+
+        <p>Deriving one dataset from another applies a function. For a
+        secondary index the function is standard, pick and sort values, which is
+        why <code>CREATE INDEX</code> exists. For full-text search it is
+        language detection, segmentation, stemming, spelling correction and
+        synonyms, then an inverted index, partly built into databases but often
+        needing domain tuning. For machine learning, the model derives from
+        training data through feature extraction and statistics, and feature
+        engineering is notoriously application-specific. For a cache, the
+        function depends on what the user interface shows, and changes with it.
+        Custom derivation is where databases struggle: their user-defined functions, stored procedures and triggers are afterthoughts, and they fit
+        modern development badly, with its package managers, version control,
+        rolling upgrades, monitoring, network calls and integration, all things
+        that deployment tools such as Mesos, YARN, Docker and Kubernetes do
+        well by doing only that. So the book would separate durable storage from
+        running application code, as stateless web services already separate
+        logic from the database; it quotes the functional programmers' joke
+        about believing in "the separation of Church and state", and explains
+        it in a footnote (Alonzo Church's lambda calculus has no mutable state).
+        But a database used that way is a shared mutable variable you can only
+        poll; unlike a spreadsheet cell, it does not tell you when it
+        changes.</p>
+
+        <p>Dataflow thinking renegotiates that relationship: application code reacts to a change in one place by making a change in another,
+        as in Part 14's change streams, in actors, and in the tuple spaces of
+        the 1980s. Maintaining derived data is not the asynchronous job
+        execution messaging systems were built for. Order matters, since several
+        views derived from one log must process it identically, which rules out
+        brokers that reorder on redelivery and rules out dual writes; and fault
+        tolerance matters, since one lost message leaves a derived dataset
+        permanently wrong, which rules out actor systems that keep messages in
+        memory. Stable ordering and reliable processing are demanding but far
+        cheaper and sturdier than distributed transactions, and modern stream
+        processors provide them, running application code as operators composed
+        like Unix tools.</p>
+
+        <p>This resembles microservices, which also gain organizational
+        scalability through loose coupling, but communicates by one-way
+        asynchronous streams instead of synchronous requests. The book's example
+        is a purchase priced in one currency and paid in another. A microservice
+        would query an exchange-rate service at purchase time. A dataflow
+        processor would have subscribed in advance to exchange-rate updates,
+        keeping the latest rate in a local store, and would just look it up.
+        That replaces a network request with a local query, faster and immune to
+        the rate service failing; in the book's words, "the fastest and most reliable network request is no network request at all". (A footnote observes that a
+        microservice caching the rate locally would have to poll or subscribe to
+        keep it fresh, which is the dataflow approach.) It is a stream-table
+        join, and time-dependent: reprocessing purchases later needs the
+        historical rate, whichever design you use.</p>
+
+        <h3 id="h-observing">Observing derived state: write path and read path</h3>
+
+        <p>The dataflow that creates and maintains derived datasets is the
+        <b>write path</b>: work done eagerly as data arrives, whether or not
+        anyone asks. Serving a request from a derived dataset is the <b>read
+        path</b>: work done only when asked. They are eager and lazy evaluation,
+        and the derived dataset is where they meet, as in Figure 12-1's search
+        index, a trade between work at write time and at read time. With no
+        index, writes do nothing and every search scans all documents, like
+        <code>grep</code>. With every possible query precomputed, reads would be
+        trivial and writes impossible, since the queries are infinite (a
+        footnote concedes that queries with nonempty results are finite for a
+        finite corpus, but grows exponentially with the corpus's term count). In between,
+        caching the most common queries' results, a materialized view that new
+        documents must update, serves those fast and leaves the rest to the
+        index. Caches, indexes and materialized views shift the boundary,
+        moving work onto the write path to save it on the read path. Part 1's
+        Twitter timelines were exactly this, with the boundary drawn differently
+        for celebrities, and the book notes that after 500 pages it has come full
+        circle.</p>
+
+        <p>The boundary can move further, onto users' devices. Web browsers were
+        stateless clients useless offline, but single-page JavaScript apps and
+        mobile apps hold state locally, prompting interest in offline-first
+        applications that use an on-device database and sync in the background,
+        a boon over slow cellular links. Then on-device state is a cache of
+        server state: the pixels on screen a materialized view of the client's
+        model objects, the model objects a local replica of a data centre's
+        state. A loaded web page is normally a stale cache until reloaded, and
+        RSS-style feeds are just polling. Server-sent events (the EventSource
+        API) and WebSockets let a server push changes over an open connection,
+        extending the write path to the user's screen, with an initial read and
+        then a stream of changes; a device that goes offline catches up like a
+        log consumer resuming from its offset. Elm, and Facebook's React, Flux
+        and Redux, already manage client state as a stream of events, much like
+        event sourcing; letting servers push events into that pipeline would
+        carry a change from one person's device through logs and processors to
+        another's screen in perhaps under a second. Instant messaging and games
+        already work like this; everything else assumes stateless clients and
+        request/response, deep in databases, libraries, frameworks and protocols,
+        and few datastores let a request return a stream of responses over time.
+        The book thinks rebuilding around publish/subscribe would be worth it,
+        and asks designers to offer subscriptions, not just queries.</p>
+
+        <p>It goes further: <b>reads are events too</b>. Some stream processors
+        let outside clients query their internal state, making the processor a
+        simple database. Reads could also be sent as events through the same
+        processor as writes, which answers them on an output stream; that is a
+        stream-table join between queries and the data, with each read routed to
+        the partition holding its data, just as join inputs are copartitioned. A
+        one-off read passes through the join and is forgotten; a subscription is
+        a standing join with past and future events. Logging reads also records
+        what a user saw before deciding, such as the shipping date and stock
+        level shown before a purchase, which helps trace causality and
+        provenance, at a storage and I/O cost that research has yet to reduce;
+        if reads are logged anyway for operations, making the log their source
+        is a small step. And it opens a way to run queries spanning partitions on
+        stream infrastructure: Storm's distributed RPC has computed how many
+        Twitter users have seen a URL, the union of the followers of everyone
+        who tweeted it, across partitions, and fraud checks gather reputation
+        scores for a purchase's IP address, email, billing and shipping addresses
+        from differently partitioned databases. An MPP database that offers such
+        joins is simpler where it suffices; queries as streams are an option at
+        scales beyond off-the-shelf solutions.</p>
+
+        <div class="case-walk">
+          <h3 id="h-walk" data-label="The case walked">A search index, joint by joint</h3>
+          <p>The case is the book's, its recurring example and its wished-for
+          <code>mysql | elasticsearch</code>. Running it through the four
+          joints, and the documents in the run, are this page's; the run was
+          executed.</p>
+          <ol>
+            <li><strong>Joint 1, no single tool fits.</strong> The application
+            needs transactions and durable storage, which a relational database
+            provides, and sophisticated full-text search, which needs a
+            specialist index that would make a poor system of record. Two
+            systems must hold the data: <span class="val">present</span>.</li>
+            <li><strong>Joint 2, one total order.</strong> The database is the
+            system of record; CDC reads its log, and the index is updated only
+            from that log, in its order. Dual writes are ruled out, so Part 14's
+            race cannot happen. In this page's run, five changes flow through:
+            doc7, doc8, doc7 again, doc9, and the deletion of doc8.</li>
+            <li><strong>Joint 3, asynchronous and idempotent.</strong> The index
+            consumer crashes after applying change 3 but before recording its
+            offset, which stands at 2. On restart it replays from 3: change 3 is
+            <span class="val">skipped</span> because the index records which
+            offset last wrote each document, and 4 and 5 apply. Meanwhile the
+            database never waited. A second index for a new feature can be built
+            from offset 0 of the compacted log, holding only doc7's and doc9's
+            latest versions, and in the run it comes out
+            <span class="val">identical</span>.</li>
+            <li><strong>Joint 4, derivation as code.</strong> Language detection,
+            stemming, synonyms and ranking live in the indexing operator, outside
+            the database, deployed and versioned like any service.</li>
+            <li><strong>The outcome.</strong> The index matches the database
+            apart from lag, can be rebuilt or replaced without touching the
+            database, and a failure on either side stays on that side. What it
+            lacks is read-your-writes: a user who updates a document and searches
+            at once may not find the change yet, the gap Part 16 addresses.</li>
+          </ol>
+        </div>
+
+        <div class="case-walk contrast">
+          <h3 id="h-contrast" data-label="The contrast">When one product will do</h3>
+          <p>The contrast is the book's own, stated as a condition rather than
+          a story: if a single technology does everything you need, you are
+          most likely best off using it rather than reassembling it from
+          parts. Its example of when that holds is search simple enough for
+          PostgreSQL's built-in full-text indexing, which it says may suffice
+          for simple applications. Run the same case with joint 1 removed.</p>
+          <ol>
+            <li><strong>Joint 1, absent.</strong> The search needs are modest;
+            the database's own full-text index meets them.</li>
+            <li><strong>Joint 2.</strong> The index lives inside the database
+            and is updated in the same transaction as the table, so order is
+            not a question.</li>
+            <li><strong>Joint 3.</strong> No log, no consumer, no lag: the user
+            sees their own write in search results at once.</li>
+            <li><strong>Joint 4.</strong> The derivation function is built in,
+            invoked by creating the index.</li>
+            <li><strong>The outcome.</strong> Fewer moving parts and better,
+            more predictable performance on the workload the product was built
+            for, which is what the book predicts, and its warning against
+            building for scale you do not need applies.</li>
+          </ol>
+          <p>The other joints matter only once the first holds, which is why
+          this page names it as load-bearing.</p>
+        </div>
+
+        <h3 id="h-support">The support ledger</h3>
+
+        <div class="support-wrap">
+          <table class="support">
+            <caption>Evidence offered, per joint</caption>
+            <thead>
+              <tr><th scope="col">Joint</th><th scope="col">Evidence offered</th><th scope="col">Type</th><th scope="col">Weight it bears</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><a href="#j1">1</a></th><td>The book's own survey of trade-offs in chapters 3 to 11; the range of uses of one dataset; PostgreSQL full-text search as the limit case.</td><td class="evidence">argument from the whole book; practitioner observation</td><td>Strong as an argument that tools differ; silent on how often one tool suffices in practice.</td></tr>
+              <tr><th scope="row"><a href="#j2">2</a></th><td>State machine replication (Part 11); the Figure 11-4 race; the four limits of total order; the unfriend example.</td><td class="evidence">theory; constructed examples</td><td>The principle is sound; the book itself shows where it fails at scale and offers only starting points there.</td></tr>
+              <tr><th scope="row"><a href="#j3">3</a></th><td>XA's problems from chapter 9; Jay Kreps's 2013 essay on the log; Helland on life beyond distributed transactions; experience with Kafka and Samza.</td><td class="evidence">argument; practitioner essays; author's experience</td><td>Persuasive on fault containment; the cost, lost read-your-writes, is conceded and deferred.</td></tr>
+              <tr><th scope="row"><a href="#j4">4</a></th><td>Deployment tooling against in-database code; dataflow and reactive languages; spreadsheets and VisiCalc.</td><td class="evidence">argument by analogy</td><td>Suggestive; the composing language it needs does not yet exist, by the book's own account.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><b>How the cases were selected.</b> By an advocate. The author wrote, with Jay Kreps, the paper on Kafka,
+        Samza and the Unix philosophy that the chapter cites, and gave the
+        "inside-out" talk the approach is named after, and the chapter is
+        openly opinion. The cases are those where log
+        integration shines, search indexes, exchange rates, timelines, and the
+        hard ones, cross-partition order and causality, are acknowledged but
+        left unsolved. That is fair for a chapter announced as opinion, but the
+        evidence is illustration, not comparison: no case is offered where an
+        organization tried both approaches and measured the result. <b>What the
+        claim buys and pays.</b> It buys a unifying frame: indexes, caches,
+        models, warehouses and even user interfaces as derived views of one
+        log, with a clear account of where the write path ends and the read
+        path begins. It pays in guarantees, giving up synchronous consistency
+        and read-your-writes by default, and in tooling, since by the book's
+        own admission the shell that would make unbundling easy is missing.</p>
+      </section>
+
+      <section id="voice">
+        <h2 id="h-voice">Voice</h2>
+        <p>Personal, hopeful and self-deprecating. The author writes in the first person for the first time, labels speculation as speculation, disowns the label "new
+        architecture", credits the ideas to others, and explains his own joke
+        in a footnote in case anyone feels left out. The prose leans on
+        analogy, railways, spreadsheets, Unix pipes, eager and lazy evaluation,
+        and on wishes, such as a one-line pipe from MySQL to Elasticsearch. It is also the chapter where the
+        book's threads converge: the Twitter timelines of chapter 1 return, and
+        the book remarks that it has come full circle.</p>
+      </section>
+
+      <section id="ledger">
+        <h2 id="h-ledger">What this establishes, and what it asserts</h2>
+        <p>Established: that derived data can be kept consistent with a source
+        of truth by applying its ordered log deterministically and
+        idempotently, and that asynchrony contains failures that synchronous
+        transactions spread; both follow from earlier chapters. Asserted, and
+        labelled as such: that log-based integration is the most promising way
+        to combine systems, that the lambda architecture's costs outweigh its
+        benefits, that request/response should give way to publish/subscribe
+        down to the client, and that reads should become events. These are the
+        author's informed opinions, argued from examples and analogy, and the
+        chapter is honest that the hardest parts, ordering beyond one leader
+        and capturing causality, remain open.</p>
+      </section>
+
+      <section id="notes">
+        <h2 id="h-notes">Notes</h2>
+        <p>Part of the wish list has reached production. Differential
+        dataflow, which the book cites as early research toward declaring
+        caches as materialized views of complex queries, is the basis of
+        Materialize, a streaming database founded in 2019 by Arjun Narayan and
+        Frank McSherry, one of differential dataflow's authors
+        (<a href="https://materialize.com/about/">Materialize</a>). The
+        declarative <code>mysql | elasticsearch</code> the book wanted is still
+        assembled from parts, such as a CDC source and an index sink joined by a
+        log, rather than written as one line.</p>
+      </section>
+
+      <section id="carry">
+        <h2 id="h-carry">What you carry forward</h2>
+        <p>The author's case: no single tool fits, so derive every view from
+        one ordered log, asynchronously and idempotently, with derivation as
+        application code; use one product when one product suffices. The limits:
+        total order does not scale past one leader, and causality is hard to
+        capture. Lambda architecture and its replacement by unified engines.
+        Federation unifies reads, unbundling unifies writes, and the missing
+        shell. The write path and read path, and caches, indexes and views as
+        the boundary, extended to clients and even to reads as events. Part 16
+        takes up what this design gave up: correctness guarantees on top of
+        asynchronous systems.</p>
+      </section>
+    </article>
+
+    <nav class="pager" aria-label="Parts">
+      <a rel="prev" href="14-stream-processing.html"><span class="dir">Previous</span><span class="lbl">Part 14 · Stream processing</span></a>
+    </nav>
+  </main>
+
+  <footer class="site">
+    <p><a href="../../index.html">The Understudy</a> ·
+    <a href="../../about.html">About these pages</a></p>
+  </footer>
+</body>
+</html>
