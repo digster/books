@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~15 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~18 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -55,11 +55,17 @@
           is Moseley and Marks's. Removing it need not remove any function.
           See <a href="01-reliable-scalable-maintainable.html#h-maintainability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-actor-model">Actor model</dt>
+          <dd>Concurrency by actors that each keep private state and exchange asynchronous, possibly lost, messages instead of sharing threads. Distributed actor frameworks (Akka, Orleans, Erlang OTP) send the same messages between nodes. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
           <dt id="g-aggregation-pipeline">Aggregation pipeline</dt>
           <dd>MongoDB's declarative query language, added in version 2.2: a sequence of stages such as <code>$match</code> and <code>$group</code> in JSON syntax, roughly a subset of SQL. The book's example of a NoSQL system reinventing SQL. See <a href="02-data-models-and-query-languages.html#h-declarative">Part&nbsp;2</a>.</dd>
 
           <dt id="g-b-tree">B-tree</dt>
           <dd>The standard index of relational databases since the 1970s: keys sorted into fixed-size pages, usually 4&nbsp;KB, arranged as a balanced tree of page references, updated in place and protected by a write-ahead log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-compatibility">Backward and forward compatibility</dt>
+          <dd>Backward: newer code can read data written by older code. Forward: older code can read data written by newer code, which means ignoring what it does not know. Rolling upgrades need both. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
 
           <dt id="g-bitmap-encoding">Bitmap encoding and run-length encoding</dt>
           <dd>Column compression for data warehouses: one bitmap per distinct value, one bit per row, with sparse bitmaps stored as alternating run lengths. Filters become bitwise OR and AND. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
@@ -84,6 +90,9 @@
 
           <dt id="g-data-cube">Data cube</dt>
           <dd>Also OLAP cube: a materialized grid of aggregates along several dimensions, fast for the questions it was built for and unable to answer others. See <a href="03-storage-and-retrieval.html#h-trace-2">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-data-outlives-code">Data outlives code</dt>
+          <dd>The observation that code is replaced in minutes while a database keeps five-year-old values in their original encoding unless they are rewritten. See <a href="04-encoding-and-evolution.html#h-db">Part&nbsp;4</a>.</dd>
 
           <dt id="g-data-system">Data system</dt>
           <dd>The book's umbrella term for databases, queues, caches, search
@@ -119,6 +128,9 @@
           manual scaling is simpler. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-encoding">Encoding and decoding</dt>
+          <dd>Turning in-memory structures into a self-contained byte sequence for a file or the network, and back. Also called serialization or marshalling, words the book avoids because chapter 7 uses serialization for something else. See <a href="04-encoding-and-evolution.html#h-compat">Part&nbsp;4</a>.</dd>
+
           <dt id="g-evolvability">Evolvability</dt>
           <dd>How easily a whole data system can be changed as requirements
           change. It is agility at the level of several services rather than
@@ -150,6 +162,9 @@
           fault can be tolerated, never all. In the book's glossary. See
           <a href="01-reliable-scalable-maintainable.html#h-reliability">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-field-tag">Field tag</dt>
+          <dd>The number that stands for a field in a Thrift or Protocol Buffers encoding, instead of its name. A field may be renamed, but its tag can never change or be reused. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
           <dt id="g-graph">Graph</dt>
           <dd>Data made of vertices (nodes or entities) and edges (relationships or arcs) between them. The most natural model when anything may be related to anything. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-graph">Part&nbsp;2</a>.</dd>
 
@@ -164,6 +179,9 @@
 
           <dt id="g-hierarchical-model">Hierarchical model</dt>
           <dd>Data as a tree of records nested within records, the model of IBM's IMS (1968). Strong on one-to-many relationships, with no joins and poor many-to-many support, and in that respect like today's document databases. See <a href="02-data-models-and-query-languages.html#h-hier">Part&nbsp;2</a>.</dd>
+
+          <dt id="g-idempotent">Idempotent</dt>
+          <dd>Safe to perform more than once with the same effect as once, so a request whose response was lost can be retried. RPC frameworks need it built in. In the book's glossary. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
 
           <dt id="g-impedance-mismatch">Impedance mismatch</dt>
           <dd>The awkward translation between objects in application code and the tables, rows and columns of a relational database. The term is borrowed from electronics. Object-relational mappers narrow it without closing it. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
@@ -215,6 +233,9 @@
           <dt id="g-memtable">Memtable</dt>
           <dd>The in-memory balanced tree in which an LSM engine sorts incoming writes before flushing them to disk as an SSTable. See <a href="03-storage-and-retrieval.html#h-turn-4">Part&nbsp;3</a>.</dd>
 
+          <dt id="g-message-broker">Message broker</dt>
+          <dd>An intermediary that stores messages briefly on their way between processes: it buffers, redelivers, hides addresses, fans out and decouples. Also called a message queue or message-oriented middleware. See <a href="04-encoding-and-evolution.html#h-messages">Part&nbsp;4</a>.</dd>
+
           <dt id="g-normalized">Normalized</dt>
           <dd>Structured without duplication, so a fact changed in one place is changed everywhere; references by ID rather than repeated text are the usual means. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
@@ -249,6 +270,12 @@
           load, when hardware, software or people go wrong. See
           <a href="01-reliable-scalable-maintainable.html#j1">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-rpc">Remote procedure call (RPC)</dt>
+          <dd>Making a network request look like a local function call, called location transparency. The book calls the abstraction fundamentally flawed: requests are lost, time out, repeat on retry, vary in latency and must encode their arguments. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
+          <dt id="g-rest">REST and SOAP</dt>
+          <dd>Two philosophies of web service. REST is a design philosophy built on HTTP's own features, with URLs for resources. SOAP is an XML protocol with the WS-* standards and WSDL descriptions, dependent on tooling. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
+
           <dt id="g-rolling-upgrade">Rolling upgrade</dt>
           <dd>Deploying a new version a few nodes at a time, so a system that
           tolerates the loss of a machine never has to stop as a whole. See
@@ -268,6 +295,9 @@
           architectures usually mix the two. See
           <a href="01-reliable-scalable-maintainable.html#h-coping">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-schema-evolution">Schema evolution</dt>
+          <dd>Changing a schema while keeping old and new code able to read each other's data, by rules such as new fields being optional or having defaults. See <a href="04-encoding-and-evolution.html#h-turn-3">Part&nbsp;4</a>.</dd>
+
           <dt id="g-schema">Schema, schema-on-read and schema-on-write</dt>
           <dd>A schema describes data's fields and types. Schema-on-write enforces it when data is stored, as relational databases do; schema-on-read leaves it implicit, to be interpreted by the code that reads, as document databases do. In the book's glossary. See <a href="02-data-models-and-query-languages.html#h-doc">Part&nbsp;2</a>.</dd>
 
@@ -279,6 +309,9 @@
           percentiles. The book's example: median under 200 ms, p99 under one
           second, up 99.9% of the time. See
           <a href="01-reliable-scalable-maintainable.html#h-percentiles">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-soa">Service-oriented architecture, microservices</dt>
+          <dd>Splitting an application into services that call each other over the network, each owned by one team and deployed independently. Microservices is the more recent, refined name. See <a href="04-encoding-and-evolution.html#h-services">Part&nbsp;4</a>.</dd>
 
           <dt id="g-shared-nothing">Shared-nothing</dt>
           <dd>An architecture of independent nodes, each with its own
@@ -315,6 +348,9 @@
           <dt id="g-triple-store">Triple-store</dt>
           <dd>A store of three-part statements, (subject, predicate, object), as in Datomic and AllegroGraph: mostly the property graph in other words. RDF is its web-oriented format. See <a href="02-data-models-and-query-languages.html#h-triples">Part&nbsp;2</a>.</dd>
 
+          <dt id="g-varint">Variable-length integer, zigzag</dt>
+          <dd>An integer written seven bits per byte, the high bit meaning more follows, so 1337 takes two bytes. Zigzag encoding maps small negative numbers to small positive ones first. See <a href="04-encoding-and-evolution.html#h-trace">Part&nbsp;4</a>.</dd>
+
           <dt id="g-vectorized">Vectorized processing</dt>
           <dd>Running operators in tight loops over chunks of compressed column data that fit in the processor's L1 cache, rather than record by record. See <a href="03-storage-and-retrieval.html#h-turn-7">Part&nbsp;3</a>.</dd>
 
@@ -323,6 +359,9 @@
 
           <dt id="g-wal">Write-ahead log (WAL)</dt>
           <dd>An append-only file to which every B-tree change is written before the tree is touched, replayed after a crash to restore a consistent tree. Also called a redo log. See <a href="03-storage-and-retrieval.html#h-turn-5">Part&nbsp;3</a>.</dd>
+
+          <dt id="g-writers-schema">Writer's schema and reader's schema</dt>
+          <dd>In Avro, the schema data was encoded with and the schema the reading code expects. They need only be compatible: the library resolves them field by field, by name, filling defaults and ignoring extras. See <a href="04-encoding-and-evolution.html#h-turn-4">Part&nbsp;4</a>.</dd>
         </dl>
       </section>
     </article>
