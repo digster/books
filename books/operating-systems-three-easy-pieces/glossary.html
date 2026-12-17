@@ -20,7 +20,7 @@
   <main id="main">
     <article class="part">
       <p class="eyebrow">
-        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~22 min</span>
+        <span>Glossary</span><span>the book's vocabulary</span><span>grows with each part</span><span>~23 min</span>
       </p>
 
       <h1 id="h-title">Glossary</h1>
@@ -206,6 +206,11 @@
           copying it only when one side writes. It makes
           <code>fork</code> cheap. See <a
           href="08-complete-vm-systems.html#h-turn-5">Part&nbsp;8</a>.</dd>
+
+          <dt id="g-critical-section">Critical section</dt>
+          <dd>Code that accesses a shared resource and must not be run
+          by more than one thread at a time. See <a
+          href="09-threads-and-races.html#h-terms">Part&nbsp;9</a>.</dd>
 
           <dt id="g-crux">Crux (plural cruces)</dt>
           <dd>The book's boxed statement of the single most important
@@ -441,6 +446,11 @@
           for slow I/O. See <a
           href="01-three-easy-pieces.html#h-history">Part&nbsp;1</a>.</dd>
 
+          <dt id="g-mutex">Mutual exclusion</dt>
+          <dd>The guarantee that only one thread at a time executes a
+          critical section. See <a
+          href="09-threads-and-races.html#h-terms">Part&nbsp;9</a>.</dd>
+
           <dt id="g-nice">Nice value</dt>
           <dd>A Unix priority hint from −20 to +19; CFS turns it into
           a weight. See <a
@@ -492,12 +502,26 @@
           separate valid bit: P=0 just traps. See <a
           href="06-paging.html#h-memtrace">Part&nbsp;6</a>.</dd>
 
+          <dt id="g-parallelization">Parallelization</dt>
+          <dd>Turning a single-threaded program into one that does its
+          work on several processors at once, typically one thread
+          per processor. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
           <dt id="g-persistence">Persistence</dt>
           <dd>The third piece: keeping data safe on devices that
           outlive power and crashes. Unlike processor and memory,
           storage is not given to each program privately; files
           are meant to be shared. See <a
           href="01-three-easy-pieces.html#j3">Part&nbsp;1</a>.</dd>
+
+          <dt id="g-pthreads">POSIX threads (pthreads)</dt>
+          <dd>The standard C interface: <code>pthread_create</code>,
+          <code>pthread_join</code>,
+          <code>pthread_mutex_lock</code>/<code>unlock</code>,
+          <code>pthread_cond_wait</code>/<code>signal</code>;
+          compiled with <code>-pthread</code>. See <a
+          href="09-threads-and-races.html#h-api">Part&nbsp;9</a>.</dd>
 
           <dt id="g-preemption">Preemption</dt>
           <dd>Stopping a running job to run another, which the timer
@@ -540,6 +564,13 @@
           per page). A read-execute code segment can be shared
           among processes safely. See <a
           href="05-segmentation-and-free-space.html#h-turn-3">Part&nbsp;5</a>.</dd>
+
+          <dt id="g-race">Race condition (data race) and indeterminate</dt>
+          <dd>Threads entering a critical section at about the same
+          time and updating shared data, with an outcome that
+          depends on timing; a program with races is
+          indeterminate. Term largely Dijkstra's. See <a
+          href="09-threads-and-races.html#h-trace">Part&nbsp;9</a>.</dd>
 
           <dt id="g-rss">Resident set size (RSS) and segmented FIFO</dt>
           <dd>VMS's per-process cap on pages in memory, enforced by
@@ -645,6 +676,13 @@
           caps how many pages a system can use. See <a
           href="07-beyond-physical-memory.html#h-turn-1">Part&nbsp;7</a>.</dd>
 
+          <dt id="g-sync-primitive">Synchronization primitive</dt>
+          <dd>A general tool (lock, condition variable, semaphore)
+          built from a few atomic hardware instructions and OS
+          support, to make critical sections atomic or to let
+          threads wait. See <a
+          href="09-threads-and-races.html#h-turn-2">Part&nbsp;9</a>.</dd>
+
           <dt id="g-system-call">System call</dt>
           <dd>The controlled way a program asks the OS for something.
           A trap instruction jumps to a handler the OS registered
@@ -665,6 +703,19 @@
           fewer processes) or, in Linux, an out-of-memory killer.
           See <a
           href="07-beyond-physical-memory.html#h-other">Part&nbsp;7</a>.</dd>
+
+          <dt id="g-thread">Thread and thread control block (TCB)</dt>
+          <dd>One of several points of execution in a process, with
+          its own program counter, registers and stack, sharing
+          the address space with the others. Its state is saved in
+          a TCB at a switch, with no page table to change. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
+
+          <dt id="g-tls">Thread-local storage</dt>
+          <dd>The book's name for what lives on a thread's own stack:
+          its locals, parameters and return values, private to
+          that thread. See <a
+          href="09-threads-and-races.html#h-thread">Part&nbsp;9</a>.</dd>
 
           <dt id="g-time-sharing">Time sharing and space sharing</dt>
           <dd>Sharing a resource by turns (the processor) or by
