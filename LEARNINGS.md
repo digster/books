@@ -340,3 +340,22 @@ reading the output afterwards.
 **Rule:** gate a commit on the checker's own exit status (`uv run
 tools/check.py && git commit …`), and re-measure after any edit to a page's
 text, however small, since `words` in `meta.json` must match exactly.
+
+## A library catalogue can hold the book's own contents page
+
+For a book that is sold and not distributed, the publisher's site refused
+plain requests (O'Reilly, behind Akamai), and so did Google Books (quota)
+and Open Library's record viewer (human verification). The contents page
+with every section's page number was still public: German library networks
+scan it for "catalogue enrichment" and link the PDF from the record's MARC
+856 field, labelled *Inhaltsverzeichnis*. For *Designing Data-Intensive
+Applications* it was in the Bavarian network's record, read through TUM's
+catalogue (`search.ub.tum.de/vufind/Record/DE-604.BV…`, staff view). The
+same record gives the edition statement and the collation. K10plus has an
+open SRU endpoint (`sru.k10plus.de/opac-de-627`) that answers ISBN queries
+in MARCXML.
+
+**Rule:** when the publisher refuses, look for the book's record in a
+library union catalogue before falling back on search summaries. A scanned
+contents page is class B (brief §10). A recent edition may have no scan
+yet, and then its structure stays unestablished: say so.
