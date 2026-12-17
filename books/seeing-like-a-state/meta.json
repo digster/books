@@ -10,14 +10,13 @@
     "History"
   ],
   "parts": 11,
-  "parts_planned": 11,
   "kinds": {
     "claim": 8,
     "mechanism": 1,
     "terrain": 2
   },
-  "words": 39529,
-  "reading_minutes": 226,
+  "words": 41992,
+  "reading_minutes": 240,
   "chapters_covered": {
     "full": 11,
     "condensed": 1,
@@ -25,10 +24,10 @@
     "read_it": 0
   },
   "sourcing": "mixed",
-  "book_still_required": "Provisional, until every part exists: the pages are planned to carry the argument and the cases, but not the book's 36 illustrations, with which Scott argues, nor the endnotes, which could not be read.",
+  "book_still_required": "Partly. The argument, the four elements and the cases transmit. The book's 36 illustrations, its endnotes, and some secondary material in chapters 2, 4 and 5 and the untitled Part 3 introduction do not, since the readthrough was written without the whole text.",
   "prerequisites": [],
   "related": [],
-  "status": "draft",
+  "status": "complete",
   "published": "2026-12-16",
   "updated": "2026-12-17"
 }
